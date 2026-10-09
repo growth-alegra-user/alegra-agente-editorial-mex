@@ -1,0 +1,4 @@
+interface:
+  display_name: "IE México Prompt Maestro"
+  short_description: "Guía editorial 2026 para IE México"
+  default_prompt: "Use $ie-mexico-prompt-maestro para crear, optimizar o auditar artículos del blog IE México con el Prompt Maestro 2026."

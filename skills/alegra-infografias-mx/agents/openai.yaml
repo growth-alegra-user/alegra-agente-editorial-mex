@@ -1,0 +1,5 @@
+interface:
+  display_name: "Infografias Alegra Mexico"
+  short_description: "Infografias narrativas para Alegra Mexico"
+  brand_color: "#18283F"
+  default_prompt: "Usa $alegra-infografias-mx para crear una infografia narrativa sobre este tema."
