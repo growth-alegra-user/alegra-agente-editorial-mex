@@ -17,6 +17,18 @@ Esta etapa no publica contenido ni se conecta a WordPress. La publicación futur
 - `tests/`: pruebas automatizadas.
 - `config/`: política editorial y ejemplos de configuración segura.
 
+## Catálogo de skills editoriales
+
+- `alegra-base`: contexto y criterios base de la marca Alegra.
+- `alegra-blog-ie`: lineamientos para contenidos del blog de Inteligencia Empresarial.
+- `ie-estrategia-editorial`: estrategia, monitoreo y criterios SEO/AEO de IE.
+- `ie-mexico-prompt-maestro`: guía maestra para la producción editorial de IE México.
+- `on-page-seo-auditor`: auditoría SEO on-page y evaluación de calidad y E-E-A-T.
+- `alegra-infografias-mx`: sistema visual y referencias para infografías de México.
+- `marketing70-conversion`: criterios de conversión aplicados al contenido editorial.
+
+Cada paquete conserva su `SKILL.md` y, cuando corresponde, sus referencias, metadatos y recursos dentro de `skills/<nombre>/`.
+
 ## Flujo de trabajo
 
 1. Radar identifica una oportunidad y define keywords principal y secundarias.
