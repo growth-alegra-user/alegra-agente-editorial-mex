@@ -1,0 +1,7 @@
+{
+  "allowed_domains": [
+    "cms.example.com",
+    "analytics.example.com",
+    "assets.example.com"
+  ]
+}

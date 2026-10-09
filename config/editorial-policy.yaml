@@ -1,0 +1,35 @@
+project:
+  name: "Agente editorial de Inteligencia Empresarial México"
+  publication_enabled: false
+
+url:
+  forbid_years: true
+
+content:
+  require_value_asset: true
+  accepted_value_asset_types:
+    - tool
+    - calculator
+    - template
+    - download
+    - lead_magnet
+
+visuals:
+  cover:
+    required: true
+    style: hyperrealistic
+    aspect_ratio: "16:9"
+  infographic:
+    required: true
+    style: narrative
+
+seo:
+  natural_optimization: true
+  require_primary_keyword: true
+  require_secondary_keywords: true
+  rank_math_target: 76
+  avoid_overoptimization: true
+
+publishing:
+  block_on_critical_validation_failure: true
+  forbid_credentials_in_git: true

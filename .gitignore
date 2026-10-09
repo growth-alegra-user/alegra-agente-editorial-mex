@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm/
+
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.*
+credentials.*
+
+# Temporales y sistema
+*.tmp
+*.temp
+*.log
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
+
+# Artefactos e imágenes generadas
+dist/
+build/
+coverage/
+htmlcov/
+generated/
+output/
+artifacts/
+*.generated.png
+*.generated.jpg
+*.generated.jpeg
+*.generated.webp
