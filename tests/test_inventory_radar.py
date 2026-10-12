@@ -223,12 +223,14 @@ class RadarTests(unittest.TestCase):
             invalid = {**snapshot([]), **change}
             with self.assertRaises(InventoryError): recommend(invalid, {'topics': []})
 
-    def test_editable_queue_empty_and_six_sources_configured_only(self):
+    def test_editable_queue_empty_and_combined_sources_configured_only(self):
         queue = yaml.safe_load((ROOT / 'config/product-topics.yaml').read_text())
         self.assertEqual(queue, {'topics': [], 'regulatory_changes': [], 'seo_opportunities': []})
         sources = yaml.safe_load((ROOT / 'config/radar-sources.yaml').read_text())
         self.assertEqual(sources['mode'], 'configured_only')
-        self.assertEqual(len(sources['sources']), 6)
+        self.assertEqual(len(sources['sources']), 8)
+        self.assertTrue({'Google Search Console', 'Google Analytics 4'} <=
+                        {source['name'] for source in sources['sources']})
 
 
 class BulkRankMathTests(unittest.TestCase):

@@ -73,7 +73,7 @@ class WordPressClient:
             **extra,
         }
 
-    def _request(self, method: str, path: str, *, collection: bool = False, **kwargs: Any) -> dict[str, Any]:
+    def _request(self, method: str, path: str, *, collection: bool = False, **kwargs: Any) -> Any:
         try:
             response = self._session.request(
                 method,
@@ -169,6 +169,20 @@ class WordPressClient:
                     raise WordPressClientError("Inventario incompleto según total WordPress.")
                 return {"posts": rows, "total": data["total"], "queries": queries}
         raise WordPressClientError("Inventario incompleto por límite de paginación.")
+
+    def inventory(self, *, per_page: int = 100, max_pages: int = 1000) -> list[dict[str, Any]]:
+        """Compatibilidad analítica: inventario completo usando el lector estricto por estado."""
+        posts: list[dict[str, Any]] = []
+        seen: set[int] = set()
+        for status in INVENTORY_STATUSES:
+            collection = self.list_posts(status, per_page=per_page, max_pages=max_pages)
+            for row in collection["posts"]:
+                post_id = row["id"]
+                if post_id in seen:
+                    raise WordPressClientError("Post presente en múltiples estados; repetir inventario.")
+                seen.add(post_id)
+                posts.append(row)
+        return posts
 
     def create_draft(self, fields: Mapping[str, Any]) -> dict[str, Any]:
         payload = dict(fields)

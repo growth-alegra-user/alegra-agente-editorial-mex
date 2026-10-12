@@ -25,4 +25,14 @@ sources:
   - name: Cámara de Diputados
     url: https://diputados.gob.mx/
     role: legislación vigente
+  - name: Google Search Console
+    role: clics, impresiones, CTR, posición y canibalización por página, consulta, país y dispositivo
+    url: https://blog.alegra.com/
+    path_prefix: /mexico/
+    data_state: final
+  - name: Google Analytics 4
+    role: sesiones, usuarios, vistas, engagement y conversiones disponibles; propiedad descubierta por API
+    url: null
+    path_prefix: /mexico/
 fallback: no verificable; no inventar demanda, posiciones ni vigencia
+selection: urgencia * impacto / esfuerzo; desempate por orden del radar

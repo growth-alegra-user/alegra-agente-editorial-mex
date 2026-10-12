@@ -85,6 +85,12 @@ python -m workflows.produccion.editorial_pipeline --help
 
 Los diarios conservan post ID, manifiesto, hashes de skills y todas las validaciones. Cada `SKILL.md` instalado es la fuente canónica completa; los Markdown presentes en `references/` se cargan recursivamente como recursos opcionales, sin exigir archivos no distribuidos. El [lector Rank Math](docs/rankmath-reader.md) consulta la ruta real `rankmath/v1/links/posts`, verifica el ID exacto y registra `seo_score`, endpoint y fecha. Draft admite `no disponible`; publish sigue bloqueado. Las propuestas SEO no se escriben en Rank Math. Los proveedores reales de producción siguen pendientes; las pruebas con mocks no acreditan integraciones terminadas.
 
+## Radar de GSC y GA4
+
+El [flujo de analítica](workflows/analitica/README.md) descubre la propiedad GA4
+accesible para México y combina sus métricas con GSC y el inventario WordPress.
+Solo ejecuta lecturas y nunca acepta un ID GA4 configurado manualmente.
+
 ## Inventario real y radar base México
 
 El [inventario y radar](docs/inventario-radar.md) consulta únicamente metadatos de publicados, borradores, pendientes y programados mediante GET paginado, y los enriquece con la colección real de Rank Math. Un inventario incompleto bloquea las recomendaciones. Las similitudes se reportan como señales para revisión, sin declarar canibalización definitiva.
