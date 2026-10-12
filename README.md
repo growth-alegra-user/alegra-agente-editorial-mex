@@ -2,7 +2,7 @@
 
 Base mantenible para automatizar la investigación, creación, validación, optimización y medición de contenidos del blog de Inteligencia Empresarial México de Alegra.
 
-Esta etapa no publica contenido ni se conecta a WordPress. La publicación futura deberá permanecer bloqueada mientras falle cualquier validación crítica.
+La publicación en WordPress permanece bloqueada. El cliente incluido permite consultas seguras y gestión controlada de borradores, pero nunca publica contenido.
 
 ## Arquitectura
 
@@ -51,6 +51,20 @@ python -m pip install -r requirements.txt
 Copia `.env.example` a `.env` únicamente en tu máquina y completa los valores mediante un gestor de secretos. `.env` está ignorado por Git. Nunca guardes tokens, contraseñas ni credenciales reales en archivos versionados.
 
 Los dominios permitidos se documentan en `config/domains.example.json`. Sustituye los dominios de ejemplo solo cuando exista una integración autorizada.
+
+### Cliente de WordPress México
+
+Configura la cabecera completa de autorización exclusivamente en la variable de entorno `WP_AUTH_HEADER`. No se admiten credenciales por argumentos ni archivos. La URL predeterminada es `https://blog.alegra.com/mexico`, el timeout es de 30 segundos y la publicación está deshabilitada por diseño.
+
+```bash
+python tools/wordpress_client.py whoami
+python tools/wordpress_client.py get-post 123
+python tools/wordpress_client.py --dry-run create-draft '{"title":"Ejemplo","content":"Contenido"}'
+python tools/wordpress_client.py --dry-run update-draft 123 '{"title":"Título actualizado"}'
+python tools/wordpress_client.py --dry-run upload-media portada.png
+```
+
+Usa siempre `--dry-run` al comprobar operaciones de escritura. `update-draft` consulta el estado actual y rechaza entradas que no sean borradores; `create-draft` fuerza `status=draft` incluso si el JSON solicita otro estado. `publish` siempre devuelve un error local y no llama a WordPress.
 
 ## Validación
 
