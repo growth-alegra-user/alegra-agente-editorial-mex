@@ -61,6 +61,18 @@ class WordPressClientTests(unittest.TestCase):
             client.publish(12)
         session.request.assert_not_called()
 
+    def test_inventory_uses_get_and_paginates(self) -> None:
+        session = Mock()
+        first = Mock(status_code=200)
+        first.json.return_value = [{"id": 1}, {"id": 2}]
+        second = Mock(status_code=200)
+        second.json.return_value = []
+        session.request.side_effect = [first, second]
+        posts = WordPressClient(session=session).inventory(per_page=2)
+        self.assertEqual(len(posts), 2)
+        self.assertEqual([call.args[0] for call in session.request.call_args_list], ["GET", "GET"])
+        self.assertEqual(session.request.call_args_list[1].kwargs["params"]["page"], 2)
+
     def test_errors_do_not_leak_auth_header(self) -> None:
         client, _ = self._client_with_response(401, {"message": self.auth})
         with self.assertRaises(WordPressClientError) as raised:

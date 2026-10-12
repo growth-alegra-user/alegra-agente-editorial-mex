@@ -68,7 +68,7 @@ class WordPressClient:
             **extra,
         }
 
-    def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         try:
             response = self._session.request(
                 method,
@@ -104,7 +104,7 @@ class WordPressClient:
             data = response.json()
         except (ValueError, requests.JSONDecodeError) as exc:
             raise WordPressClientError("WordPress devolvió una respuesta no válida.") from exc
-        if not isinstance(data, dict):
+        if not isinstance(data, (dict, list)):
             raise WordPressClientError("WordPress devolvió un formato inesperado.")
         return data
 
@@ -118,6 +118,31 @@ class WordPressClient:
 
     def get_media(self, media_id: int) -> dict[str, Any]:
         return self._request("GET", f"media/{media_id}", params={"context": "edit"})
+
+    def inventory(self, *, per_page: int = 100) -> list[dict[str, Any]]:
+        """Lee el inventario completo; no ejecuta ni expone operaciones de escritura."""
+        if not 1 <= per_page <= 100:
+            raise ValueError("per_page debe estar entre 1 y 100")
+        posts: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            batch = self._request(
+                "GET",
+                "posts",
+                params={
+                    "context": "edit",
+                    "status": "publish,draft,pending,future,private",
+                    "per_page": per_page,
+                    "page": page,
+                    "_fields": "id,link,slug,status,title,date,modified,categories,tags",
+                },
+            )
+            if not isinstance(batch, list):
+                raise WordPressClientError("WordPress devolvió un inventario inesperado.")
+            posts.extend(batch)
+            if len(batch) < per_page:
+                return posts
+            page += 1
 
     def create_draft(self, fields: Mapping[str, Any]) -> dict[str, Any]:
         payload = dict(fields)

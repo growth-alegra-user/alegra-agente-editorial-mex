@@ -15,8 +15,14 @@ sources:
   - name: DOF
     url: https://www.dof.gob.mx/
     role: normas y cambios fiscales
-  - name: GSC y SERP
-    role: export autorizado de posiciones, demanda y canibalización
+  - name: Google Search Console
+    role: clics, impresiones, CTR, posición y canibalización por página, consulta, país y dispositivo
+    url: https://blog.alegra.com/
+    path_prefix: /mexico/
+    data_state: final
+  - name: Google Analytics 4
+    role: sesiones, usuarios, vistas, engagement y conversiones disponibles; propiedad descubierta por API
     url: null
+    path_prefix: /mexico/
 fallback: marcar no verificable; no inventar volumen ni posiciones
 selection: urgencia * impacto / esfuerzo; desempate por orden del radar
