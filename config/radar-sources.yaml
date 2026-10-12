@@ -1,22 +1,28 @@
-# Puertos de ingestión: exportar YAML normalizado al selector. No fetch automático en dry-run.
 market: mexico
+mode: configured_only  # No scraping ni investigación externa en esta fase.
 inventory:
-  include: [published, draft, planned]
-  required_fields: [id, url, primary_keyword, secondary_keywords, intent, content, cover_sha256]
+  endpoint: https://blog.alegra.com/mexico/wp-json/wp/v2/posts
+  states: [publish, draft, pending, future]
+  projection: metadata_only
+  include_body: false
   complete_required: true
-  max_age_hours: 24
 sources:
-  - name: catálogo IE México
-    url: https://blog.alegra.com/mexico/
-    role: inventario y enlaces; completar paginación y drafts con export autorizado
   - name: SAT
-    url: https://www.sat.gob.mx/
-    role: evidencia fiscal; nunca inferir vigencia
+    url: https://sat.gob.mx/
+    role: obligaciones y trámites fiscales
   - name: DOF
-    url: https://www.dof.gob.mx/
-    role: normas y cambios fiscales
-  - name: GSC y SERP
-    role: export autorizado de posiciones, demanda y canibalización
-    url: null
-fallback: marcar no verificable; no inventar volumen ni posiciones
-selection: urgencia * impacto / esfuerzo; desempate por orden del radar
+    url: https://dof.gob.mx/
+    role: cambios normativos y vigencia
+  - name: IMSS
+    url: https://imss.gob.mx/
+    role: información laboral oficial
+  - name: Gobierno de México
+    url: https://gob.mx/
+    role: disposiciones y comunicaciones oficiales
+  - name: Banco de México
+    url: https://banxico.org.mx/
+    role: indicadores económicos oficiales
+  - name: Cámara de Diputados
+    url: https://diputados.gob.mx/
+    role: legislación vigente
+fallback: no verificable; no inventar demanda, posiciones ni vigencia

@@ -79,3 +79,11 @@ pipeline:
     - www.inegi.org.mx
     - banxico.org.mx
     - www.banxico.org.mx
+
+inventory:
+  per_page: 100
+  max_pages: 1000
+  max_age_hours: 24
+  stale_days: 180
+  title_similarity: 0.85
+  intent_overlap: 0.65

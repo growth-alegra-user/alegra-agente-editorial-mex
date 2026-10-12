@@ -84,3 +84,13 @@ python -m workflows.produccion.editorial_pipeline --help
 ```
 
 Los diarios conservan post ID, manifiesto, hashes de skills y todas las validaciones. Cada `SKILL.md` instalado es la fuente canónica completa; los Markdown presentes en `references/` se cargan recursivamente como recursos opcionales, sin exigir archivos no distribuidos. El [lector Rank Math](docs/rankmath-reader.md) consulta la ruta real `rankmath/v1/links/posts`, verifica el ID exacto y registra `seo_score`, endpoint y fecha. Draft admite `no disponible`; publish sigue bloqueado. Las propuestas SEO no se escriben en Rank Math. Los proveedores reales de producción siguen pendientes; las pruebas con mocks no acreditan integraciones terminadas.
+
+## Inventario real y radar base México
+
+El [inventario y radar](docs/inventario-radar.md) consulta únicamente metadatos de publicados, borradores, pendientes y programados mediante GET paginado, y los enriquece con la colección real de Rank Math. Un inventario incompleto bloquea las recomendaciones. Las similitudes se reportan como señales para revisión, sin declarar canibalización definitiva.
+
+```bash
+python -m workflows.radar.inventory_radar
+```
+
+La cola editable `config/product-topics.yaml` empieza vacía. Las fuentes oficiales están configuradas sin scraping. Snapshot, reporte y recomendaciones permanecen en `artifacts/`, ignorado por Git; la consola muestra solo totales por estado. Este flujo no modifica WordPress y no habilita publish.
