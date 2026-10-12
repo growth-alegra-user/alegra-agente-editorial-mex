@@ -75,11 +75,15 @@ class WordPressClient:
                 f"{self._api_url}/{path.lstrip('/')}",
                 headers=kwargs.pop("headers", self._headers()),
                 timeout=TIMEOUT_SECONDS,
+                allow_redirects=False,
                 **kwargs,
             )
         except requests.RequestException as exc:
             # No se propaga el mensaje de requests: puede contener cabeceras o URL sensibles.
-            raise WordPressClientError("No fue posible conectar con WordPress.") from exc
+            raise WordPressClientError("No fue posible conectar con WordPress.") from None
+
+        if 300 <= response.status_code < 400:
+            raise WordPressClientError("Redirección de WordPress rechazada por seguridad.")
 
         if response.status_code >= 400:
             messages = {
@@ -111,6 +115,9 @@ class WordPressClient:
 
     def get_post(self, post_id: int) -> dict[str, Any]:
         return self._request("GET", f"posts/{post_id}", params={"context": "edit"})
+
+    def get_media(self, media_id: int) -> dict[str, Any]:
+        return self._request("GET", f"media/{media_id}", params={"context": "edit"})
 
     def create_draft(self, fields: Mapping[str, Any]) -> dict[str, Any]:
         payload = dict(fields)

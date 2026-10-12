@@ -1,0 +1,12 @@
+# Solo planificación ficticia; no contiene un artículo real ni instrucciones ejecutables.
+topics:
+  - primary_keyword: tema ficticio alfa
+    secondary_keywords: [variable ficticia beta]
+    intent: resolver caso de laboratorio alfa
+    sector: pyme ficticia
+    product: Contabilidad
+    funnel: MOFU
+    urgency: 1
+    impact: 2
+    effort: 2
+    evidence: fixture offline; no representa demanda real

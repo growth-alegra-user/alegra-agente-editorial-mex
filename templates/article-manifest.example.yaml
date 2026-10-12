@@ -1,0 +1,69 @@
+# Plantilla de contrato, intencionalmente incompleta: bloquea escritura hasta completar evidencia.
+version: 1
+synthetic: true
+title: Tema ficticio alfa en México
+url: https://blog.alegra.com/mexico/tema-ficticio-alfa/
+seo:
+  primary_keyword: tema ficticio alfa
+  secondary_keywords: [variable ficticia beta]
+  intent: resolver caso de laboratorio alfa
+  meta_title: Tema ficticio alfa en México
+  meta_description: Tema ficticio alfa para una prueba offline en México; revisa únicamente este ejemplo de contrato.
+  rank_math_target: 76
+editorial:
+  category: Administración y finanzas
+  funnel: MOFU
+  sector: pyme ficticia
+  register: tuteo
+  differentiator: fixture offline
+  review_evidence: pendiente
+  product_claims_review: pendiente
+content: '' # HTML Gutenberg preparado por el productor, no Markdown convertido en optimización.
+aeo: []
+faqs: []
+sources: []
+internal_links: []
+value_asset:
+  type: template
+  name: Plantilla ficticia alfa
+  url: https://blog.alegra.com/mexico/recurso-ficticio-alfa/
+  related_keyword: tema ficticio alfa
+  functional_test:
+    adapter: download-sha256
+    input: download
+    expected: pendiente
+visuals:
+  cover:
+    declared: true
+    style: hyperrealistic
+    aspect_ratio: '16:9'
+    path: portada.png
+    url: https://blog.alegra.com/mexico/portada-ficticia.png
+    media_id: 1 # ID ficticio; nunca ejecutar esta plantilla en draft.
+    alt: Portada ficticia de laboratorio
+    title: Portada ficticia
+    caption: Fixture; no portada editorial real
+    description: Prueba offline
+    generation_prompt: pendiente; hiperrealista única 16:9
+    review_evidence: pendiente
+    sha256: pendiente
+  infographic:
+    declared: true
+    style: narrative
+    aspect_ratio: '1:1'
+    path: infografia.png
+    url: https://blog.alegra.com/mexico/infografia-ficticia.png
+    media_id: 2
+    alt: Infografía ficticia de laboratorio
+    title: Infografía ficticia
+    caption: Fixture; no infografía real
+    description: Prueba offline
+    generation_prompt: pendiente; imagegen, 3–5 momentos, 70 palabras, paleta y lockup México
+    review_evidence: pendiente
+    sha256: pendiente
+cta:
+  text: Revisa el ejemplo ficticio
+  benefit: Validar contrato offline
+  url: https://app.alegra.com/user/register/?country=mx&utm_source=blog&utm_medium=bofu-cta&utm_campaign=tema-ficticio-alfa&utm_content=cta-final
+optimization:
+  replacements: []

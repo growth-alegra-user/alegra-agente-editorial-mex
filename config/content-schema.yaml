@@ -1,0 +1,317 @@
+type: object
+additionalProperties: false
+properties:
+  version:
+    const: 1
+  synthetic:
+    type: boolean
+  title:
+    type: string
+    minLength: 1
+  url:
+    type: string
+    minLength: 1
+  seo:
+    type: object
+    additionalProperties: false
+    properties:
+      primary_keyword:
+        type: string
+        minLength: 1
+      secondary_keywords:
+        type: array
+        items:
+          type: string
+          minLength: 1
+        minItems: 1
+      intent:
+        type: string
+        minLength: 1
+      meta_title:
+        type: string
+        minLength: 1
+      meta_description:
+        type: string
+        minLength: 1
+      rank_math_target:
+        type: integer
+        minimum: 76
+        maximum: 100
+    required:
+    - primary_keyword
+    - secondary_keywords
+    - intent
+    - meta_title
+    - meta_description
+    - rank_math_target
+  editorial:
+    type: object
+    additionalProperties: false
+    properties:
+      category:
+        type: string
+        minLength: 1
+      funnel:
+        enum:
+        - TOFU
+        - MOFU
+        - BOFU
+        - Lead Magnet
+      sector:
+        type: string
+        minLength: 1
+      register:
+        enum:
+        - tuteo
+        - tercera persona
+        - usted
+      differentiator:
+        type: string
+        minLength: 1
+      review_evidence:
+        type: string
+        minLength: 1
+      product_claims_review:
+        type: string
+        minLength: 1
+    required:
+    - category
+    - funnel
+    - sector
+    - register
+    - differentiator
+    - review_evidence
+    - product_claims_review
+  content:
+    type: string
+    minLength: 1
+  aeo:
+    type: array
+    items:
+      $ref: '#/$defs/question'
+    minItems: 1
+  faqs:
+    type: array
+    items:
+      $ref: '#/$defs/question'
+    minItems: 4
+  sources:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+        url:
+          type: string
+          minLength: 1
+        institution:
+          type: string
+          minLength: 1
+        consulted_at:
+          type: string
+          minLength: 1
+      required:
+      - title
+      - url
+      - institution
+      - consulted_at
+    minItems: 5
+  internal_links:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          minLength: 1
+        anchor:
+          type: string
+          minLength: 1
+      required:
+      - url
+      - anchor
+    minItems: 1
+  value_asset:
+    type: object
+    additionalProperties: false
+    properties:
+      type:
+        enum:
+        - tool
+        - calculator
+        - template
+        - download
+        - lead_magnet
+      name:
+        type: string
+        minLength: 1
+      url:
+        type: string
+        minLength: 1
+      related_keyword:
+        type: string
+        minLength: 1
+      functional_test:
+        type: object
+        additionalProperties: false
+        properties:
+          adapter:
+            type: string
+            minLength: 1
+          input:
+            type: string
+            minLength: 1
+          expected:
+            type: string
+            minLength: 1
+        required:
+        - adapter
+        - input
+        - expected
+    required:
+    - type
+    - name
+    - url
+    - related_keyword
+    - functional_test
+  visuals:
+    type: object
+    additionalProperties: false
+    properties:
+      cover:
+        $ref: '#/$defs/image'
+      infographic:
+        $ref: '#/$defs/image'
+    required:
+    - cover
+    - infographic
+  cta:
+    type: object
+    additionalProperties: false
+    properties:
+      text:
+        type: string
+        minLength: 1
+      url:
+        type: string
+        minLength: 1
+      benefit:
+        type: string
+        minLength: 1
+    required:
+    - text
+    - url
+    - benefit
+  optimization:
+    type: object
+    additionalProperties: false
+    properties:
+      replacements:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            before:
+              type: string
+              minLength: 1
+            after:
+              type: string
+              minLength: 1
+          required:
+          - before
+          - after
+        minItems: 0
+    required:
+    - replacements
+required:
+- version
+- synthetic
+- title
+- url
+- seo
+- editorial
+- content
+- aeo
+- faqs
+- sources
+- internal_links
+- value_asset
+- visuals
+- cta
+- optimization
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  image:
+    type: object
+    additionalProperties: false
+    properties:
+      declared:
+        const: true
+      path:
+        type: string
+        minLength: 1
+      url:
+        type: string
+        minLength: 1
+      media_id:
+        type: integer
+        minimum: 1
+      style:
+        type: string
+        minLength: 1
+      aspect_ratio:
+        type: string
+        minLength: 1
+      alt:
+        type: string
+        minLength: 1
+      title:
+        type: string
+        minLength: 1
+      caption:
+        type: string
+        minLength: 1
+      description:
+        type: string
+        minLength: 1
+      generation_prompt:
+        type: string
+        minLength: 1
+      review_evidence:
+        type: string
+        minLength: 1
+      sha256:
+        type: string
+        minLength: 1
+    required:
+    - declared
+    - path
+    - url
+    - media_id
+    - style
+    - aspect_ratio
+    - alt
+    - title
+    - caption
+    - description
+    - generation_prompt
+    - review_evidence
+    - sha256
+  question:
+    type: object
+    additionalProperties: false
+    properties:
+      question:
+        type: string
+        minLength: 1
+      answer:
+        type: string
+        minLength: 1
+    required:
+    - question
+    - answer

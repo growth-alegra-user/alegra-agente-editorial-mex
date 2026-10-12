@@ -1,0 +1,22 @@
+# Puertos de ingestión: exportar YAML normalizado al selector. No fetch automático en dry-run.
+market: mexico
+inventory:
+  include: [published, draft, planned]
+  required_fields: [id, url, primary_keyword, secondary_keywords, intent, content, cover_sha256]
+  complete_required: true
+  max_age_hours: 24
+sources:
+  - name: catálogo IE México
+    url: https://blog.alegra.com/mexico/
+    role: inventario y enlaces; completar paginación y drafts con export autorizado
+  - name: SAT
+    url: https://www.sat.gob.mx/
+    role: evidencia fiscal; nunca inferir vigencia
+  - name: DOF
+    url: https://www.dof.gob.mx/
+    role: normas y cambios fiscales
+  - name: GSC y SERP
+    role: export autorizado de posiciones, demanda y canibalización
+    url: null
+fallback: marcar no verificable; no inventar volumen ni posiciones
+selection: urgencia * impacto / esfuerzo; desempate por orden del radar
