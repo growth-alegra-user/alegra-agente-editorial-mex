@@ -79,17 +79,15 @@ producer = AutonomousProducer(
 )
 ```
 
-Cada callback recibe un brief con el contenido completo de AGENTS.md, las siete skills y referencias instaladas, además de restricciones México. Las integraciones de LLM, SERP, imagegen y almacenamiento deben configurarse en esos puertos por infraestructura; no se inventan endpoints ni se almacenan credenciales. No se proporciona un generador real configurado con esta entrega. La validación y el acceso al CMS permanecen en el pipeline, fuera del productor.
+Cada callback recibe un brief con el contenido completo de AGENTS.md, los siete `SKILL.md` canónicos y los recursos Markdown opcionales presentes en `references/`, descubiertos recursivamente, además de restricciones México. Las integraciones de LLM, SERP, imagegen y almacenamiento deben configurarse en esos puertos por infraestructura; no se inventan endpoints ni se almacenan credenciales. No se proporciona un generador real configurado con esta entrega. La validación y el acceso al CMS permanecen en el pipeline, fuera del productor.
 
 La capa México resuelve las discrepancias de las skills: registro único y tuteo cuando corresponde al brief; nunca años en URL; no prometer nómina/IMSS/INFONAVIT/PTU como funciones de Alegra México; no usar emojis en encabezados. Aplicar la plantilla maestra a estructura, bloques y UTM. La puerta social de Marketing 7.0 requiere casos o datos verificables; no fabricar testimonios.
 
-Las referencias citadas por `alegra-blog-ie` que no están instaladas son:
+`skills/alegra-blog-ie/SKILL.md` es la fuente canónica monolítica completa de la distribución instalada. No se exigen recursos inexistentes ni se infieren dependencias obligatorias de rutas de otras distribuciones. La ausencia de `references/` o de cualquier recurso opcional no bloquea dry-run ni draft. Todos los `SKILL.md` de las siete skills y AGENTS.md siguen siendo obligatorios.
 
-- `references/countries/mx.md`
-- `references/tax-sources.md`
-- `references/sector-intelligence.md`
+Si se añaden Markdown a `references/` en el futuro, el cargador los incorpora mediante `rglob('*.md')`, incluidas carpetas anidadas. El brief conserva su contenido completo y el reporte registra sus hashes y `optional_reference_files`; no crea archivos ni inventa referencias. Las pruebas utilizan copias exactas de los `SKILL.md` reales para verificar el flujo monolítico, y fixtures temporales solo para comprobar el descubrimiento recursivo.
 
-Se registran en el reporte y bloquean draft hasta obtener los recursos correctos. No se reemplazan por archivos inventados. En dry-run son una advertencia de contexto.
+Siguen pendientes los proveedores reales de `research`, `write`, `enrich` y `audit`, los conectores de inventario/GSC/SERP, la preparación y almacenamiento de medios, los adapters funcionales de herramientas interactivas y la lectura real de Rank Math. Los mocks prueban la orquestación y los límites de escritura; no demuestran generación, auditoría o persistencia real en WordPress.
 
 ## Activos y evidencia
 

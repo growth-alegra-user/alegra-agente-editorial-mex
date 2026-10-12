@@ -5,21 +5,22 @@ from pathlib import Path
 SKILLS = ('alegra-base', 'alegra-blog-ie', 'ie-estrategia-editorial',
           'ie-mexico-prompt-maestro', 'on-page-seo-auditor',
           'alegra-infografias-mx', 'marketing70-conversion')
-REFERENCES = (
-    'alegra-blog-ie/references/countries/mx.md',
-    'alegra-blog-ie/references/tax-sources.md',
-    'alegra-blog-ie/references/sector-intelligence.md',
-)
 
 
 def skill_context(root):
+    """SKILL.md es canónico y obligatorio; references/ es opcional y recursivo.
+
+    Cargar solo recursos Markdown presentes en la distribución instalada, sin
+    inferir requisitos a partir de rutas de otras distribuciones de la skill.
+    """
+    root = Path(root)
     paths = [root / 'AGENTS.md']
     for skill in SKILLS:
         paths.append(root / 'skills' / skill / 'SKILL.md')
-        paths.extend(sorted((root / 'skills' / skill / 'references').glob('*.md')))
+        paths.extend(sorted(p for p in (root / 'skills' / skill / 'references').rglob('*.md')
+                            if p.is_file()))
     documents = {str(p.relative_to(root)): p.read_text(encoding='utf-8') for p in paths}
-    missing = [p for p in REFERENCES if not (root / 'skills' / p).is_file()]
-    return documents, {p: sha256(t.encode()).hexdigest() for p, t in documents.items()}, missing
+    return documents, {p: sha256(t.encode()).hexdigest() for p, t in documents.items()}
 
 
 def build_brief(selection, documents):
@@ -28,6 +29,7 @@ def build_brief(selection, documents):
         'action': selection.action, 'target_post_id': selection.post_id,
         'topic': selection.topic, 'market': 'México', 'audience': 'dueños de pymes',
         'skills': documents,
+        'canonical_blog_skill': 'skills/alegra-blog-ie/SKILL.md',
         'constraints': [
             'No años en URL; conservar permalink de optimizaciones.',
             'No prometer nómina, IMSS, INFONAVIT ni PTU como funciones de Alegra México.',

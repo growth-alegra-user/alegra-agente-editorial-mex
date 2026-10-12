@@ -173,10 +173,6 @@ class PipelineTests(unittest.TestCase):
         shutil.copytree(ROOT / 'config', configroot / 'config')
         shutil.copytree(ROOT / 'skills', configroot / 'skills')
         shutil.copy(ROOT / 'AGENTS.md', configroot / 'AGENTS.md')
-        for name in ('countries/mx.md', 'tax-sources.md', 'sector-intelligence.md'):
-            file = configroot / 'skills/alegra-blog-ie/references' / name
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text('Referencia ficticia para test unitario')
         self.manifest['synthetic'] = False  # Simular contrato live; todo transporte permanece mock.
         client = Mock(base_url='https://blog.alegra.com/mexico', dry_run=False)
         client.get_media.side_effect = lambda mid: next(

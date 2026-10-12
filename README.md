@@ -83,4 +83,4 @@ El flujo ejecutable y su contrato completo se documentan en [operación y recupe
 python -m workflows.produccion.editorial_pipeline --help
 ```
 
-Los diarios conservan post ID, manifiesto, hashes de skills y todas las validaciones. La puntuación real de Rank Math queda como `no disponible` hasta integrar un campo REST verificado. Las referencias editoriales ausentes bloquean draft; las propuestas SEO no se escriben en Rank Math.
+Los diarios conservan post ID, manifiesto, hashes de skills y todas las validaciones. Cada `SKILL.md` instalado es la fuente canónica completa; los Markdown presentes en `references/` se cargan recursivamente como recursos opcionales, sin exigir archivos no distribuidos. La puntuación real de Rank Math queda como `no disponible` hasta integrar un campo REST verificado; las propuestas SEO no se escriben en Rank Math. Los proveedores reales de producción siguen pendientes; las pruebas con mocks no acreditan integraciones terminadas.

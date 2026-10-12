@@ -128,10 +128,10 @@ class EditorialPipeline:
             safe_data(inventory)
             check('inventory', inventory_valid(inventory, self.policy['pipeline']['inventory_max_age_hours']),
                   'Inventario completo y reciente: publicados, drafts, planificados y cuerpos')
-            documents, hashes, missing = skill_context(self.root)
+            documents, hashes = skill_context(self.root)
             report['skill_hashes'] = hashes
-            report['missing_references'] = missing
-            check('skill_references', not missing, 'Referencias ausentes requieren resolver contexto antes de draft', mode == 'draft')
+            report['optional_reference_files'] = [p for p in documents if '/references/' in p]
+            check('skill_context', True, 'SKILL.md canónicos completos; referencias presentes cargadas recursivamente')
             selection = select_topic(topics, inventory.get('posts', []), target_post_id,
                                      self.policy['pipeline']['overlap_threshold'])
             report['selection'] = {'action': selection.action, 'reason': selection.reason,
