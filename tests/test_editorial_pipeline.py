@@ -10,7 +10,8 @@ from unittest.mock import Mock, patch
 from editorial_fixtures import fixture
 from tools.wordpress_client import PublishingDisabledError
 from workflows.produccion.editorial_contract import BundleProducer, AutonomousProducer
-from workflows.produccion.editorial_pipeline import EditorialPipeline, OfflineProbe, PipelineError, paragraph_patch, rank_math_score
+from workflows.produccion.editorial_pipeline import EditorialPipeline, OfflineProbe, PipelineError, paragraph_patch
+from tools.rankmath_reader import publish_score_ready, unavailable_result, ENDPOINT
 from workflows.produccion.editorial_validation import PublicProbe, safe_url
 from workflows.radar.topic_selector import select_topic
 
@@ -42,6 +43,8 @@ class PipelineTests(unittest.TestCase):
         return result
 
     def test_dry_run_offline_no_credentials_or_network(self):
+        rank_factory = Mock(side_effect=AssertionError('Rank Math prohibido en dry-run'))
+        self.pipeline.rank_math_reader_factory = rank_factory
         with patch.dict(os.environ, {}, clear=True), patch('requests.sessions.Session.request', side_effect=AssertionError('red prohibida')):
             result = self.run_pipeline()
         self.assertEqual(result['state'], 'DRY_RUN_VALIDATED', result)
@@ -50,13 +53,17 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(result['post_id'])
         self.assertTrue((self.directory / 'run/manifest.json').exists())
         self.factory.assert_not_called()
+        rank_factory.assert_not_called()
 
     def test_publish_blocked_before_any_provider_or_client(self):
         producer = Mock()
+        rank_factory = Mock()
+        self.pipeline.rank_math_reader_factory = rank_factory
         with self.assertRaises(PublishingDisabledError):
             self.run_pipeline(mode='publish', producer=producer)
         producer.prepare.assert_not_called()
         self.factory.assert_not_called()
+        rank_factory.assert_not_called()
         self.assertFalse((self.directory / 'run').exists())
 
     def test_url_rejects_year_encoded_year_and_invalid_host(self):
@@ -144,9 +151,10 @@ class PipelineTests(unittest.TestCase):
                 paragraph_patch(raw, [{'before': before, 'after': after}])
 
     def test_score_real_only_configured_field(self):
-        self.assertEqual(rank_math_score({'meta': {'score': 89}}, None), 'no disponible')
-        self.assertEqual(rank_math_score({'meta': {'score': 89}}, 'score'), 89)
-        self.assertEqual(rank_math_score({'meta': {'score': '89'}}, 'score'), 'no disponible')
+        for score in ('no disponible', '89', 89.0, True, -1, 101, 75):
+            self.assertFalse(publish_score_ready(score))
+        self.assertTrue(publish_score_ready(76))
+        self.assertFalse(publish_score_ready(75, target=1))
 
     def test_public_probe_rejects_redirect_and_no_smoke_adapter(self):
         probe = PublicProbe(['blog.alegra.com'])
@@ -193,7 +201,12 @@ class PipelineTests(unittest.TestCase):
         else:
             client.get_post.return_value = after
         self.factory = Mock(return_value=client)
-        self.pipeline = EditorialPipeline(configroot, client_factory=self.factory)
+        self.rank_reader = Mock()
+        self.rank_reader.read.return_value = unavailable_result(
+            42, reason='not_found', queried_at='2026-10-12T00:00:00+00:00')
+        self.rank_factory = Mock(return_value=self.rank_reader)
+        self.pipeline = EditorialPipeline(configroot, client_factory=self.factory,
+                                          rank_math_reader_factory=self.rank_factory)
         live_probe = Mock()
         live_probe.check.return_value = True
         live_probe.functional.return_value = True
@@ -277,6 +290,38 @@ class PipelineTests(unittest.TestCase):
         result = self.run_pipeline()
         self.assertEqual(result['state'], 'STOPPED_BEFORE_WRITE')
         self.assertFalse((self.directory / 'run/manifest.json').exists())
+
+    def test_rank_math_real_reader_result_integrates_provenance(self):
+        client, probe = self.draft_setup()
+        result = unavailable_result(42, reason='matched', queried_at='2026-10-12T00:00:00+00:00')
+        result.update(seo_score=87, focus_keyword='fixture', is_noindex=False)
+        self.rank_reader.read.return_value = result
+        report = self.run_pipeline(mode='draft', probe=probe)
+        self.assertEqual(report['rank_math_score'], 87)
+        self.assertEqual(report['rank_math']['endpoint'], ENDPOINT)
+        self.assertEqual(report['rank_math']['post_id'], 42)
+        self.assertEqual(report['rank_math']['queried_at'], result['queried_at'])
+        self.assertTrue(report['rank_math_publish_ready'])
+        self.assertTrue(report['publish_blocked'])
+        self.rank_reader.read.assert_called_once_with(42, search=self.manifest['title'])
+
+    def test_unavailable_rank_math_does_not_block_draft(self):
+        client, probe = self.draft_setup()
+        self.rank_reader.read.side_effect = RuntimeError('Mensaje externo no persistible')
+        report = self.run_pipeline(mode='draft', probe=probe)
+        self.assertEqual(report['state'], 'DRAFT_SAVED_PREVIEW_REQUIRED', report)
+        self.assertEqual(report['rank_math_score'], 'no disponible')
+        self.assertFalse(report['rank_math_publish_ready'])
+        self.assertNotIn('Mensaje externo', json.dumps(report))
+        client.create_draft.assert_called_once()
+
+    def test_rank_math_wrong_post_result_is_unavailable(self):
+        client, probe = self.draft_setup()
+        self.rank_reader.read.return_value = unavailable_result(43, reason='matched')
+        self.rank_reader.read.return_value['seo_score'] = 99
+        report = self.run_pipeline(mode='draft', probe=probe)
+        self.assertEqual(report['rank_math_score'], 'no disponible')
+        self.assertEqual(report['rank_math']['post_id'], 42)
 
 
 if __name__ == '__main__':

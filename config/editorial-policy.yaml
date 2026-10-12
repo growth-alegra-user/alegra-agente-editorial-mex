@@ -41,7 +41,11 @@ pipeline:
   duplicate_threshold: 0.85
   keyword_density_max: 3.0
   inventory_max_age_hours: 24
-  rank_math_score_field: null  # Resolver integración real; nunca asumir una clave.
+  rank_math_reader:
+    endpoint: rankmath/v1/links/posts
+    score_field: seo_score
+    per_page: 100
+    max_pages: 100
   allowed_public_hosts:
     - blog.alegra.com
     - alegra.com

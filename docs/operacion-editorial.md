@@ -87,7 +87,7 @@ La capa México resuelve las discrepancias de las skills: registro único y tute
 
 Si se añaden Markdown a `references/` en el futuro, el cargador los incorpora mediante `rglob('*.md')`, incluidas carpetas anidadas. El brief conserva su contenido completo y el reporte registra sus hashes y `optional_reference_files`; no crea archivos ni inventa referencias. Las pruebas utilizan copias exactas de los `SKILL.md` reales para verificar el flujo monolítico, y fixtures temporales solo para comprobar el descubrimiento recursivo.
 
-Siguen pendientes los proveedores reales de `research`, `write`, `enrich` y `audit`, los conectores de inventario/GSC/SERP, la preparación y almacenamiento de medios, los adapters funcionales de herramientas interactivas y la lectura real de Rank Math. Los mocks prueban la orquestación y los límites de escritura; no demuestran generación, auditoría o persistencia real en WordPress.
+Siguen pendientes los proveedores reales de `research`, `write`, `enrich` y `audit`, los conectores de inventario/GSC/SERP, la preparación y almacenamiento de medios y los adapters funcionales de herramientas interactivas. El lector Rank Math está implementado y verificado mediante GET del post 232587; las pruebas de escritura siguen utilizando mocks y no demuestran generación, auditoría o persistencia real en WordPress.
 
 ## Activos y evidencia
 
@@ -107,7 +107,7 @@ Configurar adapters mediante la API Python del pipeline, no comandos/código pro
 
 ## Escritura segura y Rank Math
 
-`tools/wordpress_client.py` es el único cliente del flujo. La URL de escritura se fija a IE México. WP_AUTH_HEADER se recibe solo por entorno, nunca por argumentos o archivos. No mostrar variables de entorno, excepciones externas o respuestas completas en logs. Las entregas y snapshots con credenciales detectadas se rechazan antes de persistir.
+`tools/wordpress_client.py` es el único transporte WordPress del flujo. El lector Rank Math lo reutiliza con un contrato que permite únicamente GET de la colección del plugin y del post objetivo. La URL de escritura se fija a IE México. WP_AUTH_HEADER se recibe solo por entorno, nunca por argumentos o archivos. No mostrar variables de entorno, excepciones externas o respuestas completas en logs. Las entregas y snapshots con credenciales detectadas se rechazan antes de persistir.
 
 CREATE envía solo `title`, `slug`, `content`, `featured_media`; el cliente fuerza draft. OPTIMIZE envía solo `content`, mediante reemplazos exactos de texto dentro de bloques core/paragraph. No admite reemplazar HTML, atributos, shortcodes, bloques desconocidos ni reconstruir Gutenberg. Cambios de tablas, FAQs o embeds existentes necesitan un adaptador estructural revisado; por ahora se bloquean. Los campos protegidos se comparan antes/después y se conserva snapshot para recuperación.
 
@@ -115,7 +115,9 @@ FAQs nuevas usan un único bloque nativo FAQ by Rank Math; preguntas y respuesta
 
 Focus keyword, metatítulo y metadescripción son propuestas obligatorias. El flujo no envía `meta`. La aprobación humana posterior para escribirlos proviene de `skills/alegra-blog-ie/SKILL.md`, P0.A.5.1; no bloquea preparar o guardar el cuerpo del borrador. No existe una ruta para activar escrituras de metadata mediante un booleano del manifiesto.
 
-El objetivo Rank Math se exige ≥76. El score real se lee únicamente del campo REST `pipeline.rank_math_score_field` configurado tras verificar la integración. Por defecto es null: el reporte registra `no disponible`, sin sustituirlo por un score de auditoría o un valor del productor. Un score real ≤75 sigue impidiendo cualquier consideración de publicación; publish ya está bloqueado incondicionalmente.
+El objetivo Rank Math se exige ≥76. `pipeline.rank_math_reader` configura explícitamente la fuente `rankmath/v1/links/posts`, el campo `seo_score` y los límites de paginación. Después de guardar un borrador, el lector busca usando el título como pista, pagina y acepta únicamente una fila con el ID exacto. No obtiene el score desde `post.meta`, no lo calcula ni lo actualiza. El [contrato del lector](rankmath-reader.md) describe búsqueda, validación y evidencia.
+
+El reporte conserva `rank_math_score`, `rank_math` (endpoint, post_id, queried_at, campos opcionales y consultas) y `rank_math_publish_ready`. Sin coincidencia, score entero válido o lectura exitosa, registra `no disponible`; esto no bloquea guardar draft. La condición necesaria de publicación exige un score entero >75 y al menos el objetivo configurado, pero no autoriza publicar: el bloqueo global permanece incondicional. Dry-run no consulta Rank Math ni requiere credenciales. El score almacenado no prueba que se haya recalculado después de modificar contenido.
 
 ## Reportes y recuperación
 

@@ -14,15 +14,15 @@ Rama: `codex/flujo-editorial-mexico`. Base sincronizada mediante fetch y fast-fo
 
 ## Verificación
 
-- Suite completa tras la corrección: **48 pruebas aprobadas**, incluidas selección, URLs codificadas, duplicados, canibalización, activos, bloque FAQ, draft simulado, postflight, secretos y publish bloqueado; cuatro pruebas adicionales verifican la fuente monolítica real, ausencia de referencias opcionales, carga anidada y bloqueo si falta un SKILL.md obligatorio.
+- Suite completa tras integrar el lector: **69 pruebas aprobadas**, incluidas selección, URLs codificadas, duplicados, canibalización, activos, bloque FAQ, draft simulado, postflight, secretos y publish bloqueado; cobertura del contrato monolítico/recursivo, coincidencia exacta Rank Math, paginación, scores inválidos, campos opcionales y errores sin credenciales.
 - CLI dry-run con fixtures ficticias: **DRY_RUN_VALIDATED**; `post_id: null`; **0 escrituras**. PNGs sólidos y texto técnico de laboratorio, sin generar contenido editorial real.
 - `tools/validate_content.py templates/content-manifest.example.yaml`: validaciones básicas y escaneo de secretos superados.
 - `git diff --check`: sin errores de formato.
 
-Las pruebas draft utilizan mocks sin red y copias de las skills realmente instaladas, sin crear referencias ficticias para eludir bloqueos. Los mocks de productores, HTTP, CMS y activos no acreditan integraciones reales terminadas. Ninguna prueba llamó a WordPress. No se generó ni publicó un artículo real, ni se subieron imágenes a WordPress.
+La suite automatizada utiliza mocks sin red y copias de las skills realmente instaladas, sin crear referencias ficticias para eludir bloqueos. Los mocks de productores, HTTP, CMS y activos no acreditan integraciones reales terminadas. Separadamente, la prueba real del lector para el post 232587 encontró una coincidencia exacta y puntuación válida mediante dos GET HTTP 200, sin mostrar el valor. No se generó ni publicó un artículo real, ni se subieron imágenes a WordPress.
 
 ## Dependencias para operación real
 
 Los cuatro proveedores `research`, `write`, `enrich` y `audit`, las fuentes de inventario/GSC/SERP, la preparación y almacenamiento de medios y los adapters funcionales de herramientas interactivas necesitan integraciones reales configuradas y verificadas. La CLI local consume manifiestos; no trae un generador real preconfigurado. La skill monolítica de alegra-blog-ie es suficiente como contexto canónico: no hay bloqueo por archivos opcionales no distribuidos.
 
-El score Rank Math real es **no disponible** hasta configurar y verificar su campo REST. No se inventa puntuación. Publish seguirá bloqueado incluso si la integración llega a devolver una puntuación superior a 75. Un borrador guardado aún requiere verificar su preview, render y schema.
+El score Rank Math se lee de la ruta real del plugin y el campo `seo_score`, únicamente para el ID verificado; registra **no disponible** ante ausencia o fallo. La fuente está configurada y la lectura real verificada; la suite valida la integración al pipeline mediante mocks. No se calcula ni actualiza puntuación. Publish sigue bloqueado aunque la puntuación supere 75. Un borrador guardado aún requiere verificar su preview, render y schema.

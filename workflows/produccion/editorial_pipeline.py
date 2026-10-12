@@ -16,6 +16,7 @@ import yaml
 
 from tools.validate_content import SECRET_PATTERNS
 from tools.wordpress_client import WordPressClient, PublishingDisabledError
+from tools.rankmath_reader import RankMathReader, unavailable_result, publish_score_ready
 from workflows.radar.topic_selector import select_topic
 from workflows.produccion.editorial_contract import BundleProducer, build_brief, skill_context
 from workflows.produccion.editorial_validation import PublicProbe, inventory_valid, validate_delivery
@@ -86,17 +87,10 @@ def paragraph_patch(current, replacements):
     return proposed
 
 
-def rank_math_score(post, field):
-    """Solo un campo REST configurado y leído del CMS; nunca input del productor."""
-    value = post.get('meta', {}).get(field) if field else None
-    if type(value) not in (int, float) or not 0 <= value <= 100:
-        return 'no disponible'
-    return value
-
-
 class EditorialPipeline:
-    def __init__(self, root=ROOT, client_factory=WordPressClient):
+    def __init__(self, root=ROOT, client_factory=WordPressClient, rank_math_reader_factory=RankMathReader):
         self.root, self.client_factory = Path(root), client_factory
+        self.rank_math_reader_factory = rank_math_reader_factory
         self.policy = yaml.safe_load((self.root / 'config/editorial-policy.yaml').read_text())
         self.schema = yaml.safe_load((self.root / 'config/content-schema.yaml').read_text())
 
@@ -118,6 +112,8 @@ class EditorialPipeline:
                   'publish_blocked': True, 'started_at': datetime.now(timezone.utc).isoformat(),
                   'serp_position': 'No verificable', 'competitor_positions': ['No verificable'] * 3,
                   'head_schema': 'No verificable con la fuente actual'}
+        report['rank_math'] = unavailable_result(target_post_id, reason='not_queried')
+        report['rank_math_publish_ready'] = False
         def save():
             store_json(run_dir / 'report.json', report)
         def check(name, ok, detail, critical=True):
@@ -166,8 +162,8 @@ class EditorialPipeline:
                 return report
             report['content_sha256'] = sha256(manifest['content'].encode()).hexdigest()
             report['seo_proposal'] = {k: manifest['seo'][k] for k in ('primary_keyword', 'meta_title', 'meta_description')}
-            check('rank_math_actual', False, 'no disponible; integración real pendiente, publish bloqueado', False)
             if mode == 'dry-run':
+                check('rank_math_actual', False, 'no disponible; dry-run no consulta WordPress', False)
                 report['state'] = 'DRY_RUN_VALIDATED'
                 report['planned_operation'] = selection.action
                 save()
@@ -238,10 +234,23 @@ class EditorialPipeline:
                 check('create_invariants', after.get('slug') == fields['slug']
                       and after.get('title', {}).get('raw') == fields['title']
                       and after.get('featured_media') == fields['featured_media'], 'Slug, título y portada esperados')
-            report['rank_math_score'] = rank_math_score(after, self.policy['pipeline']['rank_math_score_field'])
-            check('rank_math_actual_postflight', isinstance(report['rank_math_score'], (int, float))
-                  and report['rank_math_score'] >= self.policy['seo']['rank_math_target'],
-                  {'actual': report['rank_math_score'], 'target': self.policy['seo']['rank_math_target']}, False)
+            try:
+                reader = self.rank_math_reader_factory(**self.policy['pipeline']['rank_math_reader'])
+                title = after.get('title', {}).get('raw')
+                result = reader.read(post_id, search=title if isinstance(title, str) else None)
+                if result.get('post_id') != post_id:
+                    raise PipelineError('Rank Math devolvió otro ID.')
+                report['rank_math'] = result
+            except Exception:
+                report['rank_math'] = unavailable_result(post_id, reason='read_failed',
+                                                        queried_at=datetime.now(timezone.utc).isoformat())
+            report['rank_math_score'] = report['rank_math']['seo_score']
+            report['rank_math_publish_ready'] = publish_score_ready(
+                report['rank_math_score'], self.policy['seo']['rank_math_target'])
+            check('rank_math_actual_postflight', report['rank_math_publish_ready'],
+                  {'actual': report['rank_math_score'], 'target': self.policy['seo']['rank_math_target'],
+                   'endpoint': report['rank_math']['endpoint'], 'post_id': post_id,
+                   'queried_at': report['rank_math']['queried_at']}, False)
             report['public_render'] = 'NOT_VERIFIED: borrador privado; revisar preview en WordPress'
             report['state'] = ('DRAFT_SAVED_PREVIEW_REQUIRED' if all(c['passed'] for c in report['validations'] if c['critical'])
                                else 'FAIL_REGRESSION')
