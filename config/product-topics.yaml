@@ -1,0 +1,6 @@
+# Cola editable: añadir únicamente temas reales enviados por Producto y su evidencia.
+# Contrato y formatos: docs/inventario-radar.md
+# Cada item requiere title, primary_keyword, intent, evidence, urgency, impact, effort.
+topics: []
+regulatory_changes: []
+seo_opportunities: []

@@ -18,6 +18,11 @@ DEFAULT_BASE_URL = "https://blog.alegra.com/mexico"
 TIMEOUT_SECONDS = 30
 USER_AGENT = "CodexCloud-IE-Mexico/1.0"
 AUTH_ENV_VAR = "WP_AUTH_HEADER"
+INVENTORY_STATUSES = ("publish", "draft", "pending", "future")
+INVENTORY_FIELDS = (
+    "id", "status", "type", "slug", "title", "link", "date", "date_gmt",
+    "modified", "modified_gmt", "categories", "tags", "featured_media", "excerpt",
+)
 
 
 class WordPressClientError(RuntimeError):
@@ -68,7 +73,7 @@ class WordPressClient:
             **extra,
         }
 
-    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    def _request(self, method: str, path: str, *, collection: bool = False, **kwargs: Any) -> Any:
         try:
             response = self._session.request(
                 method,
@@ -104,7 +109,18 @@ class WordPressClient:
             data = response.json()
         except (ValueError, requests.JSONDecodeError) as exc:
             raise WordPressClientError("WordPress devolvió una respuesta no válida.") from exc
-        if not isinstance(data, (dict, list)):
+        if collection:
+            if not isinstance(data, list) or any(not isinstance(row, dict) for row in data):
+                raise WordPressClientError("Colección WordPress no válida.")
+            try:
+                total = int(response.headers["X-WP-Total"])
+                pages = int(response.headers["X-WP-TotalPages"])
+                if total < 0 or pages < 0:
+                    raise ValueError
+            except (KeyError, ValueError, TypeError):
+                raise WordPressClientError("Faltan totales de paginación verificables.") from None
+            return {"posts": data, "total": total, "pages": pages, "http_status": response.status_code}
+        if not isinstance(data, dict):
             raise WordPressClientError("WordPress devolvió un formato inesperado.")
         return data
 
@@ -119,30 +135,54 @@ class WordPressClient:
     def get_media(self, media_id: int) -> dict[str, Any]:
         return self._request("GET", f"media/{media_id}", params={"context": "edit"})
 
-    def inventory(self, *, per_page: int = 100) -> list[dict[str, Any]]:
-        """Lee el inventario completo; no ejecuta ni expone operaciones de escritura."""
-        if not 1 <= per_page <= 100:
-            raise ValueError("per_page debe estar entre 1 y 100")
+    def list_posts(self, status: str, *, per_page: int = 100, max_pages: int = 1000) -> dict[str, Any]:
+        """Inventario completo por estado; proyección sin content ni meta privados."""
+        if status not in INVENTORY_STATUSES or type(per_page) is not int or not 1 <= per_page <= 100:
+            raise WordPressClientError("Estado o tamaño de página de inventario inválido.")
+        if type(max_pages) is not int or max_pages < 1:
+            raise WordPressClientError("Límite de páginas inválido.")
+        rows, queries, seen = [], [], set()
+        expected = None
+        for page in range(1, max_pages + 1):
+            data = self._request("GET", "posts", collection=True, params={
+                "context": "edit", "status": status, "page": page, "per_page": per_page,
+                "orderby": "id", "order": "asc", "_fields": ",".join(INVENTORY_FIELDS),
+            })
+            totals = (data["total"], data["pages"])
+            if expected is None:
+                expected = totals
+                if data["pages"] != (data["total"] + per_page - 1) // per_page or data["pages"] > max_pages:
+                    raise WordPressClientError("Inventario excede límites o paginación inconsistente.")
+            elif totals != expected:
+                raise WordPressClientError("El inventario cambió durante la lectura; repetir snapshot.")
+            queries.append({"endpoint": f"{self._api_url}/posts", "status": status,
+                            "page": page, "http_status": data["http_status"]})
+            for row in data["posts"]:
+                post_id = row.get("id")
+                if (type(post_id) is not int or post_id <= 0 or post_id in seen
+                        or row.get("status") != status or "content" in row):
+                    raise WordPressClientError("Fila duplicada, estado incorrecto o proyección inesperada.")
+                seen.add(post_id)
+                rows.append({key: row[key] for key in INVENTORY_FIELDS if key in row})
+            if page >= data["pages"]:
+                if len(rows) != data["total"]:
+                    raise WordPressClientError("Inventario incompleto según total WordPress.")
+                return {"posts": rows, "total": data["total"], "queries": queries}
+        raise WordPressClientError("Inventario incompleto por límite de paginación.")
+
+    def inventory(self, *, per_page: int = 100, max_pages: int = 1000) -> list[dict[str, Any]]:
+        """Compatibilidad analítica: inventario completo usando el lector estricto por estado."""
         posts: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            batch = self._request(
-                "GET",
-                "posts",
-                params={
-                    "context": "edit",
-                    "status": "publish,draft,pending,future,private",
-                    "per_page": per_page,
-                    "page": page,
-                    "_fields": "id,link,slug,status,title,date,modified,categories,tags",
-                },
-            )
-            if not isinstance(batch, list):
-                raise WordPressClientError("WordPress devolvió un inventario inesperado.")
-            posts.extend(batch)
-            if len(batch) < per_page:
-                return posts
-            page += 1
+        seen: set[int] = set()
+        for status in INVENTORY_STATUSES:
+            collection = self.list_posts(status, per_page=per_page, max_pages=max_pages)
+            for row in collection["posts"]:
+                post_id = row["id"]
+                if post_id in seen:
+                    raise WordPressClientError("Post presente en múltiples estados; repetir inventario.")
+                seen.add(post_id)
+                posts.append(row)
+        return posts
 
     def create_draft(self, fields: Mapping[str, Any]) -> dict[str, Any]:
         payload = dict(fields)
@@ -192,6 +232,15 @@ class WordPressClient:
     def publish(self, post_id: int) -> None:
         del post_id
         raise PublishingDisabledError("La publicación permanece deshabilitada.")
+
+
+class WordPressInventoryClient(WordPressClient):
+    """Transporte para inventario: solo GET de posts; bloquea todas las mutaciones."""
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        if method != "GET" or path != "posts":
+            raise WordPressClientError("Inventario permite únicamente GET de la colección posts.")
+        return super()._request(method, path, **kwargs)
 
 
 def _json_object(raw: str) -> dict[str, Any]:

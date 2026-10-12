@@ -90,3 +90,13 @@ Los diarios conservan post ID, manifiesto, hashes de skills y todas las validaci
 El [flujo de analítica](workflows/analitica/README.md) descubre la propiedad GA4
 accesible para México y combina sus métricas con GSC y el inventario WordPress.
 Solo ejecuta lecturas y nunca acepta un ID GA4 configurado manualmente.
+
+## Inventario real y radar base México
+
+El [inventario y radar](docs/inventario-radar.md) consulta únicamente metadatos de publicados, borradores, pendientes y programados mediante GET paginado, y los enriquece con la colección real de Rank Math. Un inventario incompleto bloquea las recomendaciones. Las similitudes se reportan como señales para revisión, sin declarar canibalización definitiva.
+
+```bash
+python -m workflows.radar.inventory_radar
+```
+
+La cola editable `config/product-topics.yaml` empieza vacía. Las fuentes oficiales están configuradas sin scraping. Snapshot, reporte y recomendaciones permanecen en `artifacts/`, ignorado por Git; la consola muestra solo totales por estado. Este flujo no modifica WordPress y no habilita publish.

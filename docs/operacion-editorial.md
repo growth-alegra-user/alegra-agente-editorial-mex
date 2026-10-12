@@ -140,3 +140,9 @@ Cada `--run-dir` debe ser nuevo: actúa como clave idempotente y no puede reutil
 El diario se guarda con reemplazo atómico y fsync antes de la mutación. Un fallo de guardado previo impide la llamada; un fallo posterior o timeout requiere reconciliación. No borrar diarios para eludir el bloqueo de reintentos.
 
 Las posiciones propias y de tres competidores, head/schema y render público se declaran no verificables si no hay captura real. Una revisión futura de ranking debe abrir los tres competidores, separar SERP de on-page y registrar procedencia/lectura de brecha. No calcular puntuaciones con evidencia inexistente.
+
+## Inventario WordPress y radar real
+
+La [fase de inventario y radar](inventario-radar.md) obtiene metadatos paginados de los cuatro estados y Rank Math por lotes, con salidas privadas locales. El inventario WordPress de esta fase está integrado; GSC/SERP y los proveedores de producción siguen pendientes. La cola de Producto es editable y empieza vacía. No se consultan fuentes normativas externas en esta fase.
+
+El snapshot nuevo evita cuerpos y no satisface automáticamente el contrato del inventario histórico de producción que compara texto completo. Un fallo de completitud bloquea el radar. Las recomendaciones son new_article u optimize con un ID obligatorio, razones y evidencia; no autorizan mutaciones sobre el CMS.

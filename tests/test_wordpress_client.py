@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from tools.wordpress_client import (
     AuthenticationRequiredError,
     DraftRequiredError,
+    INVENTORY_STATUSES,
     PublishingDisabledError,
     WordPressClient,
     WordPressClientError,
@@ -63,15 +64,15 @@ class WordPressClientTests(unittest.TestCase):
 
     def test_inventory_uses_get_and_paginates(self) -> None:
         session = Mock()
-        first = Mock(status_code=200)
-        first.json.return_value = [{"id": 1}, {"id": 2}]
-        second = Mock(status_code=200)
-        second.json.return_value = []
-        session.request.side_effect = [first, second]
+        responses = []
+        for index, status in enumerate(INVENTORY_STATUSES, start=1):
+            response = Mock(status_code=200, headers={"X-WP-Total": "1", "X-WP-TotalPages": "1"})
+            response.json.return_value = [{"id": index, "status": status}]
+            responses.append(response)
+        session.request.side_effect = responses
         posts = WordPressClient(session=session).inventory(per_page=2)
-        self.assertEqual(len(posts), 2)
-        self.assertEqual([call.args[0] for call in session.request.call_args_list], ["GET", "GET"])
-        self.assertEqual(session.request.call_args_list[1].kwargs["params"]["page"], 2)
+        self.assertEqual(len(posts), len(INVENTORY_STATUSES))
+        self.assertTrue(all(call.args[0] == "GET" for call in session.request.call_args_list))
 
     def test_errors_do_not_leak_auth_header(self) -> None:
         client, _ = self._client_with_response(401, {"message": self.auth})
