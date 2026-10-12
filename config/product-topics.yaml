@@ -1,6 +1,8 @@
 # Cola editable: añadir únicamente temas reales enviados por Producto y su evidencia.
 # Contrato y formatos: docs/inventario-radar.md
 # Cada item requiere title, primary_keyword, intent, evidence, urgency, impact, effort.
+# El motor diario admite además sector, funnel (TOFU/MOFU/LEAD_MAGNET), product,
+# lead_magnet, secondary_keywords, objective y outline.
 topics: []
 regulatory_changes: []
 seo_opportunities: []

@@ -91,6 +91,10 @@ El [flujo de analítica](workflows/analitica/README.md) descubre la propiedad GA
 accesible para México y combina sus métricas con GSC y el inventario WordPress.
 Solo ejecuta lecturas y nunca acepta un ID GA4 configurado manualmente.
 
+El [motor diario](docs/priorizacion-diaria.md) transforma esas señales, Rank Math
+y las prioridades de Producto en exactamente una recomendación editorial. Opera
+en dry-run, genera JSON y Markdown privados y nunca escribe en WordPress.
+
 ## Inventario real y radar base México
 
 El [inventario y radar](docs/inventario-radar.md) consulta únicamente metadatos de publicados, borradores, pendientes y programados mediante GET paginado, y los enriquece con la colección real de Rank Math. Un inventario incompleto bloquea las recomendaciones. Las similitudes se reportan como señales para revisión, sin declarar canibalización definitiva.

@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from tools.wordpress_client import PublishingDisabledError, WordPressClient
+from workflows.produccion.editorial_pipeline import PipelineError
+from workflows.radar.daily_prioritization import markdown_report, prioritize_daily, write_outputs
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DailyPrioritizationTests(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads((ROOT / "tests/fixtures/daily_prioritization.json").read_text(encoding="utf-8"))
+
+    def test_selects_exactly_one_update_with_score_evidence_and_brief(self):
+        result = prioritize_daily(self.data)
+        self.assertEqual(result["selected_action"], "update")
+        self.assertEqual(result["winner"]["post_id"], 11)
+        self.assertGreater(result["score"], 0)
+        self.assertTrue(result["evidence_used"])
+        self.assertIn("Alegra POS", result["brief"]["product_connection"])
+        self.assertTrue(result["brief"]["lead_magnet_or_tool"])
+        self.assertFalse(result["write_authorized"])
+        self.assertTrue(result["publish_blocked"])
+
+    def test_tie_is_deterministic(self):
+        data = deepcopy(self.data)
+        data["inventory"]["posts"] = []
+        data["gsc_current"] = [{"keys": ["https://blog.alegra.com/mexico/x/", "base", "mex", "DESKTOP"], "impressions": 1}]
+        data["gsc_previous"] = deepcopy(data["gsc_current"])
+        common = {"intent": "resolver", "evidence": "fixture", "urgency": 2, "impact": 2,
+                  "effort": 1, "sector": "servicios", "funnel": "TOFU"}
+        data["priorities"]["topics"] = [
+            {**common, "title": "Zulu", "primary_keyword": "zulu"},
+            {**common, "title": "Alfa", "primary_keyword": "alfa"},
+        ]
+        first = prioritize_daily(data)
+        second = prioritize_daily(deepcopy(data))
+        self.assertEqual(first, second)
+        self.assertEqual(first["winner"]["intent"], "alfa")
+
+    def test_missing_data_skips_and_lists_all_gaps(self):
+        result = prioritize_daily({})
+        self.assertEqual(result["selected_action"], "skip")
+        self.assertIsNone(result["brief"])
+        self.assertGreaterEqual(len(result["insufficient_data"]), 5)
+
+    def test_cannibalization_selects_one_canonical_url_with_justification(self):
+        result = prioritize_daily(self.data)
+        signals = [item for item in result["winner"]["signals"] if item["kind"] == "cannibalization"]
+        self.assertEqual(len(signals), 1)
+        self.assertEqual(len(signals[0]["competing_urls"]), 2)
+        self.assertIn("más clics", signals[0]["justification"])
+        self.assertEqual(result["winner"]["url"], "https://blog.alegra.com/mexico/control-inventarios-restaurantes/")
+
+    def test_funnel_balance_prefers_monthly_deficit(self):
+        result = prioritize_daily(self.data)
+        self.assertEqual(result["winner"]["funnel"], "MOFU")
+        self.assertEqual(result["winner"]["balance"]["preferred_next"], "MOFU")
+        self.assertEqual(result["winner"]["balance"]["target"], {"TOFU": .4, "MOFU": .4, "LEAD_MAGNET": .2})
+
+    def test_new_demand_can_select_create_and_recommends_tool(self):
+        data = deepcopy(self.data)
+        data["priorities"]["topics"] = [{"title": "Flujo de caja para clínicas", "primary_keyword": "flujo de caja clinica",
+            "intent": "controlar liquidez", "evidence": "Demanda ficticia validada", "urgency": 3, "impact": 3,
+            "effort": 1, "sector": "salud", "funnel": "LEAD_MAGNET", "product": "Alegra Contabilidad"}]
+        data["inventory"]["posts"] = []
+        result = prioritize_daily(data)
+        self.assertEqual(result["selected_action"], "create")
+        self.assertIn("Calculadora", result["brief"]["lead_magnet_or_tool"])
+
+    def test_outputs_are_structured_and_markdown_is_readable(self):
+        result = prioritize_daily(self.data)
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "daily"
+            write_outputs(output, result)
+            stored = json.loads((output / "decision.json").read_text())
+            report = (output / "report.md").read_text()
+        self.assertEqual(stored["selected_action"], result["selected_action"])
+        self.assertEqual(report, markdown_report(result))
+        self.assertIn("## Alternativas descartadas", report)
+        self.assertIn("## Brief editorial", report)
+
+    def test_publish_remains_locally_blocked(self):
+        with patch.dict(os.environ, {"WP_AUTH_HEADER": "Bearer FAKE_DAILY_TEST"}, clear=True):
+            session = Mock()
+            with self.assertRaises(PublishingDisabledError):
+                WordPressClient(session=session).publish(11)
+            session.request.assert_not_called()
+
+    def test_possible_secret_is_rejected_before_output(self):
+        data = deepcopy(self.data)
+        data["priorities"]["topics"][0]["access_token"] = "fixture-sensitive-value"
+        with self.assertRaises(PipelineError):
+            prioritize_daily(data)
+
+
+if __name__ == "__main__":
+    unittest.main()
