@@ -74,3 +74,13 @@ python tools/validate_content.py templates/content-manifest.example.yaml
 ```
 
 El segundo comando también analiza el repositorio en busca de formatos conocidos de secretos. Devuelve un código distinto de cero si una validación crítica falla.
+
+## Pipeline modular seguro
+
+El flujo ejecutable y su contrato completo se documentan en [operación y recuperación editorial](docs/operacion-editorial.md). La CLI usa entregas locales, dry-run offline por defecto y publicación bloqueada. La API Python permite conectar investigación, redacción, activos y auditoría autónomos mediante proveedores de confianza. Ninguna fixture genera un artículo real.
+
+```bash
+python -m workflows.produccion.editorial_pipeline --help
+```
+
+Los diarios conservan post ID, manifiesto, hashes de skills y todas las validaciones. La puntuación real de Rank Math queda como `no disponible` hasta integrar un campo REST verificado. Las referencias editoriales ausentes bloquean draft; las propuestas SEO no se escriben en Rank Math.

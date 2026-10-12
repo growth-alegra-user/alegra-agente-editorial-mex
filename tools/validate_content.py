@@ -24,6 +24,9 @@ SKIPPED_DIRECTORIES = {
     "artifacts",
 }
 SECRET_PATTERNS = {
+    "WordPress authorization": re.compile(
+        r"(?im)^[ \t]*(?:WP_AUTH_HEADER|Authorization)[ \t]*[:=][ \t]*['\"]?(?:Bearer|Basic)[ \t]+[^\s'\"]+"
+    ),
     "AWS access key": re.compile(r"AKIA[0-9A-Z]{16}"),
     "GitHub token": re.compile(r"gh[oprsu]_[A-Za-z0-9]{30,}"),
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),

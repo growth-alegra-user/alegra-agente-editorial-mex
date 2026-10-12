@@ -33,3 +33,45 @@ seo:
 publishing:
   block_on_critical_validation_failure: true
   forbid_credentials_in_git: true
+
+pipeline:
+  internal_host: blog.alegra.com
+  internal_prefix: /mexico/
+  overlap_threshold: 0.65
+  duplicate_threshold: 0.85
+  keyword_density_max: 3.0
+  inventory_max_age_hours: 24
+  rank_math_score_field: null  # Resolver integración real; nunca asumir una clave.
+  allowed_public_hosts:
+    - blog.alegra.com
+    - alegra.com
+    - app.alegra.com
+    - sat.gob.mx
+    - www.sat.gob.mx
+    - dof.gob.mx
+    - www.dof.gob.mx
+    - diputados.gob.mx
+    - www.diputados.gob.mx
+    - gob.mx
+    - www.gob.mx
+    - inegi.org.mx
+    - www.inegi.org.mx
+  official_source_hosts:
+    - sat.gob.mx
+    - www.sat.gob.mx
+    - dof.gob.mx
+    - www.dof.gob.mx
+    - diputados.gob.mx
+    - www.diputados.gob.mx
+    - gob.mx
+    - www.gob.mx
+    - imss.gob.mx
+    - www.imss.gob.mx
+    - infonavit.org.mx
+    - www.infonavit.org.mx
+    - prodecon.gob.mx
+    - www.prodecon.gob.mx
+    - inegi.org.mx
+    - www.inegi.org.mx
+    - banxico.org.mx
+    - www.banxico.org.mx
