@@ -95,6 +95,10 @@ El [motor diario](docs/priorizacion-diaria.md) transforma esas señales, Rank Ma
 y las prioridades de Producto en exactamente una recomendación editorial. Opera
 en dry-run, genera JSON y Markdown privados y nunca escribe en WordPress.
 
+El [generador del paquete diario](docs/paquete-editorial-diario.md) convierte esa
+decisión en artículo Gutenberg, briefs, recursos y propuestas SEO validadas, sin
+crear entradas, escribir Rank Math ni generar imágenes.
+
 ## Inventario real y radar base México
 
 El [inventario y radar](docs/inventario-radar.md) consulta únicamente metadatos de publicados, borradores, pendientes y programados mediante GET paginado, y los enriquece con la colección real de Rank Math. Un inventario incompleto bloquea las recomendaciones. Las similitudes se reportan como señales para revisión, sin declarar canibalización definitiva.
