@@ -315,6 +315,19 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn('Mensaje externo', json.dumps(report))
         client.create_draft.assert_called_once()
 
+    def test_google_chat_failure_never_changes_or_retries_draft(self):
+        client, probe = self.draft_setup()
+        notifier = Mock()
+        notifier.send.side_effect = RuntimeError('respuesta remota sensible')
+        self.pipeline.notifier_factory = Mock(return_value=notifier)
+        with patch.dict(os.environ, {'GCHAT_WEBHOOK_URL': 'configured-without-reading-it'}, clear=False):
+            report = self.run_pipeline(mode='draft', probe=probe)
+        self.assertEqual(report['state'], 'DRAFT_SAVED_PREVIEW_REQUIRED')
+        client.create_draft.assert_called_once()
+        client.update_draft.assert_not_called()
+        notifier.send.assert_called_once()
+        self.assertNotIn('respuesta remota', json.dumps(report))
+
     def test_rank_math_wrong_post_result_is_unavailable(self):
         client, probe = self.draft_setup()
         self.rank_reader.read.return_value = unavailable_result(43, reason='matched')

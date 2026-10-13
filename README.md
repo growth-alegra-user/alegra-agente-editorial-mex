@@ -99,6 +99,10 @@ El [generador del paquete diario](docs/paquete-editorial-diario.md) convierte es
 decisión en artículo Gutenberg, briefs, recursos y propuestas SEO validadas, sin
 crear entradas, escribir Rank Math ni generar imágenes.
 
+El cierre del flujo puede emitir [notificaciones operativas seguras en Google Chat](docs/notificaciones-google-chat.md)
+mediante `GCHAT_WEBHOOK_URL`. Los avisos son idempotentes, posteriores al reporte
+editorial y no pueden publicar, revertir ni modificar borradores.
+
 ## Inventario real y radar base México
 
 El [inventario y radar](docs/inventario-radar.md) consulta únicamente metadatos de publicados, borradores, pendientes y programados mediante GET paginado, y los enriquece con la colección real de Rank Math. Un inventario incompleto bloquea las recomendaciones. Las similitudes se reportan como señales para revisión, sin declarar canibalización definitiva.
