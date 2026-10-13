@@ -10,7 +10,11 @@ from pathlib import Path
 
 import yaml
 
-from workflows.analitica.google_sources import build_sources, closed_date_range
+from workflows.analitica.google_sources import (
+    GoogleConfigurationError,
+    build_sources,
+    closed_date_range,
+)
 from workflows.radar.daily_prioritization import prioritize_daily, write_outputs
 from workflows.radar.editorial_radar import signals
 from workflows.radar.inventory import InventoryCollector, InventoryError
@@ -61,6 +65,12 @@ def main(argv=None) -> int:
         print(json.dumps({"selected_action": result["selected_action"], "score": result["score"],
                           "output_dir": str(output), "publish_blocked": True}, ensure_ascii=False))
         return 0 if result["selected_action"] != "skip" else 2
+    except GoogleConfigurationError:
+        print(json.dumps({"selected_action": "skip", "score": 0,
+                          "reason": "Configuración de Google ausente o inválida.",
+                          "reason_code": "google_credentials_invalid",
+                          "publish_blocked": True}, ensure_ascii=False))
+        return 2
     except Exception:
         print(json.dumps({"selected_action": "skip", "score": 0, "reason": "Datos o configuración inseguros.",
                           "publish_blocked": True}, ensure_ascii=False))

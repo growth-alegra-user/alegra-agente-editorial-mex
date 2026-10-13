@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-
+from tools import daily_editorial_engine
 from tools.wordpress_client import PublishingDisabledError, WordPressClient
+from workflows.analitica.google_sources import GoogleConfigurationError
 from workflows.produccion.editorial_pipeline import PipelineError
 from workflows.radar.daily_prioritization import markdown_report, prioritize_daily, write_outputs
 
@@ -101,6 +104,20 @@ class DailyPrioritizationTests(unittest.TestCase):
         data["priorities"]["topics"][0]["access_token"] = "fixture-sensitive-value"
         with self.assertRaises(PipelineError):
             prioritize_daily(data)
+
+    def test_cli_reports_google_configuration_blocker_without_details(self):
+        output = StringIO()
+        with patch.object(
+            daily_editorial_engine,
+            "collect_inputs",
+            side_effect=GoogleConfigurationError("sensitive fixture detail"),
+        ), patch("sys.argv", ["daily_editorial_engine"]), redirect_stdout(output):
+            exit_code = daily_editorial_engine.main()
+        result = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(result["reason_code"], "google_credentials_invalid")
+        self.assertNotIn("sensitive fixture detail", output.getvalue())
+        self.assertTrue(result["publish_blocked"])
 
 
 if __name__ == "__main__":
