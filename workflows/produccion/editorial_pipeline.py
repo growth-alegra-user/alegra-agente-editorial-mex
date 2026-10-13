@@ -17,6 +17,7 @@ import yaml
 from tools.validate_content import SECRET_PATTERNS
 from tools.wordpress_client import WordPressClient, PublishingDisabledError
 from tools.rankmath_reader import RankMathReader, unavailable_result, publish_score_ready
+from workflows.reportes.google_chat import GoogleChatNotifier, pipeline_notification, WEBHOOK_ENV
 from workflows.radar.topic_selector import select_topic
 from workflows.produccion.editorial_contract import BundleProducer, build_brief, skill_context
 from workflows.produccion.editorial_validation import PublicProbe, inventory_valid, validate_delivery
@@ -88,9 +89,11 @@ def paragraph_patch(current, replacements):
 
 
 class EditorialPipeline:
-    def __init__(self, root=ROOT, client_factory=WordPressClient, rank_math_reader_factory=RankMathReader):
+    def __init__(self, root=ROOT, client_factory=WordPressClient, rank_math_reader_factory=RankMathReader,
+                 notifier_factory=GoogleChatNotifier):
         self.root, self.client_factory = Path(root), client_factory
         self.rank_math_reader_factory = rank_math_reader_factory
+        self.notifier_factory = notifier_factory
         self.policy = yaml.safe_load((self.root / 'config/editorial-policy.yaml').read_text())
         self.schema = yaml.safe_load((self.root / 'config/content-schema.yaml').read_text())
 
@@ -107,6 +110,7 @@ class EditorialPipeline:
         except FileExistsError:
             raise PipelineError('Ejecución existente; reconciliar antes de usar un nuevo ID.') from None
         report = {'mode': mode, 'state': 'PREPARING', 'post_id': target_post_id,
+                  'run_id': run_dir.name,
                   'write_attempts': 0, 'validations': [], 'rank_math_score': 'no disponible',
                   'rank_math_write_status': 'AWAITING_RANK_MATH_APPROVAL',
                   'publish_blocked': True, 'started_at': datetime.now(timezone.utc).isoformat(),
@@ -116,6 +120,16 @@ class EditorialPipeline:
         report['rank_math_publish_ready'] = False
         def save():
             store_json(run_dir / 'report.json', report)
+        def finish(manifest=None):
+            # El aviso es best-effort y posterior a la última persistencia editorial.
+            # Nunca cambia, revierte ni reintenta una escritura de WordPress.
+            if os.environ.get(WEBHOOK_ENV):
+                try:
+                    notice = pipeline_notification(report, manifest or {}, run_dir.name)
+                    self.notifier_factory().send(notice, run_dir / '.gchat-receipts')
+                except Exception:
+                    pass
+            return report
         def check(name, ok, detail, critical=True):
             report['validations'].append({'name': name, 'passed': bool(ok), 'critical': critical, 'detail': detail})
         save()
@@ -159,7 +173,7 @@ class EditorialPipeline:
             if any(c['critical'] and not c['passed'] for c in report['validations']):
                 report['state'] = 'STOPPED_BEFORE_WRITE'
                 save()
-                return report
+                return finish(manifest)
             report['content_sha256'] = sha256(manifest['content'].encode()).hexdigest()
             report['seo_proposal'] = {k: manifest['seo'][k] for k in ('primary_keyword', 'meta_title', 'meta_description')}
             if mode == 'dry-run':
@@ -167,7 +181,7 @@ class EditorialPipeline:
                 report['state'] = 'DRY_RUN_VALIDATED'
                 report['planned_operation'] = selection.action
                 save()
-                return report
+                return finish(manifest)
             client = self.client_factory()  # exclusivamente tools/wordpress_client.py
             if client.base_url != 'https://blog.alegra.com/mexico' or client.dry_run:
                 raise PipelineError('RESOURCE_MISMATCH')
@@ -255,13 +269,13 @@ class EditorialPipeline:
             report['state'] = ('DRAFT_SAVED_PREVIEW_REQUIRED' if all(c['passed'] for c in report['validations'] if c['critical'])
                                else 'FAIL_REGRESSION')
             save()
-            return report
+            return finish(manifest)
         except Exception:
             # No serializar mensajes externos: podrían incluir credenciales.
             report['state'] = 'WRITE_OUTCOME_UNKNOWN' if report['write_attempts'] else 'STOPPED_BEFORE_WRITE'
             check('execution', False, 'Fallo seguro; consultar reporte y reconciliar ID antes de reintentar.')
             save()
-            return report
+            return finish(locals().get('manifest'))
 
 
 class OfflineProbe:
