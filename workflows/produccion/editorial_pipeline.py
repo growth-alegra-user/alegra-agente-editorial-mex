@@ -18,6 +18,7 @@ from tools.validate_content import SECRET_PATTERNS
 from tools.wordpress_client import WordPressClient, PublishingDisabledError
 from tools.rankmath_reader import RankMathReader, unavailable_result, publish_score_ready
 from workflows.reportes.google_chat import GoogleChatNotifier, pipeline_notification, WEBHOOK_ENV
+from workflows.editorial_policy import load_decision_policy
 from workflows.radar.topic_selector import select_topic
 from workflows.produccion.editorial_contract import BundleProducer, build_brief, skill_context
 from workflows.produccion.editorial_validation import PublicProbe, inventory_valid, validate_delivery
@@ -95,10 +96,13 @@ class EditorialPipeline:
         self.rank_math_reader_factory = rank_math_reader_factory
         self.notifier_factory = notifier_factory
         self.policy = yaml.safe_load((self.root / 'config/editorial-policy.yaml').read_text())
+        self.decision_policy = load_decision_policy(self.root / 'config/editorial-decision-policy.yaml')
         self.schema = yaml.safe_load((self.root / 'config/content-schema.yaml').read_text())
 
     def run(self, *, topics, inventory, producer, asset_root, run_dir,
             mode='dry-run', target_post_id=None, probe=None):
+        if self.decision_policy['governance']['max_drafts_per_run'] != 1:
+            raise PipelineError('La política debe limitar la ejecución a un solo borrador.')
         if mode == 'publish':
             raise PublishingDisabledError('publish bloqueado por código, independientemente de config o puntuación.')
         if mode not in ('dry-run', 'draft'):
