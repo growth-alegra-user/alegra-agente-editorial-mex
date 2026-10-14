@@ -44,9 +44,15 @@
     "seo_opportunities": []
   },
   "monthly_history": [
-    {"funnel": "TOFU", "sector": "retail"},
-    {"funnel": "TOFU", "sector": "servicios"},
-    {"funnel": "MOFU", "sector": "retail"},
+    {"funnel": "TOFU", "sector": "retail", "work_type": "optimization"},
+    {"funnel": "TOFU", "sector": "servicios", "work_type": "optimization"},
+    {"funnel": "MOFU", "sector": "retail", "work_type": "new_content"},
     {"funnel": "LEAD_MAGNET", "sector": "profesionales"}
-  ]
+  ],
+  "intent_resolutions": {
+    "control de inventarios": {
+      "owner_url": "https://blog.alegra.com/mexico/control-inventarios-restaurantes/",
+      "treatment": "diferenciar la URL de costos y enlazarla al owner"
+    }
+  }
 }

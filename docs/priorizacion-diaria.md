@@ -11,7 +11,9 @@ crear, modificar o publicar contenido.
 - GSC actual y período anterior, cerrados en hoy menos dos días;
 - sesiones, usuarios, vistas y sesiones con interacción de GA4;
 - radar y cola editable de prioridades de Producto;
-- historial mensual de funnel y sectores.
+- historial de 45 días con tipo de trabajo, funnel y sector;
+- política operativa `config/editorial-decision-policy.yaml` y su registro de
+  fuentes históricas.
 
 Si el inventario o Rank Math están incompletos, faltan períodos comparables de
 GSC, GA4 no aporta sus métricas mínimas o no existe un contrato válido de
@@ -22,13 +24,18 @@ prioridades/historial, la decisión es `skip` y enumera los datos insuficientes.
 Los candidatos se consolidan por artículo o intención. La puntuación suma quick
 wins (posición 4–15), pérdidas, antigüedad, Rank Math, interacción de GA4,
 demanda del radar, cercanía natural al producto, déficit mensual de funnel y
-rotación sectorial; el esfuerzo resta. Los empates se resuelven siempre en el
-mismo orden estable.
+rotación sectorial; el esfuerzo resta. Antes del desempate por puntuación, el
+motor selecciona el tipo de trabajo más deficitario para sostener 50 % de
+optimización, 30 % de consolidación de clusters y 20 % de contenido nuevo.
 
-Cuando varias URLs aparecen para la misma consulta, solo una puede ser la
-recomendación: se escoge como canónica la de más clics y la evidencia conserva
-las URLs competidoras y la justificación. La decisión no autoriza ejecutar esa
-consolidación.
+Cuando varias URLs aparecen para la misma consulta, la recomendación queda
+bloqueada hasta recibir un `intent_resolutions` explícito con `owner_url` y
+`treatment`. Los clics no resuelven por sí solos la canibalización.
+
+También bloquea candidatos sin fuentes primarias, con intención duplicada, que
+requieran mutar directamente una publicación o que intenten publicar. El tope
+es dos contenidos nuevos en siete días y toda salida mantiene `publish_blocked`
+y `max_drafts_per_run: 1`.
 
 ## Uso
 
@@ -53,6 +60,8 @@ incluye puntuación, evidencia, explicación, descartes, datos insuficientes y u
 brief con herramienta/lead magnet e interlinks. La consola solo imprime acción,
 puntuación y ruta.
 
-El historial mensual es una lista JSON de acciones ya seleccionadas con los
-campos `funnel` (`TOFU`, `MOFU` o `LEAD_MAGNET`) y `sector`. El objetivo de
-distribución es 40/40/20.
+El historial es una lista JSON de acciones seleccionadas. Para aplicar el mix,
+cada fila usa `work_type` (`optimization`, `cluster_consolidation` o
+`new_content`) y puede incluir `selected_at` ISO para el límite semanal. Los
+campos `funnel` (`TOFU`, `MOFU` o `LEAD_MAGNET`) y `sector` continúan regulando
+el balance editorial dentro del tipo priorizado.

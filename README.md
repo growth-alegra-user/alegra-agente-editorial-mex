@@ -93,7 +93,10 @@ Solo ejecuta lecturas y nunca acepta un ID GA4 configurado manualmente.
 
 El [motor diario](docs/priorizacion-diaria.md) transforma esas señales, Rank Math
 y las prioridades de Producto en exactamente una recomendación editorial. Opera
-en dry-run, genera JSON y Markdown privados y nunca escribe en WordPress.
+en dry-run, aplica la política operativa 50/30/20, genera JSON y Markdown
+privados y nunca escribe en WordPress. La política registra los cuatro anexos
+históricos por nombre, función y checksum; cualquier canibalización necesita
+owner y tratamiento explícitos.
 
 El [generador del paquete diario](docs/paquete-editorial-diario.md) convierte esa
 decisión en artículo Gutenberg, briefs, recursos y propuestas SEO validadas, sin

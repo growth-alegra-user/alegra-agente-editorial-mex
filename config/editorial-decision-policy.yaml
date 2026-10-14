@@ -1,0 +1,73 @@
+version: "1.0"
+country: MX
+team: IE
+updated_at: "2026-10-14"
+governance:
+  publish_allowed: false
+  direct_update_published_allowed: false
+  max_drafts_per_run: 1
+  human_review_required: true
+  missing_rank_math_score: report_unavailable
+mix_next_45_days:
+  optimization: 0.50
+  cluster_consolidation: 0.30
+  new_content: 0.20
+  max_new_articles_per_week: 2
+source_precedence:
+  - safety_and_governance
+  - live_wordpress_gsc_ga4_rank_math
+  - cannibalization_and_intent_owner
+  - historical_pareto_and_audits
+  - technical_debt
+  - editorial_value_and_conversion
+  - effort_and_seasonality
+hard_blocks:
+  - missing_primary_sources
+  - unresolved_cannibalization
+  - duplicate_search_intent
+  - direct_mutation_of_published_post
+  - publish_attempt
+priority_weights:
+  pareto_or_material_loss: 25
+  gsc_opportunity: 20
+  indexation_architecture_internal_links: 15
+  resolved_intent_owner: 15
+  seasonality: 10
+  measurable_conversion_value: 10
+  low_effort_or_existing_authority: 5
+p0:
+  - tools_cpt_sitemap_and_gsc_submission
+  - close_indexable_tools_page_2
+  - hub_lists_all_13_tools
+  - complete_tool_metadata_and_schema
+  - internal_links_to_priority_tools
+  - consolidate_cfdi_tools
+  - resolve_iva_owner
+  - recover_critical_urls
+  - consolidate_overlapping_fiscal_content
+  - prepare_2027_annual_pages_on_schedule
+decision_output_required:
+  - action_type
+  - intent_owner
+  - affected_urls
+  - live_signals
+  - historical_sources
+  - impact_effort_urgency
+  - cannibalization_treatment
+  - status
+  - edit_url_if_draft
+  - editorial_score
+  - rank_math_score_or_unavailable
+source_documents:
+  - name: "Validacion-Auditoria-Mapa-kws-Herramientas-IE-MX.xlsx"
+    role: keyword_url_map_interlinking_indexation
+    sha256: d074270185391f96a45fe2ee803d0c3263e6b415a00ac40757989dcfefe03d90
+  - name: "Validacion-Auditoria-Herramientas-IE-MX.docx"
+    role: tools_technical_editorial_audit
+    sha256: bbdddc02da3811972abef41280b69c904586be63383b25b20f62324755a16219
+  - name: "iNFORME SEO.docx"
+    role: performance_diagnosis_and_recovery
+    sha256: c2da7c184cb434ed3a3d1dc9ab00cfe1a32e89db450749fccc9134f00fcdaf6c
+  - name: "Análisis y plan x Paretos - IE MEX (3).xlsx"
+    role: historical_pareto_clusters_and_url_actions
+    sha256: 2c0711c262e08f1483eaf42ddfbc2c9dd643bf7f7034c14c743b998aac40af4f

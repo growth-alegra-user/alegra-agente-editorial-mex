@@ -11,10 +11,12 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from workflows.produccion.editorial_pipeline import safe_data
+from workflows.editorial_policy import load_decision_policy
 from workflows.radar.topic_selector import normalize
 
 
 TARGET_FUNNEL = {"TOFU": 0.4, "MOFU": 0.4, "LEAD_MAGNET": 0.2}
+WORK_TYPES = ("optimization", "cluster_consolidation", "new_content")
 VALID_ACTIONS = {"update", "create", "skip"}
 REQUIRED_GA4 = {"sessions", "totalUsers", "screenPageViews", "engagedSessions"}
 
@@ -60,6 +62,69 @@ def _funnel_bonus(funnel: str, history: list[dict[str, Any]]) -> tuple[float, di
 def _sector_bonus(sector: str, history: list[dict[str, Any]]) -> float:
     counts = Counter(normalize(str(item.get("sector", ""))) for item in history)
     return max(0.0, 8.0 - 2.0 * counts[normalize(sector)])
+
+
+def _historical_work_type(item: dict[str, Any]) -> str | None:
+    explicit = item.get("work_type") or item.get("action_type")
+    if explicit in WORK_TYPES:
+        return explicit
+    if item.get("action") == "create":
+        return "new_content"
+    if item.get("action") in {"consolidate", "redirect", "differentiate"}:
+        return "cluster_consolidation"
+    if item.get("action") in {"update", "optimize"}:
+        return "optimization"
+    return None
+
+
+def _mix_state(history: list[dict[str, Any]], targets: dict[str, float], available: set[str]) -> dict[str, Any]:
+    """Determina el tipo más deficitario dentro de una ventana ya filtrada a 45 días."""
+    counts = Counter(filter(None, (_historical_work_type(item) for item in history)))
+    total = sum(counts.values())
+    deficits = {name: targets[name] * (total + 1) - counts[name] for name in WORK_TYPES}
+    preferred = max(available, key=lambda name: (deficits[name], targets[name], name)) if available else None
+    return {"window_days": 45, "target": targets, "current_counts": dict(counts),
+            "deficits_for_next_selection": deficits, "preferred_next": preferred}
+
+
+def _primary_source_present(item: dict[str, Any]) -> bool:
+    if item.get("primary_sources"):
+        return True
+    return any(signal.get("kind") in {"gsc_quick_win", "gsc_loss", "ga4", "rank_math"}
+               for signal in item.get("signals", []))
+
+
+def _hard_blocks(item: dict[str, Any], requested_operation: str | None = None) -> list[str]:
+    blocks = []
+    if not _primary_source_present(item):
+        blocks.append("missing_primary_sources")
+    if item.get("unresolved_cannibalization"):
+        blocks.append("unresolved_cannibalization")
+    if item.get("duplicate_search_intent"):
+        blocks.append("duplicate_search_intent")
+    if item.get("direct_mutation_required"):
+        blocks.append("direct_mutation_of_published_post")
+    if requested_operation == "publish" or item.get("requested_operation") == "publish":
+        blocks.append("publish_attempt")
+    return blocks
+
+
+def _new_content_last_7_days(history: list[dict[str, Any]], as_of: datetime) -> int:
+    total = 0
+    for item in history:
+        if _historical_work_type(item) != "new_content" or not item.get("selected_at"):
+            continue
+        try:
+            age = as_of - datetime.fromisoformat(item["selected_at"])
+        except (TypeError, ValueError):
+            continue
+        try:
+            seconds = age.total_seconds()
+        except (TypeError, ValueError):
+            continue
+        if 0 <= seconds <= 7 * 86400:
+            total += 1
+    return total
 
 
 def _brief(candidate: dict[str, Any], inventory: list[dict[str, Any]]) -> dict[str, Any]:
@@ -117,15 +182,17 @@ def _validate_inputs(data: dict[str, Any]) -> list[str]:
     return missing
 
 
-def prioritize_daily(data: dict[str, Any]) -> dict[str, Any]:
+def prioritize_daily(data: dict[str, Any], policy: dict[str, Any] | None = None) -> dict[str, Any]:
     """Elige exactamente una acción. Empates: score, acción, post_id/intent normalizada."""
     safe_data(data)
+    policy = policy or load_decision_policy()
     insufficient = _validate_inputs(data)
     if insufficient:
-        return {"version": 1, "mode": "dry-run", "selected_action": "skip", "score": 0.0,
+        return {"version": 2, "mode": "dry-run", "selected_action": "skip", "score": 0.0,
                 "winner": None, "evidence_used": [], "why_it_won": "Datos insuficientes o inseguros.",
                 "discarded_alternatives": [], "brief": None, "insufficient_data": insufficient,
-                "write_authorized": False, "publish_blocked": True}
+                "hard_blocks": [], "write_authorized": False, "publish_blocked": True,
+                "max_drafts_per_run": policy["governance"]["max_drafts_per_run"]}
 
     snapshot = data["inventory"]
     inventory = snapshot["posts"]
@@ -145,8 +212,11 @@ def prioritize_daily(data: dict[str, Any]) -> dict[str, Any]:
             "title": title or (post.get("title") if post else intent.title()),
             "sector": extra.get("sector", "pymes general"), "funnel": extra.get("funnel", "TOFU"),
             "product": extra.get("product"), "lead_magnet": extra.get("lead_magnet"),
+            "work_type": "new_content" if action == "create" else "optimization",
             "signals": [], "components": defaultdict(float)})
-        for name in ("sector", "funnel", "product", "lead_magnet", "secondary_keywords", "outline", "objective"):
+        for name in ("sector", "funnel", "product", "lead_magnet", "secondary_keywords", "outline", "objective",
+                     "impact", "effort", "urgency",
+                     "primary_sources", "requested_operation", "direct_mutation_required"):
             if extra.get(name) is not None:
                 item[name] = extra[name]
         return item
@@ -173,14 +243,26 @@ def prioritize_daily(data: dict[str, Any]) -> dict[str, Any]:
                 item["components"]["gsc_loss"] += severity
                 item["signals"].append({"kind": "gsc_loss", **losses})
 
+    resolutions = data.get("intent_resolutions") if isinstance(data.get("intent_resolutions"), dict) else {}
     for intent, urls in query_urls.items():
         if len(urls) > 1:
-            canonical = sorted(urls, key=lambda url: (-urls[url], url))[0]
+            resolution = resolutions.get(normalize(intent), {})
+            canonical = resolution.get("owner_url")
+            resolved = canonical in urls and bool(resolution.get("treatment"))
+            if not resolved:
+                canonical = sorted(urls, key=lambda url: (-urls[url], url))[0]
+            for url in urls:
+                competing = by_url[url.rstrip("/")]
+                competing_item = candidate("update", intent, post=competing)
+                competing_item["unresolved_cannibalization"] = not resolved
             post = by_url[canonical.rstrip("/")]
             item = candidate("update", intent, post=post)
-            item["components"]["cannibalization"] += 18
+            item["work_type"] = "cluster_consolidation"
+            if resolved:
+                item["components"]["resolved_intent_owner"] += policy["priority_weights"]["resolved_intent_owner"]
             item["signals"].append({"kind": "cannibalization", "competing_urls": sorted(urls),
-                                    "justification": "Se elige como canónica la URL con más clics para la intención."})
+                                    "resolved": resolved, "intent_owner": canonical if resolved else None,
+                                    "treatment": resolution.get("treatment") if resolved else None})
 
     # Inventario + Rank Math + antigüedad.
     now = datetime.fromisoformat(data.get("as_of") or datetime.now(timezone.utc).isoformat())
@@ -216,7 +298,14 @@ def prioritize_daily(data: dict[str, Any]) -> dict[str, Any]:
                 sector=topic.get("sector", "pymes general"), funnel=topic.get("funnel", "TOFU"),
                 product=topic.get("product"), lead_magnet=topic.get("lead_magnet"),
                 secondary_keywords=topic.get("secondary_keywords", []), outline=topic.get("outline"),
-                objective=topic.get("objective"))
+                objective=topic.get("objective"), primary_sources=topic.get("primary_sources"),
+                requested_operation=topic.get("requested_operation"),
+                direct_mutation_required=topic.get("direct_mutation_required"))
+            requested_type = topic.get("work_type")
+            if requested_type in WORK_TYPES and not (action == "create" and requested_type != "new_content"):
+                item["work_type"] = requested_type
+            if len(matches) > 1:
+                item["duplicate_search_intent"] = True
             item["components"]["radar_demand"] += 8 * _number(topic.get("impact", 1))
             item["components"]["urgency"] += 6 * _number(topic.get("urgency", 1))
             item["components"]["effort"] -= 5 * max(1, _number(topic.get("effort", 1)))
@@ -241,25 +330,70 @@ def prioritize_daily(data: dict[str, Any]) -> dict[str, Any]:
         item["balance"] = balance
         item["score"] = round(sum(item["components"].values()), 4)
         item["components"] = dict(item["components"])
+        item["hard_blocks"] = _hard_blocks(item, data.get("requested_operation"))
+        if (item["work_type"] == "new_content"
+                and _new_content_last_7_days(history, now) >= policy["mix_next_45_days"]["max_new_articles_per_week"]):
+            item["hard_blocks"].append("new_content_weekly_cap")
 
     if not candidates:
-        return {"version": 1, "mode": "dry-run", "selected_action": "skip", "score": 0.0,
+        return {"version": 2, "mode": "dry-run", "selected_action": "skip", "score": 0.0,
                 "winner": None, "evidence_used": [], "why_it_won": "No hay oportunidades verificables.",
                 "discarded_alternatives": [], "brief": None, "insufficient_data": ["candidatos verificables"],
-                "write_authorized": False, "publish_blocked": True}
+                "hard_blocks": [], "write_authorized": False, "publish_blocked": True,
+                "max_drafts_per_run": policy["governance"]["max_drafts_per_run"]}
 
-    ranked = sorted(candidates.values(), key=lambda c: (-c["score"], c["action"], c.get("post_id") or 0, normalize(c["intent"])))
+    eligible = [item for item in candidates.values() if not item["hard_blocks"]]
+    if not eligible:
+        blocked = sorted(candidates.values(), key=lambda c: (-c["score"], normalize(c["intent"])))
+        return {"version": 2, "mode": "dry-run", "selected_action": "skip", "score": 0.0,
+                "winner": None, "evidence_used": [], "why_it_won": "Todas las oportunidades tienen bloqueos duros.",
+                "discarded_alternatives": [{"action": item["action"], "post_id": item.get("post_id"),
+                    "intent": item["intent"], "score": item["score"],
+                    "reason": ", ".join(item["hard_blocks"])} for item in blocked],
+                "brief": None, "insufficient_data": [], "hard_blocks": sorted({block for item in blocked for block in item["hard_blocks"]}),
+                "write_authorized": False, "publish_blocked": True,
+                "max_drafts_per_run": policy["governance"]["max_drafts_per_run"]}
+    targets = {name: policy["mix_next_45_days"][name] for name in WORK_TYPES}
+    mix = _mix_state(history, targets, {item["work_type"] for item in eligible})
+    preferred = [item for item in eligible if item["work_type"] == mix["preferred_next"]]
+    ranked = sorted(preferred, key=lambda c: (-c["score"], c["action"], c.get("post_id") or 0, normalize(c["intent"])))
     winner = ranked[0]
     discarded = [{"action": item["action"], "post_id": item.get("post_id"), "intent": item["intent"],
-                  "score": item["score"], "reason": f"Puntuación inferior a {winner['score']:.4f}."}
-                 for item in ranked[1:]]
+                  "score": item["score"], "reason": (f"Puntuación inferior a {winner['score']:.4f}."
+                  if item["work_type"] == winner["work_type"] else f"Fuera del tipo deficitario {winner['work_type']}.")}
+                 for item in eligible if item is not winner]
+    discarded += [{"action": item["action"], "post_id": item.get("post_id"), "intent": item["intent"],
+                   "score": item["score"], "reason": ", ".join(item["hard_blocks"])}
+                  for item in candidates.values() if item["hard_blocks"]]
     why = (f"Ganó con {winner['score']:.4f} puntos por " +
            ", ".join(f"{name}={value:.2f}" for name, value in sorted(winner["components"].items()) if value))
-    return {"version": 1, "mode": "dry-run", "selected_action": winner["action"],
+    historical_sources = [{"name": item["name"], "role": item["role"], "sha256": item["sha256"]}
+                          for item in policy["source_documents"]]
+    cannibalization = next((signal for signal in winner["signals"] if signal.get("kind") == "cannibalization"), {})
+    affected_urls = sorted({winner["url"]} | {url for signal in winner["signals"]
+                           for url in signal.get("competing_urls", [])} - {None})
+    decision = {
+        "action_type": winner["work_type"],
+        "intent_owner": cannibalization.get("intent_owner") or winner.get("url"),
+        "affected_urls": affected_urls,
+        "live_signals": winner["signals"],
+        "historical_sources": historical_sources,
+        "impact_effort_urgency": {name: winner.get(name) for name in ("impact", "effort", "urgency")},
+        "cannibalization_treatment": cannibalization.get("treatment"),
+        "status": "proposed",
+        "edit_url_if_draft": None,
+        "editorial_score": winner["score"],
+        "rank_math_score_or_unavailable": next((signal["score"] for signal in winner["signals"]
+                                                 if signal.get("kind") == "rank_math"), "no disponible"),
+    }
+    return {"version": 2, "mode": "dry-run", "selected_action": winner["action"],
             "score": winner["score"], "winner": winner, "evidence_used": winner["signals"],
             "why_it_won": why, "discarded_alternatives": discarded,
             "brief": _brief(winner, inventory), "insufficient_data": [],
-            "write_authorized": False, "publish_blocked": True}
+            "mix_45_days": mix, "historical_sources": historical_sources,
+            "decision": decision,
+            "hard_blocks": [], "write_authorized": False, "publish_blocked": True,
+            "max_drafts_per_run": policy["governance"]["max_drafts_per_run"]}
 
 
 def markdown_report(result: dict[str, Any]) -> str:
