@@ -1,0 +1,75 @@
+{
+  "id": "co",
+  "countryCode": "CO",
+  "host": "blog.alegra.com",
+  "basePath": "/colombia",
+  "locale": "es-CO",
+  "languageCode": "es",
+  "currency": "COP",
+  "currencySymbol": "$",
+  "timezone": "America/Bogota",
+  "gscProperty": "sc-domain:alegra.com",
+  "ga4PropertyId": "337862810",
+  "wpSiteKey": "CO",
+  "dfsLocation": "Colombia",
+  "tone": {
+    "person": "tercera persona",
+    "register": "profesional y cercano; enfoque empresario, nunca contador"
+  },
+  "officialSources": [
+    "DIAN",
+    "Ministerio de Hacienda",
+    "Ministerio del Trabajo",
+    "UGPP",
+    "Supersociedades",
+    "SIC",
+    "DANE",
+    "Banco de la República",
+    "MinCIT",
+    "Ministerio de Educación",
+    "Cámaras de Comercio"
+  ],
+  "competitors": [
+    "siigo.com/blog",
+    "buk.co/blog",
+    "actualicese.com"
+  ],
+  "ctrBenchmarks": [
+    {
+      "maxPosition": 1,
+      "expectedCtr": 0.25
+    },
+    {
+      "maxPosition": 3,
+      "expectedCtr": 0.14
+    },
+    {
+      "maxPosition": 6,
+      "expectedCtr": 0.08
+    },
+    {
+      "maxPosition": 10,
+      "expectedCtr": 0.05
+    },
+    {
+      "maxPosition": 20,
+      "expectedCtr": 0.025
+    }
+  ],
+  "alerts": {
+    "minImpressions": 2000,
+    "ctrCollapseFactor": 0.5,
+    "positionDropMin": 5,
+    "quickWinMinPosition": 4,
+    "quickWinMaxPosition": 15,
+    "minQuickWinImpressions": 2000,
+    "minLostClicks": 300,
+    "thinTractionAgeDays": 14,
+    "thinTractionMaxImpressions": 100,
+    "thinTractionMaxAgeDays": 120
+  },
+  "wpPostTypes": [
+    "posts",
+    "glosario"
+  ]
+}

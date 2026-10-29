@@ -1,0 +1,71 @@
+{
+  "id": "es",
+  "countryCode": "ES",
+  "active": false,
+  "notes": "España la lleva otro equipo. Fuera de este orquestador; se conserva la configuración para no perderla.",
+  "host": "blog.alegra.com",
+  "basePath": "/es",
+  "locale": "es-ES",
+  "languageCode": "es",
+  "currency": "EUR",
+  "currencySymbol": "€",
+  "timezone": "Europe/Madrid",
+  "gscProperty": "sc-domain:alegra.com",
+  "ga4PropertyId": "337862810",
+  "wpSiteKey": "ES",
+  "dfsLocation": "Spain",
+  "tone": {
+    "person": "tercera persona",
+    "register": "profesional y cercano"
+  },
+  "officialSources": [
+    "AEAT",
+    "sede electrónica",
+    "BOE",
+    "Ministerio de Hacienda",
+    "Seguridad Social",
+    "gob.es",
+    "INE",
+    "Cámara de Comercio",
+    "INCIBE"
+  ],
+  "competitors": [],
+  "ctrBenchmarks": [
+    {
+      "maxPosition": 1,
+      "expectedCtr": 0.25
+    },
+    {
+      "maxPosition": 3,
+      "expectedCtr": 0.14
+    },
+    {
+      "maxPosition": 6,
+      "expectedCtr": 0.08
+    },
+    {
+      "maxPosition": 10,
+      "expectedCtr": 0.05
+    },
+    {
+      "maxPosition": 20,
+      "expectedCtr": 0.025
+    }
+  ],
+  "alerts": {
+    "minImpressions": 2000,
+    "ctrCollapseFactor": 0.5,
+    "positionDropMin": 5,
+    "quickWinMinPosition": 4,
+    "quickWinMaxPosition": 15,
+    "minQuickWinImpressions": 2000,
+    "minLostClicks": 300,
+    "thinTractionAgeDays": 14,
+    "thinTractionMaxImpressions": 100,
+    "thinTractionMaxAgeDays": 120
+  },
+  "wpPostTypes": [
+    "posts",
+    "glosario"
+  ]
+}

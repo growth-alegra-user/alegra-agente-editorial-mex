@@ -1,0 +1,64 @@
+# Servicios del agente editorial IE para Coolify.
+#
+# Cada servicio es un proceso de Node. No hay base de datos ni cola: el estado
+# vive en /app/data (volumen persistente) en JSONL/JSON, que es suficiente para
+# el volumen actual (6 mercados, una corrida diaria).
+#
+# Las variables marcadas como ${...} se configuran en Coolify, nunca aquí.
+
+services:
+  aprobaciones:
+    build: .
+    command: ["node", "src/cli.ts", "aprobaciones"]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Mexico_City}
+      APP_SECRET: ${APP_SECRET}
+      APPROVAL_BASE_URL: ${APPROVAL_BASE_URL}
+      APPROVAL_PORT: "4180"
+      APPROVAL_ACTOR: ${APPROVAL_ACTOR:-fernanda}
+    volumes:
+      - editorial-data:/app/data
+    ports:
+      - "4180:4180"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4180/salud"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  diseno:
+    build: .
+    command: ["node", "src/cli.ts", "diseno", "--port=4190"]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Mexico_City}
+    volumes:
+      - editorial-data:/app/data
+    ports:
+      - "4190:4190"
+
+  # Trabajo programado: Coolify puede lanzarlo con su propio scheduler o con el
+  # cron del contenedor. Se ejecuta y termina.
+  ciclo:
+    build: .
+    command: ["node", "scripts/ciclo.ts", "--market=mx"]
+    restart: "no"
+    environment:
+      TZ: ${TZ:-America/Mexico_City}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL}
+      LITELLM_API_KEY: ${LITELLM_API_KEY}
+      EDITORIAL_MODEL_ALIAS: ${EDITORIAL_MODEL_ALIAS}
+      GSC_SA_PATH: ${GSC_SA_PATH}
+      DATAFORSEO_LOGIN: ${DATAFORSEO_LOGIN}
+      DATAFORSEO_PASSWORD: ${DATAFORSEO_PASSWORD}
+      WP_USER: ${WP_USER}
+      WP_APP_PASSWORD: ${WP_APP_PASSWORD}
+      GCHAT_WEBHOOK_URL: ${GCHAT_WEBHOOK_URL}
+    volumes:
+      - editorial-data:/app/data
+      - editorial-secrets:/app/secrets:ro
+
+volumes:
+  editorial-data:
+  editorial-secrets:

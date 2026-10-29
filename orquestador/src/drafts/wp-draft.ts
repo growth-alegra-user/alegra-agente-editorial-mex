@@ -1,0 +1,139 @@
+/**
+ * Creación de borradores en WordPress — SOLO para artículos nuevos.
+ *
+ * Reglas que este módulo hace cumplir, en este orden:
+ *  1. Si la URL/slug ya existe en el subsitio (posts o cualquier tipo de
+ *     contenido), se aborta. No se crean borradores de artículos publicados,
+ *     en ninguna versión del multisite.
+ *  2. El envío va con `status: draft`. Nunca `publish`.
+ *  3. No se envía `slug`: WordPress conserva/genera el suyo y ninguna URL
+ *     publicada cambia.
+ *  4. Si algo falla, se aborta entero: no hay creación parcial.
+ */
+
+import { guardedFetch } from '../connectors/guard.ts';
+import type { WpConfig } from '../connectors/wordpress.ts';
+import type { DraftContent } from './render.ts';
+
+export type NewArticlePayload = {
+  title: string;
+  content: string;
+  excerpt: string;
+};
+
+export type DraftCreated = {
+  id: number;
+  /** URL del editor en wp-admin. */
+  editUrl: string;
+  /** URL pública que tendría (en borrador no responde todavía). */
+  link: string;
+  status: string;
+};
+
+export class ExistingArticleError extends Error {
+  constructor(slug: string, found: string) {
+    super(
+      `«${slug}» ya existe en este blog (encontrado en ${found}). No se crea borrador: los artículos publicados no se versionan como borrador.`,
+    );
+    this.name = 'ExistingArticleError';
+  }
+}
+
+function authHeader(cfg: WpConfig): string {
+  const token = Buffer.from(`${cfg.user}:${cfg.password}`).toString('base64');
+  return `Basic ${token}`;
+}
+
+const BASE_HEADERS = {
+  'User-Agent': 'curl/8.7.1',
+  Accept: 'application/json',
+};
+
+/**
+ * ¿Ya existe algo con ese slug en el subsitio? Comprueba todos los tipos de
+ * contenido configurados más `posts`, y también el estado publicado.
+ */
+export async function slugExists(cfg: WpConfig, slug: string, types: string[] = ['posts']): Promise<string | null> {
+  const todos = [...new Set(['posts', ...types])];
+
+  for (const type of todos) {
+    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish,draft,pending,private&per_page=1`;
+    const res = await guardedFetch(url, {
+      method: 'GET',
+      headers: { ...BASE_HEADERS, Authorization: authHeader(cfg) },
+    });
+
+    // Un tipo inexistente (404) no invalida la comprobación de los demás.
+    if (res.status === 404) continue;
+    if (!res.ok) {
+      throw new Error(`no se pudo verificar el slug en ${type}: HTTP ${res.status}`);
+    }
+
+    const rows = (await res.json()) as Array<{ id?: number; link?: string }>;
+    if (Array.isArray(rows) && rows.length > 0) {
+      return `${type} (id ${rows[0]?.id ?? '?'}: ${rows[0]?.link ?? slug})`;
+    }
+  }
+  return null;
+}
+
+/** Construye el cuerpo del POST. Nunca incluye slug ni status distinto de draft. */
+export function buildCreateBody(payload: NewArticlePayload): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    title: payload.title,
+    content: payload.content,
+    excerpt: payload.excerpt,
+    status: 'draft',
+  };
+
+  // Invariantes del sistema: el payload no puede llevar slug, author ni date.
+  for (const prohibido of ['slug', 'author', 'date']) {
+    if (prohibido in body) throw new Error(`campo prohibido en el payload: ${prohibido}`);
+  }
+  if (!body.content || body.content === '') throw new Error('el borrador no tiene contenido');
+  return body;
+}
+
+export async function createNewArticleDraft(
+  cfg: WpConfig,
+  content: DraftContent,
+  html: string,
+  opts: { types?: string[] } = {},
+): Promise<DraftCreated> {
+  // 1. Preflight: la URL no puede existir.
+  const existente = await slugExists(cfg, content.slug, opts.types ?? ['posts']);
+  if (existente) throw new ExistingArticleError(content.slug, existente);
+
+  // 2. Envío: solo draft, sin slug.
+  const body = buildCreateBody({
+    title: content.h1 || content.title,
+    content: html,
+    excerpt: content.metaDescription,
+  });
+
+  const res = await guardedFetch(`${cfg.baseUrl}/wp-json/wp/v2/posts`, {
+    method: 'POST',
+    headers: {
+      ...BASE_HEADERS,
+      Authorization: authHeader(cfg),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`WordPress rechazó el borrador: HTTP ${res.status} ${text.slice(0, 300)}`);
+  }
+
+  const j = JSON.parse(text) as { id?: number; link?: string; status?: string };
+  if (typeof j.id !== 'number') throw new Error('WordPress no devolvió el id del borrador');
+
+  const base = cfg.baseUrl.replace(/\/+$/, '');
+  return {
+    id: j.id,
+    editUrl: `${base}/wp-admin/post.php?post=${j.id}&action=edit`,
+    link: j.link ?? '',
+    status: j.status ?? 'draft',
+  };
+}

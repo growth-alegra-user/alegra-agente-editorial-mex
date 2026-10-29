@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isAllowed, guardedFetch, MutationBlockedError, listRules, OFFICIAL_HOSTS } from '../src/connectors/guard.ts';
+
+test('permite las consultas de lectura de GSC y DataForSEO', () => {
+  assert.ok(isAllowed('POST', 'https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aalegra.com/searchAnalytics/query').allowed);
+  assert.ok(isAllowed('POST', 'https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live').allowed);
+  assert.ok(isAllowed('POST', 'https://api.dataforseo.com/v3/serp/google/organic/live/advanced').allowed);
+  assert.ok(isAllowed('POST', 'https://oauth2.googleapis.com/token').allowed);
+});
+
+test('WordPress: crear y actualizar contenido sí; nada más', () => {
+  const base = 'https://blog.alegra.com/panama/wp-json/wp/v2';
+
+  // Permitido por diseño: crear una entrada y actualizar el contenido de una.
+  assert.equal(isAllowed('POST', `${base}/posts`).allowed, true);
+  assert.equal(isAllowed('POST', `${base}/posts/19337`).allowed, true);
+
+  // Prohibido: borrar, reemplazar por PUT/PATCH, tocar usuarios, medios o
+  // cualquier ruta anidada dentro de una entrada.
+  for (const [method, url] of [
+    ['PUT', `${base}/posts/19337`],
+    ['PATCH', `${base}/posts/19337`],
+    ['DELETE', `${base}/posts/19337`],
+    ['DELETE', `${base}/posts`],
+    ['POST', `${base}/users`],
+    ['POST', `${base}/media`],
+    ['POST', `${base}/plugins`],
+    ['POST', `${base}/posts/19337/meta`],
+  ] as const) {
+    assert.equal(isAllowed(method, url).allowed, false, `${method} ${url} debía bloquearse`);
+  }
+});
+
+test('bloquea escrituras incluso contra hosts permitidos', () => {
+  // POST a DataForSEO está permitido, pero sólo en rutas /live. Un endpoint de
+  // gestión de tareas o de escritura no debe pasar.
+  assert.equal(isAllowed('POST', 'https://api.dataforseo.com/v3/merchant/amazon/products/task_post').allowed, false);
+  assert.equal(isAllowed('DELETE', 'https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live').allowed, false);
+  // GSC sólo expone su query de lectura; cualquier otra ruta cae.
+  assert.equal(isAllowed('PUT', 'https://searchconsole.googleapis.com/webmasters/v3/sites').allowed, false);
+});
+
+test('bloquea http sin TLS y hosts desconocidos', () => {
+  assert.equal(isAllowed('GET', 'http://api.dataforseo.com/v3/appendix/user_data').allowed, false);
+  assert.equal(isAllowed('GET', 'https://example.com/v3/keywords_data/x/live').allowed, false);
+  assert.equal(isAllowed('POST', 'not-a-url').allowed, false);
+});
+
+test('guardedFetch lanza antes de tocar la red y registra el intento', async () => {
+  const blocked: Array<{ method: string; url: string }> = [];
+  await assert.rejects(
+    () => guardedFetch('https://blog.alegra.com/panama/wp-json/wp/v2/posts/19337', { method: 'DELETE' }, blocked),
+    (err: unknown) => err instanceof MutationBlockedError,
+  );
+  assert.equal(blocked.length, 1);
+  assert.equal(blocked[0]!.method, 'DELETE');
+});
+
+test('la allowlist es explícita y auditable', () => {
+  const rules = listRules();
+  // Una allowlist deja de ser garantía cuando crece sin control.
+  assert.ok(rules.every((r) => r.reason.length > 0), 'cada regla debe declarar por qué existe');
+
+  // Las fuentes oficiales entran solo como GET y solo para los hosts del catálogo.
+  const oficiales = rules.filter((r) => OFFICIAL_HOSTS.includes(r.host));
+  assert.equal(oficiales.length, OFFICIAL_HOSTS.length);
+  assert.ok(oficiales.every((r) => r.method === 'GET'), 'las fuentes oficiales nunca se escriben');
+
+  // El núcleo (Google, DataForSEO, WordPress, LiteLLM) sigue siendo corto y revisable a ojo.
+  const nucleo = rules.filter((r) => !OFFICIAL_HOSTS.includes(r.host));
+  assert.ok(nucleo.length <= 12, `núcleo demasiado largo: ${nucleo.length}`);
+
+  // Sin reglas duplicadas.
+  const claves = rules.map((r) => `${r.method} ${r.host} ${r.pathPattern.source}`);
+  assert.equal(new Set(claves).size, claves.length, 'hay reglas repetidas');
+});

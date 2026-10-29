@@ -1,0 +1,27 @@
+{
+  "name": "agente-editorial-ie",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agente editorial SEO/AEO multipaís — Inteligencia Empresarial (Alegra)",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "alertas": "node src/cli.ts alertas",
+    "orquestar": "node src/cli.ts orquestar",
+    "gsc:capture": "node scripts/capture-fixtures.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test",
+    "brief": "node src/cli.ts brief",
+    "notificar": "node src/cli.ts notificar",
+    "aprobaciones": "node src/cli.ts aprobaciones",
+    "borrador": "node src/cli.ts borrador",
+    "diseno": "node src/cli.ts diseno"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

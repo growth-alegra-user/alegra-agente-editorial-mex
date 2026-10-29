@@ -1,0 +1,162 @@
+/**
+ * Cliente del gateway LiteLLM de Alegra.
+ *
+ * Reglas que este módulo hace cumplir:
+ *  - El código pide un ALIAS (`editorial-core`), nunca un modelo real.
+ *  - Nada de routing automático entre modelos: el nivel de razonamiento se
+ *    registra en la traza, pero no cambia la llamada. Eso llega después de las
+ *    evaluaciones, como dice el brief.
+ *  - Si el alias no existe en el gateway, falla cerrado con un mensaje claro.
+ *    Nunca hay fallback silencioso a otro modelo.
+ */
+
+import { guardedFetch } from '../connectors/guard.ts';
+
+export const DEFAULT_BASE_URL = 'https://alegra-litellm.alegra.com/v1';
+export const DEFAULT_ALIAS = 'editorial-core';
+
+export type ReasoningLevel = 'low' | 'medium' | 'high' | 'xhigh';
+
+export type LlmConfig = {
+  baseUrl: string;
+  apiKey: string;
+  /** Alias a pedir. Debe existir en el gateway. */
+  alias: string;
+};
+
+export type LlmRequest = {
+  system: string;
+  user: string;
+  level: ReasoningLevel;
+  /** Se pide JSON estricto cuando el caso de uso lo necesita. */
+  json?: boolean;
+  temperature?: number;
+  maxTokens?: number;
+};
+
+export type LlmResponse = {
+  ok: boolean;
+  text: string;
+  model?: string;
+  /** stop | length | content_filter | … */
+  finishReason?: string;
+  usage?: { promptTokens: number; completionTokens: number; reasoningTokens?: number };
+  latencyMs: number;
+  error?: string;
+  httpStatus?: number;
+};
+
+export class AliasNotFoundError extends Error {
+  constructor(alias: string, detail: string) {
+    super(`El alias «${alias}» no está disponible en el gateway: ${detail}`);
+    this.name = 'AliasNotFoundError';
+  }
+}
+
+export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LlmConfig {
+  const apiKey = env.LITELLM_API_KEY;
+  if (!apiKey) throw new Error('Falta LITELLM_API_KEY (clave del gateway de Alegra).');
+  return {
+    baseUrl: (env.LITELLM_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, ''),
+    apiKey,
+    alias: env.EDITORIAL_MODEL_ALIAS ?? DEFAULT_ALIAS,
+  };
+}
+
+type ChatResponse = {
+  model?: string;
+  choices?: Array<{
+    message?: { content?: string; reasoning_content?: string };
+    finish_reason?: string;
+  }>;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    completion_tokens_details?: { reasoning_tokens?: number };
+  };
+  error?: { message?: string; type?: string; code?: string };
+};
+
+export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResponse> {
+  const started = Date.now();
+  const body: Record<string, unknown> = {
+    model: cfg.alias,
+    messages: [
+      { role: 'system', content: req.system },
+      { role: 'user', content: req.user },
+    ],
+    temperature: req.temperature ?? 0.2,
+  };
+  if (req.maxTokens) body.max_tokens = req.maxTokens;
+  if (req.json) body.response_format = { type: 'json_object' };
+
+  const res = await guardedFetch(`${cfg.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  const latencyMs = Date.now() - started;
+  const text = await res.text();
+
+  if (res.status === 404 || /model.*not found|invalid model/i.test(text)) {
+    throw new AliasNotFoundError(cfg.alias, text.slice(0, 200));
+  }
+
+  if (!res.ok) {
+    return { ok: false, text: '', latencyMs, error: text.slice(0, 400), httpStatus: res.status };
+  }
+
+  let json: ChatResponse;
+  try {
+    json = JSON.parse(text) as ChatResponse;
+  } catch {
+    return { ok: false, text: '', latencyMs, error: 'respuesta no JSON', httpStatus: res.status };
+  }
+
+  if (json.error) {
+    return { ok: false, text: '', latencyMs, error: json.error.message ?? 'error del gateway', httpStatus: res.status };
+  }
+
+  const choice = json.choices?.[0];
+  const content = choice?.message?.content ?? '';
+
+  // Un alias con razonamiento puede gastar todo el presupuesto pensando y
+  // devolver `content` vacío con finish_reason=length. Eso no es "el modelo no
+  // supo responder": es presupuesto insuficiente, y hay que decirlo así.
+  if (content.trim() === '' && choice?.finish_reason === 'length') {
+    return {
+      ok: false,
+      text: '',
+      model: json.model,
+      latencyMs,
+      error: `se agotó el presupuesto de tokens antes de escribir la respuesta (razonamiento consumió ${json.usage?.completion_tokens_details?.reasoning_tokens ?? '?'} tokens). Sube maxTokens.`,
+      httpStatus: res.status,
+    };
+  }
+
+  return {
+    ok: true,
+    text: content,
+    model: json.model,
+    ...(choice?.finish_reason ? { finishReason: choice.finish_reason } : {}),
+    usage: {
+      promptTokens: json.usage?.prompt_tokens ?? 0,
+      completionTokens: json.usage?.completion_tokens ?? 0,
+      ...(json.usage?.completion_tokens_details?.reasoning_tokens !== undefined
+        ? { reasoningTokens: json.usage.completion_tokens_details.reasoning_tokens }
+        : {}),
+    },
+    latencyMs,
+  };
+}
+
+/** Alias disponibles en el gateway. Útil para fallar con un mensaje útil. */
+export async function listAliases(cfg: LlmConfig): Promise<string[]> {
+  const res = await fetch(`${cfg.baseUrl}/models`, {
+    headers: { Authorization: `Bearer ${cfg.apiKey}`, Accept: 'application/json' },
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { data?: Array<{ id?: string }> };
+  return (json.data ?? []).map((m) => m.id).filter((x): x is string => typeof x === 'string');
+}
