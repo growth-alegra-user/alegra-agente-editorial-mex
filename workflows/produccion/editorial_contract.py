@@ -19,7 +19,10 @@ def skill_context(root):
         paths.append(root / 'skills' / skill / 'SKILL.md')
         paths.extend(sorted(p for p in (root / 'skills' / skill / 'references').rglob('*.md')
                             if p.is_file()))
-    documents = {str(p.relative_to(root)): p.read_text(encoding='utf-8') for p in paths}
+    # Las claves se comparan siempre con barra normal: en Windows
+    # str(Path) devuelve 'skills\\x\\SKILL.md' y las comprobaciones del contrato
+    # (y del brief) esperan 'skills/x/SKILL.md'.
+    documents = {p.relative_to(root).as_posix(): p.read_text(encoding='utf-8') for p in paths}
     return documents, {p: sha256(t.encode()).hexdigest() for p, t in documents.items()}
 
 
