@@ -1,0 +1,450 @@
+#!/usr/bin/env node
+/**
+ * CICLO COMPLETO — detección → priorización → investigación oficial → brief →
+ * artículo HTML → infografía → validación.
+ *
+ * Por defecto NO escribe en WordPress: deja todo en `data/propuestas/<slug>/`.
+ * Publicar o crear borradores en el blog es un paso aparte y con aprobación.
+ *
+ * Uso:
+ *   node scripts/ciclo.ts --market=mx [--max=6] [--forzar-slug=...] [--limpiar]
+ */
+
+import { join } from 'node:path';
+import { mkdirSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
+import { loadEnv, getGscAccessToken, ROOT } from '../src/auth.ts';
+import { getMarket, loadMarkets } from '../src/markets.ts';
+import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
+import { querySearchAnalytics } from '../src/connectors/gsc.ts';
+import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
+import { readCredentials, searchVolume, serpOrganic } from '../src/connectors/dataforseo.ts';
+import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
+import { generateBrief } from '../src/llm/brief.ts';
+import { generateDraft } from '../src/drafts/generate.ts';
+import { renderDraft } from '../src/drafts/render.ts';
+import { validateDraft, countWords, extractHeadings } from '../src/drafts/seo.ts';
+import { researchOfficial } from '../src/jobs/research.ts';
+import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
+import {
+  loadState, saveState, createJob, touch, isCompleted, MAX_INTENTOS, summary,
+  type Job, type State,
+} from '../src/jobs/store.ts';
+import { checkCoverage, decideFromCoverage, type InventoryItem } from '../src/jobs/coverage.ts';
+import type { ScoredAlert } from '../src/pipeline/alertas.ts';
+
+loadEnv();
+
+const args = process.argv.slice(2);
+const get = (k: string, d?: string): string | undefined => {
+  const hit = args.find((a) => a.startsWith(`--${k}=`));
+  return hit ? hit.split('=').slice(1).join('=') : d;
+};
+const flag = (k: string): boolean => args.includes(`--${k}`);
+
+const marketId = get('market', 'mx')!;
+const maxConsultas = Number(get('max', '6'));
+const forzar = get('forzar');
+const offline = flag('offline');
+
+/**
+ * Modo sin coste: usa un fixture guardado en vez de llamar a DataForSEO o al
+ * modelo. Sirve para probar la cadena completa sin gastar unidades ni tokens.
+ */
+type CicloFixture = {
+  capturadoEn: string;
+  inventory: Array<{ url: string; slug: string; title: string }>;
+  gscRows: Array<{ query: string; country: string; clicks: number; impressions: number; ctr: number; position: number }>;
+  serp: Record<string, string[]>;
+  volume: Record<string, number>;
+  official: Array<Record<string, unknown>>;
+  briefMarkdown: string;
+  draftContent: Record<string, unknown>;
+};
+
+let fx: CicloFixture | null = null;
+if (offline) {
+  const ruta = join(ROOT, 'test', 'fixtures', 'ciclo', `${marketId}.json`);
+  if (!existsSync(ruta)) {
+    console.error(`BLOQUEO: falta el fixture ${ruta}. Genera uno con scripts/capturar-fixtures-ciclo.ts`);
+    process.exit(1);
+  }
+  fx = JSON.parse(readFileSync(ruta, 'utf8')) as CicloFixture;
+}
+
+const STATE_PATH = join(ROOT, get('estado') ?? 'data/estado/ciclo.json');
+
+if (flag('limpiar') && existsSync(STATE_PATH)) rmSync(STATE_PATH);
+
+const { markets } = loadMarkets('config/markets');
+const market = getMarket(markets, marketId);
+// En modo offline no se llama a nadie: no se exige la clave del gateway.
+const cfgLlm: LlmConfig = offline
+  ? { baseUrl: 'offline://fixture', apiKey: 'no-usada-en-offline', alias: 'fixture' }
+  : llmConfigFromEnv();
+const creds = offline
+  ? ({ login: '', password: '' } as ReturnType<typeof readCredentials>)
+  : readCredentials();
+
+const log = (m: string): void => console.log(m);
+const sep = (t: string): void => console.log(`\n─ ${t} ${'─'.repeat(Math.max(0, 66 - t.length))}`);
+
+log(`CICLO · ${market.countryCode} · ${new Date().toISOString()}`);
+log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: DESACTIVADAS (dry)`);
+if (offline) log(`modo OFFLINE: sin DataForSEO ni modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
+
+// ── 1. DETECCIÓN ────────────────────────────────────────────────────────────
+sep('1. Detección');
+
+const wpCfg = wpConfigFor(market);
+// En modo offline el inventario viene del fixture: no se exigen credenciales.
+if (!wpCfg && !offline) {
+  console.error('BLOQUEO: sin credenciales de WordPress no hay inventario; no se puede comprobar cobertura.');
+  process.exit(1);
+}
+
+const inv = offline
+  ? { total: fx!.inventory.length, articles: fx!.inventory as never, authMode: 'fixture' as const }
+  : await fetchInventory(wpCfg!, { types: market.wpPostTypes, perPage: 100, maxPages: 10 });
+const inventario: InventoryItem[] = inv.articles.map((a) => ({
+  url: a.url, slug: a.slug, title: a.slug.replace(/-/g, ' '), ...(a.type ? { type: a.type } : {}),
+}));
+log(`inventario: ${inv.total} entradas`);
+
+const now = new Date();
+const window = windowEndingAt(reportingCutoff(now, 3), 28);
+const ISO3: Record<string, string> = { MX: 'MEX', CO: 'COL', PA: 'PAN', CR: 'CRI', DO: 'DOM', VE: 'VEN' };
+const pais = ISO3[market.countryCode] ?? market.countryCode;
+
+const gsc = offline
+  ? { rows: fx!.gscRows as never[] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window,
+        dimensions: ['query', 'country'], rowLimit: 5000, maxRows: 5000,
+      });
+    })();
+
+type C = { query: string; impressions: number; clicks: number; ctr: number };
+const candidatas: C[] = (gsc.rows ?? [])
+  .filter((r) => (!r.country || r.country === pais) && typeof r.query === 'string' && r.query !== '')
+  .map((r) => ({ query: r.query as string, impressions: r.impressions, clicks: r.clicks, ctr: r.ctr ?? 0 }))
+  .filter((r) => r.impressions >= 500 && !/alegra/i.test(r.query))
+  .sort((a, b) => b.impressions - a.impressions)
+  .slice(0, maxConsultas);
+
+log(`candidatas evaluadas: ${candidatas.length} (de ${gsc.rows?.length ?? 0} filas consulta×país)`);
+
+// ── 2. PRIORIZACIÓN con cobertura ───────────────────────────────────────────
+sep('2. Priorización con evidencia');
+
+type Oportunidad = {
+  c: C; veredicto: string; decision: string; motivo: string;
+  volumen: number | null; serpRank: number | null; prioridad: number; best: string | null;
+};
+
+const oportunidades: Oportunidad[] = [];
+for (const c of candidatas) {
+  const serp = offline
+    ? { items: (fx!.serp[c.query] ?? []).map((url, i) => ({ url, position: i + 1 })) }
+    : await serpOrganic(c.query, {
+        locationName: market.dfsLocation, languageCode: market.languageCode, depth: 10, creds,
+      });
+  const vol = offline
+    ? { rows: [{ searchVolume: fx!.volume[c.query] ?? null }], skipped: [] }
+    : await searchVolume([c.query], {
+        locationName: market.dfsLocation, languageCode: market.languageCode, creds,
+      });
+  const volumen = vol.rows[0]?.searchVolume ?? null;
+
+  const cov = checkCoverage({
+    query: c.query, marketHost: market.host, marketPath: market.basePath,
+    inventory: inventario, serpItems: serp.items.map((i) => ({ url: i.url, rank: i.position })),
+  });
+  const d = decideFromCoverage(cov, { volume: volumen, minVolume: 500 });
+
+  oportunidades.push({
+    c, veredicto: cov.verdict, decision: d.decision, motivo: d.reason,
+    volumen, serpRank: cov.best?.serpRank ?? null,
+    prioridad: d.decision === 'CREAR_CON_ACTIVO' ? (volumen ?? 0) : d.decision === 'INTERVENIR' ? c.impressions : 0,
+    best: cov.best?.url ?? null,
+  });
+}
+
+for (const o of oportunidades) {
+  log(`  ${o.decision.padEnd(16)} ${String(o.prioridad).padStart(8)} · ${o.c.query.slice(0, 48)}`);
+}
+
+const crear = oportunidades.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridad - a.prioridad);
+const intervenir = oportunidades.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridad - a.prioridad);
+const elegida = forzar
+  ? oportunidades.find((o) => o.c.query.includes(forzar))
+  : (crear[0] ?? intervenir[0]);
+
+if (!elegida) {
+  log('\nNo hay oportunidad accionable en esta ventana: todas quedaron en DESCARTAR / NECESITA_DATOS.');
+  log('No se genera nada. El estado queda registrado para la próxima corrida.');
+  process.exit(0);
+}
+
+log(`\nELEGIDA: «${elegida.c.query}» → ${elegida.decision} (prioridad ${elegida.prioridad})`);
+log(`motivo: ${elegida.motivo}`);
+
+// ── 3. TRABAJO Y ESTADO ─────────────────────────────────────────────────────
+sep('3. Estado del trabajo');
+
+const state: State = loadState(STATE_PATH);
+const kind = elegida.decision === 'INTERVENIR' ? 'intervencion' : 'nuevo';
+const base = createJob(marketId, kind, elegida.c.query, now);
+const previo = state.jobs[base.id];
+
+if (previo && isCompleted(previo.status) && !flag('repetir')) {
+  log(`Ya existe y está ${previo.status}: ${previo.id}`);
+  log('Se omite para no duplicar. Usa --repetir para forzar.');
+  process.exit(0);
+}
+// Un fallo se reintenta; solo tras varios intentos se pide intervención humana.
+if (previo && previo.status === 'fallido' && previo.attempts >= MAX_INTENTOS && !flag('repetir')) {
+  log(`Falló ${previo.attempts} veces: ${previo.error ?? 'sin detalle'}`);
+  log('No se reintenta automáticamente. Requiere intervención. Usa --repetir para forzar.');
+  process.exit(1);
+}
+if (previo && !isCompleted(previo.status)) {
+  log(`reanudando desde el paso «${previo.step}» (estado anterior: ${previo.status}, intentos: ${previo.attempts})`);
+} else if (!previo) {
+  log(`nuevo trabajo: ${base.id}`);
+}
+
+let job: Job = previo
+  ? touch(previo, previo.step, { status: 'en_curso', attempts: previo.attempts + 1 }, now)
+  : touch(base, 'detectado', { status: 'en_curso', attempts: 1 }, now);
+state.jobs[job.id] = job;
+saveState(STATE_PATH, state);
+
+const fallar = (paso: string, err: Error, estado: Job['status'] = 'fallido'): never => {
+  const j = touch(job, paso, { status: estado, error: err.message, reason: 'tarea no completada' }, new Date());
+  state.jobs[j.id] = j;
+  saveState(STATE_PATH, state);
+  console.error(`\n✖ FALLÓ en «${paso}»: ${err.message}`);
+  console.error(`  estado registrado: ${estado} · el trabajo NO cuenta como terminado`);
+  process.exit(1);
+};
+
+// ── 4. INVESTIGACIÓN OFICIAL ────────────────────────────────────────────────
+sep('4. Fuentes oficiales');
+const research = offline
+  ? {
+      ok: fx!.official.length > 0,
+      sources: fx!.official as never[],
+      verified: fx!.official as never[],
+      limits: ['fuente verificada en la corrida real; no se volvió a comprobar en modo offline'],
+    }
+  : await researchOfficial(join(ROOT, 'config', 'official-sources'), marketId, elegida.c.query);
+if (!research.ok) {
+  fallar('investigacion', new Error(research.error ?? 'sin fuentes verificables'), 'necesita_datos');
+}
+log(`verificadas: ${research.verified.length}`);
+for (const s of research.verified) log(`  ${s.verifiedHttp} · ${s.institution} — ${s.title}`);
+
+job = touch(job, 'investigado', {
+  status: 'en_curso',
+  sources: research.verified.map((s) => ({ url: s.url, what: `${s.institution} — ${s.title}`, consultedAt: s.verifiedAt ?? '' })),
+  evidence: { ...(job.evidence ?? {}), fuentesOficiales: research.verified.length },
+}, new Date());
+state.jobs[job.id] = job;
+saveState(STATE_PATH, state);
+
+// ── 5. BRIEF ────────────────────────────────────────────────────────────────
+sep('5. Brief');
+
+const alerta = {
+  kind: elegida.decision === 'INTERVENCION' ? 'CTR_COLLAPSE' : 'THIN_TRACTION',
+  marketId,
+  url: elegida.best ?? `https://${market.host}${market.basePath}${elegida.c.query.replace(/\s+/g, '-')}/`,
+  current: { clicks: elegida.c.clicks, impressions: elegida.c.impressions, ctr: elegida.c.ctr, position: 0 },
+  previous: null,
+  severity: 'AMARILLO',
+  detector: 'ciclo',
+  signals: { impressions: elegida.c.impressions },
+  evidence: [],
+  score: {
+    band: 'MEDIA', score: 50, scoreRaw: 50, maxPossible: 100, coverage: 0.5,
+    criteria: {}, missingCriteria: [], penalties: [], confidence: 0.5,
+  },
+  action: elegida.decision === 'INTERVENIR' ? 'INTERVENIR' : 'CREAR_CON_ACTIVO',
+  ...(elegida.volumen !== null ? { demand: { volume: elegida.volumen, primaryQuery: elegida.c.query, source: 'DATAFORSEO' } } : {}),
+} as unknown as ScoredAlert;
+
+let briefMd: string;
+let briefConfianza: number | null = null;
+
+if (offline) {
+  briefMd = fx!.briefMarkdown;
+  log('brief: reproducido desde el artefacto guardado (no se llamó al modelo)');
+} else {
+  const brief = await generateBrief(cfgLlm, alerta, market);
+  if (!brief.ok || !brief.brief) fallar('brief', new Error(brief.error ?? 'brief inválido'));
+
+  const b = brief.brief!;
+  briefConfianza = b.confidence;
+  briefMd = [
+  `# Brief — ${elegida.c.query}`,
+  '',
+  `**Intención:** ${b.intent}`,
+  `**Temporalidad:** ${b.temporality}`,
+  `**Commodity:** ${b.commodityAssessment}`,
+  `**Tipo recomendado:** ${b.recommendedType} · confianza ${Math.round(b.confidence * 100)}%`,
+  '',
+  '## Causas (cada una con su evidencia)',
+  ...b.causes.map((c) => `- ${c.claim} _(evidencia: ${c.evidenceIds.join(', ')})_`),
+  '',
+  '## Estructura propuesta',
+  ...b.outline.map((h) => `- **${h.h2}** — ${h.purpose}`),
+  '',
+  '## Preguntas a responder',
+  ...b.faqs.map((f) => `- ${f}`),
+  '',
+  `**Activo diferencial:** ${b.leadMagnet ?? '(sin propuesta)'}`,
+  '',
+  '## Riesgos',
+  ...b.risks.map((r) => `- ${r}`),
+  '',
+  '## Datos que faltan',
+  ...b.missingData.map((m) => `- ${m}`),
+].join('\n');
+  log(`brief listo · ${b.causes.length} causas · ${b.outline.length} secciones · confianza ${Math.round(b.confidence * 100)}%`);
+}
+
+job = touch(job, 'brief', { status: 'en_curso', result: { briefConfianza, reproducido: offline } }, new Date());
+state.jobs[job.id] = job;
+saveState(STATE_PATH, state);
+
+// ── 6. CONTENIDO ────────────────────────────────────────────────────────────
+sep('6. Artículo HTML');
+
+const draftReq = {
+  market,
+  alert: alerta,
+  briefMarkdown: briefMd,
+  internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 10).map((i) => ({ url: i.url, title: i.title })),
+  officialSource: { url: research.verified[0]!.url, title: research.verified[0]!.title },
+  officialSourceNames: market.officialSources,
+  leadMagnetUrl: `https://${market.host}${market.basePath}herramientas/`,
+};
+
+// En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
+// resto del camino (prompt, parseo, render, validación y reintentos) es el real.
+const draft = offline
+  ? await generateDraft(cfgLlm, draftReq, async () => ({
+      ok: true,
+      text: JSON.stringify(fx!.draftContent),
+      model: 'fixture',
+      latencyMs: 0,
+      usage: { promptTokens: 0, completionTokens: 0 },
+    }))
+  : await generateDraft(cfgLlm, draftReq);
+
+if (!draft.ok || !draft.html || !draft.content) {
+  fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
+}
+const contenido = draft.content!;
+const slug = contenido.slug;
+const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
+mkdirSync(dir, { recursive: true });
+
+const validacion = validateDraft(draft.html!, contenido, { host: market.host, pathPrefix: market.basePath }, undefined);
+writeFileSync(join(dir, 'articulo.html'), draft.html!, 'utf8');
+writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
+writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
+
+log(`intentos: ${draft.attempts} · ${validacion.metrics.words} palabras · ${validacion.metrics.h2} H2 · ${validacion.metrics.h3} H3`);
+log(`validación: ${validacion.ok ? 'PASA' : 'NO PASA'} · ${validacion.errors.length} error(es) · ${validacion.warnings.length} aviso(s)`);
+if (!validacion.ok) for (const e of validacion.errors) log(`   ✖ ${e}`);
+
+// ── 7. INFOGRAFÍA ───────────────────────────────────────────────────────────
+sep('7. Infografía');
+
+const tarjetas = contenido.sections.slice(0, 4).map((s) => ({
+  title: s.h2.replace(/^(¿|¡)/, '').slice(0, 60),
+  text: (s.paragraphs[0] ?? '').slice(0, 150),
+}));
+
+const htmlInfo = writeInfographicHtml(join(dir, 'infografia.html'), {
+  line1: contenido.title.split(':')[0]!.slice(0, 42),
+  line2: (contenido.title.split(':')[1] ?? 'guía práctica').trim().slice(0, 42),
+  subtitle: contenido.metaDescription.slice(0, 90),
+  cards: tarjetas.length >= 4 ? tarjetas : [],
+  steps: ['Revisa el requisito vigente', 'Aplica el procedimiento', 'Verifica el resultado'],
+  source: `Fuente: ${research.verified[0]!.institution}. Consulta: ${new Date().toISOString().slice(0, 10)}.`,
+});
+
+const render = renderInfographic(htmlInfo, join(dir, 'infografia.png'));
+if (render.ok) log(`infografía: ${render.width}×${render.height} · ${render.png}`);
+else log(`infografía: NO generada — ${render.error}`);
+
+// ── 8. CIERRE ───────────────────────────────────────────────────────────────
+sep('8. Resultado');
+
+const bloqueos: string[] = [];
+if (!validacion.ok) bloqueos.push(`validación técnica: ${validacion.errors.length} error(es)`);
+if (!render.ok) bloqueos.push(`infografía: ${render.error}`);
+bloqueos.push('infografía no integrada en el artículo: requiere subida a medios de WordPress (paso no habilitado)');
+bloqueos.push('artículo no creado en WordPress: creación de borrador pendiente de tu aprobación');
+
+const propuesta = [
+  `# Propuesta — ${contenido.title}`,
+  '',
+  `**Mercado:** ${market.countryCode} · **Decisión:** ${elegida.decision} · **Consulta:** «${elegida.c.query}»`,
+  `**Motivo:** ${elegida.motivo}`,
+  '',
+  '## Estado',
+  `- Validación técnica: ${validacion.ok ? 'PASA' : 'NO PASA'} (${validacion.errors.length} errores, ${validacion.warnings.length} avisos)`,
+  `- Palabras: ${validacion.metrics.words} · H2: ${validacion.metrics.h2} · H3: ${validacion.metrics.h3} · componentes: ${validacion.metrics.components}`,
+  `- Enlaces internos: ${validacion.metrics.internalLinks} · densidad keyword: ${validacion.metrics.keywordDensity}%`,
+  `- Infografía: ${render.ok ? 'generada 1080×1080' : 'no generada'}`,
+  '',
+  '## Fuentes oficiales verificadas',
+  ...research.verified.map((s) => `- ${s.institution} — [${s.title}](${s.url}) · HTTP ${s.verifiedHttp} · ${s.verifiedAt}`),
+  '',
+  '## Bloqueos para publicar',
+  ...bloqueos.map((x) => `- ${x}`),
+  '',
+  '## Archivos',
+  '- `articulo.html` — contenido listo para pegar',
+  '- `brief.md` — razonamiento editorial',
+  '- `infografia.html` / `infografia.png` — pieza visual',
+  '- `contenido.json` — estructura y metadatos',
+].join('\n');
+
+writeFileSync(join(dir, 'PROPUESTA.md'), propuesta, 'utf8');
+
+job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
+  status: validacion.ok && render.ok ? 'hecho' : 'fallido',
+  decision: elegida.decision,
+  reason: elegida.motivo,
+  result: {
+    slug,
+    propuesta: dir,
+    palabras: validacion.metrics.words,
+    validacion: validacion.ok,
+    errores: validacion.errors,
+    infografia: render.ok ? 'ok' : render.error,
+    bloqueos,
+  },
+  evidence: {
+    ...(job.evidence ?? {}),
+    impresionesGsc: elegida.c.impressions,
+    ctrGsc: Number(elegida.c.ctr.toFixed(4)),
+    volumen: elegida.volumen,
+    veredictoCobertura: elegida.veredicto,
+  },
+}, new Date());
+state.jobs[job.id] = job;
+saveState(STATE_PATH, state);
+
+log(`trabajo: ${job.status} (paso «${job.step}»)`);
+log(`propuesta: ${dir}`);
+log('');
+log('resumen de estado: ' + Object.entries(summary(state)).map(([k, v]) => `${k}=${v}`).join('  '));
+log('');
+log('Escrituras en WordPress: NINGUNA. Publicación bloqueada.');

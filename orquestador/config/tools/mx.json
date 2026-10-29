@@ -1,0 +1,29 @@
+[
+  {
+    "id": "verifica-rfc",
+    "name": "Verifica tu RFC con homoclave y diagnostica tu salud fiscal",
+    "url": "https://blog.alegra.com/mexico/herramientas/verifica-tu-rfc-con-homoclave-y-salud-fiscal/",
+    "what": "Comprueba que tu RFC y homoclave coinciden con lo que tiene el SAT y detecta datos inconsistentes antes de generar la constancia.",
+    "verifiedAt": "2026-10-29",
+    "verifiedHttp": 200,
+    "fitFor": ["constancia", "rfc", "datos-fiscales"]
+  },
+  {
+    "id": "lector-cfdi",
+    "name": "Lector de CFDI + Kit de verificación SAT",
+    "url": "https://blog.alegra.com/mexico/herramientas/lector-de-cfdi-kit-de-verificacion-sat/",
+    "what": "Lee tus facturas y valida que los datos del emisor y receptor coincidan con la constancia y con el CFDI 4.0.",
+    "verifiedAt": "2026-10-29",
+    "verifiedHttp": 200,
+    "fitFor": ["facturacion", "cfdi", "constancia"]
+  },
+  {
+    "id": "verificador-cfdi40",
+    "name": "Verificador de CFDI 4.0",
+    "url": "https://blog.alegra.com/mexico/herramientas/verificador-de-cfdi-4-0-por-que-el-sat-rechaza-tus-facturas-y-como-evitarlo/",
+    "what": "Explica por qué el SAT rechaza facturas y permite comprobar los datos antes de timbrar.",
+    "verifiedAt": "2026-10-29",
+    "verifiedHttp": 200,
+    "fitFor": ["facturacion", "cfdi"]
+  }
+]

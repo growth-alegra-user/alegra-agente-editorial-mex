@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+secrets/
+*.pem
+*.key
+
+# Datos de ejecución: estado, propuestas, respaldos y aprobaciones viven en el
+# volumen persistente del servidor, no en git.
+data/
+*.log
+.DS_Store

@@ -1,0 +1,68 @@
+{
+  "id": "pa",
+  "countryCode": "PA",
+  "host": "blog.alegra.com",
+  "basePath": "/panama",
+  "locale": "es-PA",
+  "languageCode": "es",
+  "currency": "PAB",
+  "currencySymbol": "B/.",
+  "timezone": "America/Panama",
+  "gscProperty": "sc-domain:alegra.com",
+  "ga4PropertyId": "337862810",
+  "wpSiteKey": "PA",
+  "dfsLocation": "Panama",
+  "tone": {
+    "person": "tercera persona",
+    "register": "profesional y cercano; nunca normativa ni ejemplos de otros países"
+  },
+  "officialSources": [
+    "DGI",
+    "Gaceta Oficial",
+    "MEF",
+    "CSS",
+    "INEC",
+    "MICI",
+    "MITRADEL",
+    "AMPYME"
+  ],
+  "competitors": [],
+  "ctrBenchmarks": [
+    {
+      "maxPosition": 1,
+      "expectedCtr": 0.25
+    },
+    {
+      "maxPosition": 3,
+      "expectedCtr": 0.14
+    },
+    {
+      "maxPosition": 6,
+      "expectedCtr": 0.08
+    },
+    {
+      "maxPosition": 10,
+      "expectedCtr": 0.05
+    },
+    {
+      "maxPosition": 20,
+      "expectedCtr": 0.025
+    }
+  ],
+  "alerts": {
+    "minImpressions": 2000,
+    "ctrCollapseFactor": 0.5,
+    "positionDropMin": 5,
+    "quickWinMinPosition": 4,
+    "quickWinMaxPosition": 15,
+    "minQuickWinImpressions": 2000,
+    "minLostClicks": 300,
+    "thinTractionAgeDays": 14,
+    "thinTractionMaxImpressions": 100,
+    "thinTractionMaxAgeDays": 120
+  },
+  "wpPostTypes": [
+    "posts",
+    "glosario"
+  ]
+}

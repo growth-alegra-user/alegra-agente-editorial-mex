@@ -1,0 +1,2465 @@
+{
+  "capturadoEn": "2026-10-29T19:33:44.993Z",
+  "mercado": "mx",
+  "nota": "Inventario y consultas son reales (WordPress y GSC, gratuitos). SERP y volumen son los registrados en la corrida real del 2026-10-29; el contenido del modelo se reproduce desde el artefacto guardado. No se hicieron llamadas de pago al generar este archivo.",
+  "inventory": [
+    {
+      "url": "https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/",
+      "slug": "constancia-de-situacion-fiscal",
+      "title": "constancia de situacion fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-calcular-el-precio-de-venta/",
+      "slug": "como-calcular-el-precio-de-venta",
+      "title": "como calcular el precio de venta"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ley-aduanera-2027-empresas-importadoras/",
+      "slug": "ley-aduanera-2027-empresas-importadoras",
+      "title": "ley aduanera 2027 empresas importadoras"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/nueva-reforma-laboral/",
+      "slug": "nueva-reforma-laboral",
+      "title": "nueva reforma laboral"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/reforma-laboral-40-horas-mexico/",
+      "slug": "reforma-laboral-40-horas-mexico",
+      "title": "reforma laboral 40 horas mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/estimulos-fiscales-reduccion-jornada-laboral/",
+      "slug": "estimulos-fiscales-reduccion-jornada-laboral",
+      "title": "estimulos fiscales reduccion jornada laboral"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/rotacion-de-inventario/",
+      "slug": "rotacion-de-inventario",
+      "title": "rotacion de inventario"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ajustar-precios-por-inflacion-mexico/",
+      "slug": "ajustar-precios-por-inflacion-mexico",
+      "title": "ajustar precios por inflacion mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-flujo-de-caja/",
+      "slug": "mexico-flujo-de-caja",
+      "title": "mexico flujo de caja"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/agentes-ia-en-empresas/",
+      "slug": "agentes-ia-en-empresas",
+      "title": "agentes ia en empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/checklist-de-cierre-laboral/",
+      "slug": "checklist-de-cierre-laboral",
+      "title": "checklist de cierre laboral"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/conciliacion-de-cfdi-sat/",
+      "slug": "conciliacion-de-cfdi-sat",
+      "title": "conciliacion de cfdi sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regularizacion-sat-para-empresas/",
+      "slug": "regularizacion-sat-para-empresas",
+      "title": "regularizacion sat para empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/buen-fin-estimulo-pagos-electronicos/",
+      "slug": "buen-fin-estimulo-pagos-electronicos",
+      "title": "buen fin estimulo pagos electronicos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regimen-sin-obligaciones-fiscales/",
+      "slug": "regimen-sin-obligaciones-fiscales",
+      "title": "regimen sin obligaciones fiscales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/conteo-fisico-de-inventario/",
+      "slug": "conteo-fisico-de-inventario",
+      "title": "conteo fisico de inventario"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/black-friday-2026-mexico/",
+      "slug": "black-friday-2026-mexico",
+      "title": "black friday 2026 mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/reforma-isr-deducciones-perdidas-fiscales/",
+      "slug": "reforma-isr-deducciones-perdidas-fiscales",
+      "title": "reforma isr deducciones perdidas fiscales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/timbrado-de-nomina-cfdi/",
+      "slug": "timbrado-de-nomina-cfdi",
+      "title": "timbrado de nomina cfdi"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ema-imss/",
+      "slug": "ema-imss",
+      "title": "ema imss"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-calcular-el-aguinaldo/",
+      "slug": "como-calcular-el-aguinaldo",
+      "title": "como calcular el aguinaldo"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ley-de-economia-digital-mexico/",
+      "slug": "ley-de-economia-digital-mexico",
+      "title": "ley de economia digital mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/sueldo-bruto-y-neto/",
+      "slug": "sueldo-bruto-y-neto",
+      "title": "sueldo bruto y neto"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/corregir-cfdi-de-nomina/",
+      "slug": "corregir-cfdi-de-nomina",
+      "title": "corregir cfdi de nomina"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/buzon-imss/",
+      "slug": "buzon-imss",
+      "title": "buzon imss"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/sistema-pos-mexico/",
+      "slug": "sistema-pos-mexico",
+      "title": "sistema pos mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/issif-mexico/",
+      "slug": "issif-mexico",
+      "title": "issif mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/migracion-de-software-contable/",
+      "slug": "migracion-de-software-contable",
+      "title": "migracion de software contable"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cfdi-de-nomina/",
+      "slug": "cfdi-de-nomina",
+      "title": "cfdi de nomina"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cobrar-con-tarjeta-sin-terminal/",
+      "slug": "cobrar-con-tarjeta-sin-terminal",
+      "title": "cobrar con tarjeta sin terminal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/migrar-software-contable-en-mexico/",
+      "slug": "migrar-software-contable-en-mexico",
+      "title": "migrar software contable en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/practicas-indebidas-al-emitir-facturas/",
+      "slug": "practicas-indebidas-al-emitir-facturas",
+      "title": "practicas indebidas al emitir facturas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/resico-personas-fisicas/",
+      "slug": "resico-personas-fisicas",
+      "title": "resico personas fisicas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-cobrar-con-qr/",
+      "slug": "como-cobrar-con-qr",
+      "title": "como cobrar con qr"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/anticipo-de-clientes/",
+      "slug": "anticipo-de-clientes",
+      "title": "anticipo de clientes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cierre-contable-fiscal/",
+      "slug": "cierre-contable-fiscal",
+      "title": "cierre contable fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ingresos-contables/",
+      "slug": "ingresos-contables",
+      "title": "ingresos contables"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cuentas-por-cobrar/",
+      "slug": "cuentas-por-cobrar",
+      "title": "cuentas por cobrar"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/administra-tu-negocio-desde-tu-celular/",
+      "slug": "administra-tu-negocio-desde-tu-celular",
+      "title": "administra tu negocio desde tu celular"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/migrar-de-software-de-facturacion/",
+      "slug": "migrar-de-software-de-facturacion",
+      "title": "migrar de software de facturacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/tarjeta-de-identificacion-patronal-tip-imss/",
+      "slug": "tarjeta-de-identificacion-patronal-tip-imss",
+      "title": "tarjeta de identificacion patronal tip imss"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/nomina-en-mexico/",
+      "slug": "nomina-en-mexico",
+      "title": "nomina en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-empresas-pagan-ieps/",
+      "slug": "que-empresas-pagan-ieps",
+      "title": "que empresas pagan ieps"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/paquete-economico-mexico/",
+      "slug": "paquete-economico-mexico",
+      "title": "paquete economico mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/integracion-clip-y-alegra/",
+      "slug": "integracion-clip-y-alegra",
+      "title": "integracion clip y alegra"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cfdi-falso-como-detectarlo/",
+      "slug": "cfdi-falso-como-detectarlo",
+      "title": "cfdi falso como detectarlo"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/retenciones-isr-iva/",
+      "slug": "retenciones-isr-iva",
+      "title": "retenciones isr iva"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ejemplos-de-erp/",
+      "slug": "ejemplos-de-erp",
+      "title": "ejemplos de erp"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/carta-invitacion-sat-empresas/",
+      "slug": "carta-invitacion-sat-empresas",
+      "title": "carta invitacion sat empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-mensual-sat/",
+      "slug": "declaracion-mensual-sat",
+      "title": "declaracion mensual sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-erp/",
+      "slug": "que-es-erp",
+      "title": "que es erp"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/buzon-tributario-sat/",
+      "slug": "buzon-tributario-sat",
+      "title": "buzon tributario sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/carta-porte-3-1-guia/",
+      "slug": "carta-porte-3-1-guia",
+      "title": "carta porte 3 1 guia"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/manifestacion-de-valor-electronica/",
+      "slug": "manifestacion-de-valor-electronica",
+      "title": "manifestacion de valor electronica"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-el-rfc-en-mexico/",
+      "slug": "que-es-el-rfc-en-mexico",
+      "title": "que es el rfc en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/rfc-de-una-empresa-mexico/",
+      "slug": "rfc-de-una-empresa-mexico",
+      "title": "rfc de una empresa mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/software-para-e-commerce-multicanal-mexico/",
+      "slug": "software-para-e-commerce-multicanal-mexico",
+      "title": "software para e commerce multicanal mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/lista-de-efos-sat-mexico/",
+      "slug": "lista-de-efos-sat-mexico",
+      "title": "lista de efos sat mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/conciliacion-bancaria-que-debes-saber/",
+      "slug": "conciliacion-bancaria-que-debes-saber",
+      "title": "conciliacion bancaria que debes saber"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/factura-electronica-mexico/",
+      "slug": "factura-electronica-mexico",
+      "title": "factura electronica mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-hacer-una-factura-electronica/",
+      "slug": "como-hacer-una-factura-electronica",
+      "title": "como hacer una factura electronica"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-hacer-una-factura-en-el-sat/",
+      "slug": "como-hacer-una-factura-en-el-sat",
+      "title": "como hacer una factura en el sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/claude-para-agencias-consultoria/",
+      "slug": "claude-para-agencias-consultoria",
+      "title": "claude para agencias consultoria"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/formas-de-pago-en-mexico/",
+      "slug": "formas-de-pago-en-mexico",
+      "title": "formas de pago en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/estrategias-fiscales/",
+      "slug": "estrategias-fiscales",
+      "title": "estrategias fiscales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/programa-de-regularizacion-fiscal-2026/",
+      "slug": "programa-de-regularizacion-fiscal-2026",
+      "title": "programa de regularizacion fiscal 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/sistemas-de-contabilidad-electronica/",
+      "slug": "sistemas-de-contabilidad-electronica",
+      "title": "sistemas de contabilidad electronica"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/inteligencia-artificial-para-negocios/",
+      "slug": "inteligencia-artificial-para-negocios",
+      "title": "inteligencia artificial para negocios"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-nota-de-remision/",
+      "slug": "que-es-nota-de-remision",
+      "title": "que es nota de remision"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-se-calcula-el-isr/",
+      "slug": "como-se-calcula-el-isr",
+      "title": "como se calcula el isr"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/claude-para-restaurantes-y-bares/",
+      "slug": "claude-para-restaurantes-y-bares",
+      "title": "claude para restaurantes y bares"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-formato-32d/",
+      "slug": "que-es-formato-32d",
+      "title": "que es formato 32d"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/opinion-de-cumplimiento-de-obligaciones-fiscales/",
+      "slug": "opinion-de-cumplimiento-de-obligaciones-fiscales",
+      "title": "opinion de cumplimiento de obligaciones fiscales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/e-firma-vs-csd/",
+      "slug": "e-firma-vs-csd",
+      "title": "e firma vs csd"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/deducciones-autorizadas-para-empresas/",
+      "slug": "deducciones-autorizadas-para-empresas",
+      "title": "deducciones autorizadas para empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/complemento-de-pago-que-es-y-como-hacerlo/",
+      "slug": "complemento-de-pago-que-es-y-como-hacerlo",
+      "title": "complemento de pago que es y como hacerlo"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-electronica-sat/",
+      "slug": "contabilidad-electronica-sat",
+      "title": "contabilidad electronica sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/control-de-ingresos-y-gastos-para-declarar-sat/",
+      "slug": "control-de-ingresos-y-gastos-para-declarar-sat",
+      "title": "control de ingresos y gastos para declarar sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/todo-lo-que-debes-saber-sobre-contabilidad/",
+      "slug": "todo-lo-que-debes-saber-sobre-contabilidad",
+      "title": "todo lo que debes saber sobre contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-vs-contafix/",
+      "slug": "alegra-vs-contafix",
+      "title": "alegra vs contafix"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/asientos-de-cierre-contable/",
+      "slug": "asientos-de-cierre-contable",
+      "title": "asientos de cierre contable"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/valor-del-iva-2026/",
+      "slug": "valor-del-iva-2026",
+      "title": "valor del iva 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-csd-y-como-tramitarlo/",
+      "slug": "que-es-csd-y-como-tramitarlo",
+      "title": "que es csd y como tramitarlo"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-vs-tuconta/",
+      "slug": "alegra-vs-tuconta",
+      "title": "alegra vs tuconta"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/por-que-es-importante-tener-un-contador-en-una-empresa/",
+      "slug": "por-que-es-importante-tener-un-contador-en-una-empresa",
+      "title": "por que es importante tener un contador en una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/pagos-provisionales-sat/",
+      "slug": "pagos-provisionales-sat",
+      "title": "pagos provisionales sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/vacaciones-sat/",
+      "slug": "vacaciones-sat",
+      "title": "vacaciones sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/pagos-provisionales-isr-personas-fisicas/",
+      "slug": "pagos-provisionales-isr-personas-fisicas",
+      "title": "pagos provisionales isr personas fisicas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-vs-contalink/",
+      "slug": "alegra-vs-contalink",
+      "title": "alegra vs contalink"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/concurso-mercantil-en-mexico-que-senales-financieras-debe-vigilar-una-empresa/",
+      "slug": "concurso-mercantil-en-mexico-que-senales-financieras-debe-vigilar-una-empresa",
+      "title": "concurso mercantil en mexico que senales financieras debe vigilar una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-calcular-prima-vacacional-mexico/",
+      "slug": "como-calcular-prima-vacacional-mexico",
+      "title": "como calcular prima vacacional mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/factura-por-honorarios-mexico/",
+      "slug": "factura-por-honorarios-mexico",
+      "title": "factura por honorarios mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-vs-aspel/",
+      "slug": "alegra-vs-aspel",
+      "title": "alegra vs aspel"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/finiquito-o-liquidacion-mexico/",
+      "slug": "finiquito-o-liquidacion-mexico",
+      "title": "finiquito o liquidacion mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-cambiar-mi-regimen-fiscal/",
+      "slug": "como-cambiar-mi-regimen-fiscal",
+      "title": "como cambiar mi regimen fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/valor-de-la-uma-2026/",
+      "slug": "valor-de-la-uma-2026",
+      "title": "valor de la uma 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/consultar-diot/",
+      "slug": "consultar-diot",
+      "title": "consultar diot"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-mensual-resico/",
+      "slug": "declaracion-mensual-resico",
+      "title": "declaracion mensual resico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/repse-empresas-servicios/",
+      "slug": "repse-empresas-servicios",
+      "title": "repse empresas servicios"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/coeficiente-de-utilidad-que-es/",
+      "slug": "coeficiente-de-utilidad-que-es",
+      "title": "coeficiente de utilidad que es"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-que-gastos-son-deducibles/",
+      "slug": "mexico-que-gastos-son-deducibles",
+      "title": "mexico que gastos son deducibles"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/credito-para-pymes-mexico/",
+      "slug": "credito-para-pymes-mexico",
+      "title": "credito para pymes mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-vs-contpaqi/",
+      "slug": "alegra-vs-contpaqi",
+      "title": "alegra vs contpaqi"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/inteligencia-artificial-en-la-contabilidad/",
+      "slug": "inteligencia-artificial-en-la-contabilidad",
+      "title": "inteligencia artificial en la contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-diot-y-como-hacerla/",
+      "slug": "que-es-diot-y-como-hacerla",
+      "title": "que es diot y como hacerla"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-presentar-diot-declaracion-informativa/",
+      "slug": "como-presentar-diot-declaracion-informativa",
+      "title": "como presentar diot declaracion informativa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/estado-de-resultados/",
+      "slug": "estado-de-resultados",
+      "title": "estado de resultados"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/margen-de-utilidad/",
+      "slug": "margen-de-utilidad",
+      "title": "margen de utilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cambios-de-aranceles/",
+      "slug": "cambios-de-aranceles",
+      "title": "cambios de aranceles"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/punto-de-equilibrio/",
+      "slug": "punto-de-equilibrio",
+      "title": "punto de equilibrio"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/devolucion-de-iva-requisitos/",
+      "slug": "devolucion-de-iva-requisitos",
+      "title": "devolucion de iva requisitos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/donde-puedo-checar-el-rfc-de-una-empresa/",
+      "slug": "donde-puedo-checar-el-rfc-de-una-empresa",
+      "title": "donde puedo checar el rfc de una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-cfdi-4-0/",
+      "slug": "que-es-cfdi-4-0",
+      "title": "que es cfdi 4 0"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/inteligencia-artificial-contabilidad/",
+      "slug": "inteligencia-artificial-contabilidad",
+      "title": "inteligencia artificial contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cancelacion-de-cfdi-paso-a-paso/",
+      "slug": "cancelacion-de-cfdi-paso-a-paso",
+      "title": "cancelacion de cfdi paso a paso"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/factura-rechazada-sat/",
+      "slug": "factura-rechazada-sat",
+      "title": "factura rechazada sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-automatizada/",
+      "slug": "contabilidad-automatizada",
+      "title": "contabilidad automatizada"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/tecnologia-en-contabilidad/",
+      "slug": "tecnologia-en-contabilidad",
+      "title": "tecnologia en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/impuestos-corporativos-en-mexico-para-pymes/",
+      "slug": "impuestos-corporativos-en-mexico-para-pymes",
+      "title": "impuestos corporativos en mexico para pymes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/balance-general/",
+      "slug": "balance-general",
+      "title": "balance general"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cuanto-debo-al-sat-ia/",
+      "slug": "cuanto-debo-al-sat-ia",
+      "title": "cuanto debo al sat ia"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/terminal-punto-de-venta-para-negocios/",
+      "slug": "terminal-punto-de-venta-para-negocios",
+      "title": "terminal punto de venta para negocios"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/indicadores-financieros-empresariales/",
+      "slug": "indicadores-financieros-empresariales",
+      "title": "indicadores financieros empresariales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mejor-software-para-empresas-en-mexico/",
+      "slug": "mejor-software-para-empresas-en-mexico",
+      "title": "mejor software para empresas en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-complementaria-sat/",
+      "slug": "declaracion-complementaria-sat",
+      "title": "declaracion complementaria sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/guia-de-conceptos-basicos-para-entender-al-sat/",
+      "slug": "guia-de-conceptos-basicos-para-entender-al-sat",
+      "title": "guia de conceptos basicos para entender al sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/control-interno-de-una-empresa/",
+      "slug": "control-interno-de-una-empresa",
+      "title": "control interno de una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cuales-son-las-cuentas-por-pagar-de-una-empresa/",
+      "slug": "cuales-son-las-cuentas-por-pagar-de-una-empresa",
+      "title": "cuales son las cuentas por pagar de una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-para-empresas-de-servicios/",
+      "slug": "contabilidad-para-empresas-de-servicios",
+      "title": "contabilidad para empresas de servicios"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/balanza-de-comprobacion/",
+      "slug": "balanza-de-comprobacion",
+      "title": "balanza de comprobacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-negocio-retail/",
+      "slug": "contabilidad-negocio-retail",
+      "title": "contabilidad negocio retail"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-hacer-si-mi-firma-fiel-esta-vencida/",
+      "slug": "que-hacer-si-mi-firma-fiel-esta-vencida",
+      "title": "que hacer si mi firma fiel esta vencida"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/resolucion-miscelanea-fiscal/",
+      "slug": "resolucion-miscelanea-fiscal",
+      "title": "resolucion miscelanea fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-tienda-de-ropa-guia/",
+      "slug": "contabilidad-tienda-de-ropa-guia",
+      "title": "contabilidad tienda de ropa guia"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-el-repse-guia-para-empresas/",
+      "slug": "que-es-el-repse-guia-para-empresas",
+      "title": "que es el repse guia para empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-son-los-estados-financieros/",
+      "slug": "que-son-los-estados-financieros",
+      "title": "que son los estados financieros"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-para-farmacias/",
+      "slug": "contabilidad-para-farmacias",
+      "title": "contabilidad para farmacias"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-llevar-contabilidad-ferreteria/",
+      "slug": "como-llevar-contabilidad-ferreteria",
+      "title": "como llevar contabilidad ferreteria"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-la-cuca-y-cufin/",
+      "slug": "que-es-la-cuca-y-cufin",
+      "title": "que es la cuca y cufin"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/fin-de-ciclo-recortes-banxico-empresas/",
+      "slug": "fin-de-ciclo-recortes-banxico-empresas",
+      "title": "fin de ciclo recortes banxico empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/reserva-fiscal/",
+      "slug": "reserva-fiscal",
+      "title": "reserva fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/reparto-de-utilidades/",
+      "slug": "reparto-de-utilidades",
+      "title": "reparto de utilidades"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-de-restaurante-mexico-guia/",
+      "slug": "contabilidad-de-restaurante-mexico-guia",
+      "title": "contabilidad de restaurante mexico guia"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/quienes-tienen-derecho-reparto-de-utilidades/",
+      "slug": "quienes-tienen-derecho-reparto-de-utilidades",
+      "title": "quienes tienen derecho reparto de utilidades"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-regimen-simplificado-de-confianza-sat/",
+      "slug": "que-es-regimen-simplificado-de-confianza-sat",
+      "title": "que es regimen simplificado de confianza sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/tipos-de-cfdi/",
+      "slug": "tipos-de-cfdi",
+      "title": "tipos de cfdi"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/retos-de-las-mujeres-emprendedoras/",
+      "slug": "retos-de-las-mujeres-emprendedoras",
+      "title": "retos de las mujeres emprendedoras"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contabilidad-financiera/",
+      "slug": "contabilidad-financiera",
+      "title": "contabilidad financiera"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-la-homoclave-rfc/",
+      "slug": "que-es-la-homoclave-rfc",
+      "title": "que es la homoclave rfc"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/estimulo-ieps-diesel/",
+      "slug": "estimulo-ieps-diesel",
+      "title": "estimulo ieps diesel"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-una-persona-moral/",
+      "slug": "que-es-una-persona-moral",
+      "title": "que es una persona moral"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/complemento-cfdi-hidrocarburos/",
+      "slug": "complemento-cfdi-hidrocarburos",
+      "title": "complemento cfdi hidrocarburos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/negocios-rentables-en-mexico/",
+      "slug": "negocios-rentables-en-mexico",
+      "title": "negocios rentables en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/devolucion-de-saldo-a-favor-sat-paso-a-paso/",
+      "slug": "devolucion-de-saldo-a-favor-sat-paso-a-paso",
+      "title": "devolucion de saldo a favor sat paso a paso"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cambios-fiscales-para-empresas/",
+      "slug": "cambios-fiscales-para-empresas",
+      "title": "cambios fiscales para empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-emitir-factura-global-cfdi/",
+      "slug": "como-emitir-factura-global-cfdi",
+      "title": "como emitir factura global cfdi"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/errores-en-la-declaracion-anual-personas-fisicas/",
+      "slug": "errores-en-la-declaracion-anual-personas-fisicas",
+      "title": "errores en la declaracion anual personas fisicas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/plan-maestro-sat-que-es/",
+      "slug": "plan-maestro-sat-que-es",
+      "title": "plan maestro sat que es"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ptu-que-es-cuando-se-paga/",
+      "slug": "ptu-que-es-cuando-se-paga",
+      "title": "ptu que es cuando se paga"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/obligados-a-presentar-declaracion-anual/",
+      "slug": "obligados-a-presentar-declaracion-anual",
+      "title": "obligados a presentar declaracion anual"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-anual-personas-fisicas/",
+      "slug": "declaracion-anual-personas-fisicas",
+      "title": "declaracion anual personas fisicas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/constancia-de-retencion-de-impuestos/",
+      "slug": "constancia-de-retencion-de-impuestos",
+      "title": "constancia de retencion de impuestos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regimen-de-personas-fisicas-con-actividades-empresariales-y-profesionales/",
+      "slug": "regimen-de-personas-fisicas-con-actividades-empresariales-y-profesionales",
+      "title": "regimen de personas fisicas con actividades empresariales y profesionales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/diferencia-entre-persona-fisica-y-moral/",
+      "slug": "diferencia-entre-persona-fisica-y-moral",
+      "title": "diferencia entre persona fisica y moral"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/control-de-inventarios-con-alegra-caso-exito/",
+      "slug": "control-de-inventarios-con-alegra-caso-exito",
+      "title": "control de inventarios con alegra caso exito"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/isr-2026-cambios-y-tarifas/",
+      "slug": "isr-2026-cambios-y-tarifas",
+      "title": "isr 2026 cambios y tarifas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/sat-plataformas-digitales-vigilancia/",
+      "slug": "sat-plataformas-digitales-vigilancia",
+      "title": "sat plataformas digitales vigilancia"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/deducciones-personales-declaracion-anual/",
+      "slug": "deducciones-personales-declaracion-anual",
+      "title": "deducciones personales declaracion anual"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/software-multiempresa-mexico/",
+      "slug": "software-multiempresa-mexico",
+      "title": "software multiempresa mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/estatus-de-declaracion-anual/",
+      "slug": "estatus-de-declaracion-anual",
+      "title": "estatus de declaracion anual"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/consolidar-estados-financieros-entidades-legales-mexico/",
+      "slug": "consolidar-estados-financieros-entidades-legales-mexico",
+      "title": "consolidar estados financieros entidades legales mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/facturacion-electronica-multiples-rfc-mexico/",
+      "slug": "facturacion-electronica-multiples-rfc-mexico",
+      "title": "facturacion electronica multiples rfc mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/sistema-contable-multiempresa-mexico/",
+      "slug": "sistema-contable-multiempresa-mexico",
+      "title": "sistema contable multiempresa mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-pasa-si-no-hago-mi-declaracion-anual/",
+      "slug": "que-pasa-si-no-hago-mi-declaracion-anual",
+      "title": "que pasa si no hago mi declaracion anual"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-anual-rechazada/",
+      "slug": "declaracion-anual-rechazada",
+      "title": "declaracion anual rechazada"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/gestion-multiempresa/",
+      "slug": "gestion-multiempresa",
+      "title": "gestion multiempresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/facilidades-administrativas/",
+      "slug": "facilidades-administrativas",
+      "title": "facilidades administrativas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/fiscalizacion-sat/",
+      "slug": "fiscalizacion-sat",
+      "title": "fiscalizacion sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/auditoria-fiscal/",
+      "slug": "auditoria-fiscal",
+      "title": "auditoria fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/multa-por-no-presentar-declaracion-anual/",
+      "slug": "multa-por-no-presentar-declaracion-anual",
+      "title": "multa por no presentar declaracion anual"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cuando-se-hace-la-declaracion-anual/",
+      "slug": "cuando-se-hace-la-declaracion-anual",
+      "title": "cuando se hace la declaracion anual"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-la-constancia-de-situacion-fiscal/",
+      "slug": "que-es-la-constancia-de-situacion-fiscal",
+      "title": "que es la constancia de situacion fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/multas-sat-como-evitarlas/",
+      "slug": "multas-sat-como-evitarlas",
+      "title": "multas sat como evitarlas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cfdi-5-0/",
+      "slug": "cfdi-5-0",
+      "title": "cfdi 5 0"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-hacer-declaracion-anual-sat/",
+      "slug": "como-hacer-declaracion-anual-sat",
+      "title": "como hacer declaracion anual sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-de-riesgo-de-trabajo/",
+      "slug": "declaracion-de-riesgo-de-trabajo",
+      "title": "declaracion de riesgo de trabajo"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/calendario-fiscal-2026/",
+      "slug": "calendario-fiscal-2026",
+      "title": "calendario fiscal 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/isr-retenido/",
+      "slug": "isr-retenido",
+      "title": "isr retenido"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/uso-de-cfdi-en-2026/",
+      "slug": "uso-de-cfdi-en-2026",
+      "title": "uso de cfdi en 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-una-api/",
+      "slug": "que-es-una-api",
+      "title": "que es una api"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/donde-encontrar-un-contador-en-mexico/",
+      "slug": "donde-encontrar-un-contador-en-mexico",
+      "title": "donde encontrar un contador en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/declaracion-anual-personas-morales-2026/",
+      "slug": "declaracion-anual-personas-morales-2026",
+      "title": "declaracion anual personas morales 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/nuevos-lideres-en-empresas/",
+      "slug": "nuevos-lideres-en-empresas",
+      "title": "nuevos lideres en empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/obligaciones-fiscales-empresas/",
+      "slug": "obligaciones-fiscales-empresas",
+      "title": "obligaciones fiscales empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/software-de-gestion-empresarial/",
+      "slug": "software-de-gestion-empresarial",
+      "title": "software de gestion empresarial"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/paquete-economico-2026/",
+      "slug": "paquete-economico-2026",
+      "title": "paquete economico 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-administrar-un-negocio/",
+      "slug": "como-administrar-un-negocio",
+      "title": "como administrar un negocio"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/reconocimiento-y-sentido/",
+      "slug": "reconocimiento-y-sentido",
+      "title": "reconocimiento y sentido"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/salario-minimo-en-mexico-2026/",
+      "slug": "salario-minimo-en-mexico-2026",
+      "title": "salario minimo en mexico 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/habilidades-de-un-contador/",
+      "slug": "habilidades-de-un-contador",
+      "title": "habilidades de un contador"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/reformas-fiscales-mexico/",
+      "slug": "reformas-fiscales-mexico",
+      "title": "reformas fiscales mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-hace-un-contador-en-una-empresa/",
+      "slug": "que-hace-un-contador-en-una-empresa",
+      "title": "que hace un contador en una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/requisitos-para-ser-contador/",
+      "slug": "requisitos-para-ser-contador",
+      "title": "requisitos para ser contador"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/confianza-y-cohesion-equipos-hibridos/",
+      "slug": "confianza-y-cohesion-equipos-hibridos",
+      "title": "confianza y cohesion equipos hibridos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-verificar-la-validez-de-una-factura/",
+      "slug": "como-verificar-la-validez-de-una-factura",
+      "title": "como verificar la validez de una factura"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/franqueza-radical-el-libro-para-ser-mejores-jefes/",
+      "slug": "franqueza-radical-el-libro-para-ser-mejores-jefes",
+      "title": "franqueza radical el libro para ser mejores jefes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-agilizar-el-proceso-de-facturacion/",
+      "slug": "como-agilizar-el-proceso-de-facturacion",
+      "title": "como agilizar el proceso de facturacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/erp-para-contadores/",
+      "slug": "erp-para-contadores",
+      "title": "erp para contadores"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/sistema-punto-de-venta/",
+      "slug": "sistema-punto-de-venta",
+      "title": "sistema punto de venta"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/soluciones-de-facturacion/",
+      "slug": "soluciones-de-facturacion",
+      "title": "soluciones de facturacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/multiplicadores-de-liz-wiseman/",
+      "slug": "multiplicadores-de-liz-wiseman",
+      "title": "multiplicadores de liz wiseman"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/tipos-de-software-de-administracion/",
+      "slug": "tipos-de-software-de-administracion",
+      "title": "tipos de software de administracion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/punto-de-venta-en-mexico/",
+      "slug": "punto-de-venta-en-mexico",
+      "title": "punto de venta en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/jugar-a-ganar-la-estrategia-2026/",
+      "slug": "jugar-a-ganar-la-estrategia-2026",
+      "title": "jugar a ganar la estrategia 2026"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-el-software-administrativo-y-para-que-se-utiliza/",
+      "slug": "que-es-el-software-administrativo-y-para-que-se-utiliza",
+      "title": "que es el software administrativo y para que se utiliza"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mito-del-emprendedor-michael-gerber/",
+      "slug": "mito-del-emprendedor-michael-gerber",
+      "title": "mito del emprendedor michael gerber"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/endeudamiento-optimo-mexico/",
+      "slug": "endeudamiento-optimo-mexico",
+      "title": "endeudamiento optimo mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/registro-de-ventas-pos/",
+      "slug": "registro-de-ventas-pos",
+      "title": "registro de ventas pos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/traccion-gino-wickman/",
+      "slug": "traccion-gino-wickman",
+      "title": "traccion gino wickman"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/retencion-del-talento/",
+      "slug": "retencion-del-talento",
+      "title": "retencion del talento"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/relevo-generacional-en-las-empresas/",
+      "slug": "relevo-generacional-en-las-empresas",
+      "title": "relevo generacional en las empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/generation-to-generation/",
+      "slug": "generation-to-generation",
+      "title": "generation to generation"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/composicion-generacional/",
+      "slug": "composicion-generacional",
+      "title": "composicion generacional"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/productividad-ejecutiva/",
+      "slug": "productividad-ejecutiva",
+      "title": "productividad ejecutiva"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/proyecciones-financieras-que-son/",
+      "slug": "proyecciones-financieras-que-son",
+      "title": "proyecciones financieras que son"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-repeco/",
+      "slug": "que-es-repeco",
+      "title": "que es repeco"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/automatizacion-avanzada-ecomerce/",
+      "slug": "automatizacion-avanzada-ecomerce",
+      "title": "automatizacion avanzada ecomerce"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/errores-en-cfdi-mas-comunes/",
+      "slug": "errores-en-cfdi-mas-comunes",
+      "title": "errores en cfdi mas comunes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cfdi-y-multi-rfc-pymes-medianas-empresas/",
+      "slug": "cfdi-y-multi-rfc-pymes-medianas-empresas",
+      "title": "cfdi y multi rfc pymes medianas empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-y-la-integracion-con-shopify/",
+      "slug": "alegra-y-la-integracion-con-shopify",
+      "title": "alegra y la integracion con shopify"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/nadie-lee-o-casi-en-america-latina/",
+      "slug": "nadie-lee-o-casi-en-america-latina",
+      "title": "nadie lee o casi en america latina"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/por-que-un-coach-empresarial/",
+      "slug": "por-que-un-coach-empresarial",
+      "title": "por que un coach empresarial"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/good-power-ginni-rometty/",
+      "slug": "good-power-ginni-rometty",
+      "title": "good power ginni rometty"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cual-es-el-rfc-generico/",
+      "slug": "cual-es-el-rfc-generico",
+      "title": "cual es el rfc generico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/inteligencia-artificial-en-el-sat/",
+      "slug": "inteligencia-artificial-en-el-sat",
+      "title": "inteligencia artificial en el sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/congreso-nuevas-voces/",
+      "slug": "congreso-nuevas-voces",
+      "title": "congreso nuevas voces"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/caso-de-exito-macon-manufacturing/",
+      "slug": "caso-de-exito-macon-manufacturing",
+      "title": "caso de exito macon manufacturing"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/caso-de-exito-tamey-myt/",
+      "slug": "caso-de-exito-tamey-myt",
+      "title": "caso de exito tamey myt"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/software-contable-preciso/",
+      "slug": "software-contable-preciso",
+      "title": "software contable preciso"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/que-es-benchmarking/",
+      "slug": "que-es-benchmarking",
+      "title": "que es benchmarking"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/fusiones-y-adquisiciones/",
+      "slug": "fusiones-y-adquisiciones",
+      "title": "fusiones y adquisiciones"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-ganar-amigos-e-influir-en-las-personas/",
+      "slug": "como-ganar-amigos-e-influir-en-las-personas",
+      "title": "como ganar amigos e influir en las personas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/venture-capital-que-es/",
+      "slug": "venture-capital-que-es",
+      "title": "venture capital que es"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/integracion-horizontal/",
+      "slug": "integracion-horizontal",
+      "title": "integracion horizontal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/integracion-vertical-que-es-tipos/",
+      "slug": "integracion-vertical-que-es-tipos",
+      "title": "integracion vertical que es tipos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cedula-de-identificacion-fiscal/",
+      "slug": "cedula-de-identificacion-fiscal",
+      "title": "cedula de identificacion fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/economias-de-escala/",
+      "slug": "economias-de-escala",
+      "title": "economias de escala"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/el-poder-de-lo-simple/",
+      "slug": "el-poder-de-lo-simple",
+      "title": "el poder de lo simple"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/formato-electronico-de-devolucion-sat/",
+      "slug": "formato-electronico-de-devolucion-sat",
+      "title": "formato electronico de devolucion sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/la-organizacion-sin-miedo-mexico/",
+      "slug": "la-organizacion-sin-miedo-mexico",
+      "title": "la organizacion sin miedo mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/acta-constitutiva-de-una-sociedad-mercantil/",
+      "slug": "acta-constitutiva-de-una-sociedad-mercantil",
+      "title": "acta constitutiva de una sociedad mercantil"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/actualizacion-de-datos-fiscales-rfc/",
+      "slug": "actualizacion-de-datos-fiscales-rfc",
+      "title": "actualizacion de datos fiscales rfc"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-momentos-magicos/",
+      "slug": "mexico-momentos-magicos",
+      "title": "mexico momentos magicos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/constancia-de-cumplimiento-de-obligaciones-fiscales/",
+      "slug": "constancia-de-cumplimiento-de-obligaciones-fiscales",
+      "title": "constancia de cumplimiento de obligaciones fiscales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cambio-de-obligaciones-fiscales/",
+      "slug": "cambio-de-obligaciones-fiscales",
+      "title": "cambio de obligaciones fiscales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/obligaciones-fiscales-de-las-personas-morales/",
+      "slug": "obligaciones-fiscales-de-las-personas-morales",
+      "title": "obligaciones fiscales de las personas morales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/obligaciones-fiscales-de-las-personas-fisicas/",
+      "slug": "obligaciones-fiscales-de-las-personas-fisicas",
+      "title": "obligaciones fiscales de las personas fisicas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/estrategia-del-oceano-azul/",
+      "slug": "estrategia-del-oceano-azul",
+      "title": "estrategia del oceano azul"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/alegra-ia-evento/",
+      "slug": "alegra-ia-evento",
+      "title": "alegra ia evento"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/indicadores-de-liquidez-que-son-calcularlos/",
+      "slug": "indicadores-de-liquidez-que-son-calcularlos",
+      "title": "indicadores de liquidez que son calcularlos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/rol-del-contador-en-la-era-digital/",
+      "slug": "rol-del-contador-en-la-era-digital",
+      "title": "rol del contador en la era digital"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/planeacion-fiscal-para-los-negocios/",
+      "slug": "planeacion-fiscal-para-los-negocios",
+      "title": "planeacion fiscal para los negocios"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mide-lo-que-importa-mexico/",
+      "slug": "mide-lo-que-importa-mexico",
+      "title": "mide lo que importa mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ecosistema-pyme-transformacion-digital/",
+      "slug": "ecosistema-pyme-transformacion-digital",
+      "title": "ecosistema pyme transformacion digital"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-good-to-great/",
+      "slug": "mexico-good-to-great",
+      "title": "mexico good to great"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-gastos-administrativos/",
+      "slug": "mexico-gastos-administrativos",
+      "title": "mexico gastos administrativos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-proteccion-de-datos-en-las-empresas/",
+      "slug": "mexico-proteccion-de-datos-en-las-empresas",
+      "title": "mexico proteccion de datos en las empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-costos-operativos-empresas/",
+      "slug": "mexico-costos-operativos-empresas",
+      "title": "mexico costos operativos empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-clear-thinking/",
+      "slug": "mexico-clear-thinking",
+      "title": "mexico clear thinking"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-escalabilidad-de-un-software/",
+      "slug": "mexico-escalabilidad-de-un-software",
+      "title": "mexico escalabilidad de un software"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-ciberseguridad-en-las-empresas/",
+      "slug": "mexico-ciberseguridad-en-las-empresas",
+      "title": "mexico ciberseguridad en las empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-tecnologia-digital-en-pymes/",
+      "slug": "mexico-tecnologia-digital-en-pymes",
+      "title": "mexico tecnologia digital en pymes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/21-lecciones-para-el-siglo-xx1-mexico/",
+      "slug": "21-lecciones-para-el-siglo-xx1-mexico",
+      "title": "21 lecciones para el siglo xx1 mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-cambios-tecnologicos-empresas/",
+      "slug": "mexico-cambios-tecnologicos-empresas",
+      "title": "mexico cambios tecnologicos empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-concepto-de-agilidad-en-una-empresa/",
+      "slug": "mexico-concepto-de-agilidad-en-una-empresa",
+      "title": "mexico concepto de agilidad en una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mejoramiento-de-la-productividad-mexico/",
+      "slug": "mejoramiento-de-la-productividad-mexico",
+      "title": "mejoramiento de la productividad mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/ideas-para-mejorar-la-experiencia-del-cliente-mexico/",
+      "slug": "ideas-para-mejorar-la-experiencia-del-cliente-mexico",
+      "title": "ideas para mejorar la experiencia del cliente mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/empresa-consciente-fred-kofman-mexico/",
+      "slug": "empresa-consciente-fred-kofman-mexico",
+      "title": "empresa consciente fred kofman mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/preguntas-para-contratar-a-un-contador/",
+      "slug": "preguntas-para-contratar-a-un-contador",
+      "title": "preguntas para contratar a un contador"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/temar-caso-de-exito-historia-tips/",
+      "slug": "temar-caso-de-exito-historia-tips",
+      "title": "temar caso de exito historia tips"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/cuanto-cuesta-contratar-un-contador-mexico/",
+      "slug": "cuanto-cuesta-contratar-un-contador-mexico",
+      "title": "cuanto cuesta contratar un contador mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/como-contratar-a-un-contador/",
+      "slug": "como-contratar-a-un-contador",
+      "title": "como contratar a un contador"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/simon-sinek-empieza-con-el-porque/",
+      "slug": "simon-sinek-empieza-con-el-porque",
+      "title": "simon sinek empieza con el porque"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regimenes-fiscales-para-personas-morales/",
+      "slug": "regimenes-fiscales-para-personas-morales",
+      "title": "regimenes fiscales para personas morales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regimenes-fiscales-para-personas-fisicas/",
+      "slug": "regimenes-fiscales-para-personas-fisicas",
+      "title": "regimenes fiscales para personas fisicas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regimenes-fiscales-preferentes-refipre/",
+      "slug": "regimenes-fiscales-preferentes-refipre",
+      "title": "regimenes fiscales preferentes refipre"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/software-de-facturacion-en-la-nube/",
+      "slug": "software-de-facturacion-en-la-nube",
+      "title": "software de facturacion en la nube"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/inteligencia-artificial-para-finanzas/",
+      "slug": "inteligencia-artificial-para-finanzas",
+      "title": "inteligencia artificial para finanzas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/verificar-factura-electronica-mexico/",
+      "slug": "verificar-factura-electronica-mexico",
+      "title": "verificar factura electronica mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/calculo-de-impuestos/",
+      "slug": "calculo-de-impuestos",
+      "title": "calculo de impuestos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/valor-de-la-uma-2025/",
+      "slug": "valor-de-la-uma-2025",
+      "title": "valor de la uma 2025"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/caracteristicas-de-un-contador-en-mexico/",
+      "slug": "caracteristicas-de-un-contador-en-mexico",
+      "title": "caracteristicas de un contador en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/contadores-para-pymes-mexico/",
+      "slug": "contadores-para-pymes-mexico",
+      "title": "contadores para pymes mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/lecciones-originales-adam-grant/",
+      "slug": "lecciones-originales-adam-grant",
+      "title": "lecciones originales adam grant"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/grupos-empresariales-en-mexico/",
+      "slug": "grupos-empresariales-en-mexico",
+      "title": "grupos empresariales en mexico"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/optimizacion-de-recursos-en-empresas/",
+      "slug": "optimizacion-de-recursos-en-empresas",
+      "title": "optimizacion de recursos en empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-que-hace-un-contador-publico-empresa/",
+      "slug": "mexico-que-hace-un-contador-publico-empresa",
+      "title": "mexico que hace un contador publico empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/mexico-herramientas-de-analisis-de-datos/",
+      "slug": "mexico-herramientas-de-analisis-de-datos",
+      "title": "mexico herramientas de analisis de datos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/regimenes-fiscales-sat/",
+      "slug": "regimenes-fiscales-sat",
+      "title": "regimenes fiscales sat"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/isr-refipres-ingresos-sujetos-preferentes/",
+      "slug": "isr-refipres-ingresos-sujetos-preferentes",
+      "title": "isr refipres ingresos sujetos preferentes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/intermediarios-financieros/",
+      "slug": "intermediarios-financieros",
+      "title": "intermediarios financieros"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/gestion-de-cuentas/",
+      "slug": "gestion-de-cuentas",
+      "title": "gestion de cuentas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-la-banca-privada/",
+      "slug": "que-es-la-banca-privada",
+      "title": "que es la banca privada"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-significa-pos/",
+      "slug": "que-significa-pos",
+      "title": "que significa pos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-la-partida-doble-en-contabilidad/",
+      "slug": "que-es-la-partida-doble-en-contabilidad",
+      "title": "que es la partida doble en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-nomina-en-contabilidad/",
+      "slug": "que-es-nomina-en-contabilidad",
+      "title": "que es nomina en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-una-factura-de-venta/",
+      "slug": "que-es-una-factura-de-venta",
+      "title": "que es una factura de venta"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/saldo-acreedor/",
+      "slug": "saldo-acreedor",
+      "title": "saldo acreedor"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/capital-de-riesgo/",
+      "slug": "capital-de-riesgo",
+      "title": "capital de riesgo"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/kpi-que-es/",
+      "slug": "kpi-que-es",
+      "title": "kpi que es"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/pyme/",
+      "slug": "pyme",
+      "title": "pyme"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/crowdfunding/",
+      "slug": "crowdfunding",
+      "title": "crowdfunding"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/proveedores-en-contabilidad/",
+      "slug": "proveedores-en-contabilidad",
+      "title": "proveedores en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/empresa-emergente/",
+      "slug": "empresa-emergente",
+      "title": "empresa emergente"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/garantias-crediticias/",
+      "slug": "garantias-crediticias",
+      "title": "garantias crediticias"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-pib/",
+      "slug": "que-es-pib",
+      "title": "que es pib"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/factura-recapitulativa/",
+      "slug": "factura-recapitulativa",
+      "title": "factura recapitulativa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/asesoria-contable/",
+      "slug": "asesoria-contable",
+      "title": "asesoria contable"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/startups/",
+      "slug": "startups",
+      "title": "startups"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/incubadora-de-empresas/",
+      "slug": "incubadora-de-empresas",
+      "title": "incubadora de empresas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/capacidad-de-endeudamiento-de-una-empresa/",
+      "slug": "capacidad-de-endeudamiento-de-una-empresa",
+      "title": "capacidad de endeudamiento de una empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/certificado-de-retenciones-de-la-empresa/",
+      "slug": "certificado-de-retenciones-de-la-empresa",
+      "title": "certificado de retenciones de la empresa"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/acreedor/",
+      "slug": "acreedor",
+      "title": "acreedor"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/iva-diferido/",
+      "slug": "iva-diferido",
+      "title": "iva diferido"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-son-los-ingresos/",
+      "slug": "que-son-los-ingresos",
+      "title": "que son los ingresos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-significa-neto/",
+      "slug": "que-significa-neto",
+      "title": "que significa neto"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-prevision/",
+      "slug": "que-es-prevision",
+      "title": "que es prevision"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/definicion-de-credito/",
+      "slug": "definicion-de-credito",
+      "title": "definicion de credito"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/definicion-de-deuda/",
+      "slug": "definicion-de-deuda",
+      "title": "definicion de deuda"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/pasivos-circulantes/",
+      "slug": "pasivos-circulantes",
+      "title": "pasivos circulantes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-un-contable/",
+      "slug": "que-es-un-contable",
+      "title": "que es un contable"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/debito-en-contabilidad/",
+      "slug": "debito-en-contabilidad",
+      "title": "debito en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/elusion-fiscal/",
+      "slug": "elusion-fiscal",
+      "title": "elusion fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activos-no-circulantes/",
+      "slug": "activos-no-circulantes",
+      "title": "activos no circulantes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/hoja-de-nomina/",
+      "slug": "hoja-de-nomina",
+      "title": "hoja de nomina"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/contabilidad-de-caja/",
+      "slug": "contabilidad-de-caja",
+      "title": "contabilidad de caja"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/beneficio-neto/",
+      "slug": "beneficio-neto",
+      "title": "beneficio neto"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/ejercicio-fiscal/",
+      "slug": "ejercicio-fiscal",
+      "title": "ejercicio fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/liquidar/",
+      "slug": "liquidar",
+      "title": "liquidar"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/caja-definicion-en-contabilidad/",
+      "slug": "caja-definicion-en-contabilidad",
+      "title": "caja definicion en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/gasto-variable/",
+      "slug": "gasto-variable",
+      "title": "gasto variable"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activos-operacionales/",
+      "slug": "activos-operacionales",
+      "title": "activos operacionales"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/impuesto-al-valor-agregado-iva/",
+      "slug": "impuesto-al-valor-agregado-iva",
+      "title": "impuesto al valor agregado iva"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/balance-general/",
+      "slug": "balance-general",
+      "title": "balance general"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/declaracion-de-renta/",
+      "slug": "declaracion-de-renta",
+      "title": "declaracion de renta"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/tipos-de-pasivos/",
+      "slug": "tipos-de-pasivos",
+      "title": "tipos de pasivos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/libro-mayor/",
+      "slug": "libro-mayor",
+      "title": "libro mayor"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/libros-de-registro/",
+      "slug": "libros-de-registro",
+      "title": "libros de registro"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/factura-certificada/",
+      "slug": "factura-certificada",
+      "title": "factura certificada"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/defraudacion-fiscal/",
+      "slug": "defraudacion-fiscal",
+      "title": "defraudacion fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/control-tributario/",
+      "slug": "control-tributario",
+      "title": "control tributario"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activos-no-corrientes/",
+      "slug": "activos-no-corrientes",
+      "title": "activos no corrientes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-acreditar-en-contabilidad/",
+      "slug": "que-es-acreditar-en-contabilidad",
+      "title": "que es acreditar en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/libros-contables/",
+      "slug": "libros-contables",
+      "title": "libros contables"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/cuentas-contables/",
+      "slug": "cuentas-contables",
+      "title": "cuentas contables"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-valor-diferencial/",
+      "slug": "que-es-valor-diferencial",
+      "title": "que es valor diferencial"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-beneficio-bruto/",
+      "slug": "que-es-beneficio-bruto",
+      "title": "que es beneficio bruto"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/gastos-de-explotacion/",
+      "slug": "gastos-de-explotacion",
+      "title": "gastos de explotacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/minimo-exento/",
+      "slug": "minimo-exento",
+      "title": "minimo exento"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/cuadernos-bancarios/",
+      "slug": "cuadernos-bancarios",
+      "title": "cuadernos bancarios"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/tipos-de-gravamen/",
+      "slug": "tipos-de-gravamen",
+      "title": "tipos de gravamen"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/balance-abreviado/",
+      "slug": "balance-abreviado",
+      "title": "balance abreviado"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activos-fijos/",
+      "slug": "activos-fijos",
+      "title": "activos fijos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/cash-management/",
+      "slug": "cash-management",
+      "title": "cash management"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/b2c/",
+      "slug": "b2c",
+      "title": "b2c"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/desglose/",
+      "slug": "desglose",
+      "title": "desglose"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/emision-de-facturas/",
+      "slug": "emision-de-facturas",
+      "title": "emision de facturas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/yield/",
+      "slug": "yield",
+      "title": "yield"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/doble-imposicion/",
+      "slug": "doble-imposicion",
+      "title": "doble imposicion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/cuentas-por-cobrar/",
+      "slug": "cuentas-por-cobrar",
+      "title": "cuentas por cobrar"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/valores-negociables/",
+      "slug": "valores-negociables",
+      "title": "valores negociables"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activos-tangibles/",
+      "slug": "activos-tangibles",
+      "title": "activos tangibles"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-son-ingresos-netos/",
+      "slug": "que-son-ingresos-netos",
+      "title": "que son ingresos netos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-cgt/",
+      "slug": "que-es-cgt",
+      "title": "que es cgt"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/capital-circulante/",
+      "slug": "capital-circulante",
+      "title": "capital circulante"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/impuestos-en-contabilidad/",
+      "slug": "impuestos-en-contabilidad",
+      "title": "impuestos en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/excedente/",
+      "slug": "excedente",
+      "title": "excedente"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-deficit-fiscal/",
+      "slug": "que-es-deficit-fiscal",
+      "title": "que es deficit fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/patrimonio-en-contabilidad/",
+      "slug": "patrimonio-en-contabilidad",
+      "title": "patrimonio en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/outsourcing-financiero/",
+      "slug": "outsourcing-financiero",
+      "title": "outsourcing financiero"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activo-diferido/",
+      "slug": "activo-diferido",
+      "title": "activo diferido"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/acciones-comunes/",
+      "slug": "acciones-comunes",
+      "title": "acciones comunes"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/calendario-fiscal/",
+      "slug": "calendario-fiscal",
+      "title": "calendario fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-un-activo-en-contabilidad/",
+      "slug": "que-es-un-activo-en-contabilidad",
+      "title": "que es un activo en contabilidad"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/ano-fiscal/",
+      "slug": "ano-fiscal",
+      "title": "ano fiscal"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/caja-chica/",
+      "slug": "caja-chica",
+      "title": "caja chica"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/transferencia/",
+      "slug": "transferencia",
+      "title": "transferencia"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/balance-de-comprobacion/",
+      "slug": "balance-de-comprobacion",
+      "title": "balance de comprobacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/depreciacion/",
+      "slug": "depreciacion",
+      "title": "depreciacion"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/libro-de-cuentas/",
+      "slug": "libro-de-cuentas",
+      "title": "libro de cuentas"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/anticipos/",
+      "slug": "anticipos",
+      "title": "anticipos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/balance/",
+      "slug": "balance",
+      "title": "balance"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-son-sanciones-tributarias/",
+      "slug": "que-son-sanciones-tributarias",
+      "title": "que son sanciones tributarias"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/quiebra/",
+      "slug": "quiebra",
+      "title": "quiebra"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/asiento-contable/",
+      "slug": "asiento-contable",
+      "title": "asiento contable"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/activo-corriente/",
+      "slug": "activo-corriente",
+      "title": "activo corriente"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-la-cuota-de-autonomos/",
+      "slug": "que-es-la-cuota-de-autonomos",
+      "title": "que es la cuota de autonomos"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/holding/",
+      "slug": "holding",
+      "title": "holding"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/que-es-el-iva-soportado/",
+      "slug": "que-es-el-iva-soportado",
+      "title": "que es el iva soportado"
+    },
+    {
+      "url": "https://blog.alegra.com/mexico/glosario/cuenta-de-perdidas-y-ganancias/",
+      "slug": "cuenta-de-perdidas-y-ganancias",
+      "title": "cuenta de perdidas y ganancias"
+    }
+  ],
+  "gscRows": [
+    {
+      "query": "alegra",
+      "country": "MEX",
+      "clicks": 45361,
+      "impressions": 77067,
+      "ctr": 0.5885917448453942,
+      "position": 1.2731649084562782
+    },
+    {
+      "query": "tabla de retencion en la fuente 2026",
+      "country": "MEX",
+      "clicks": 314,
+      "impressions": 51602,
+      "ctr": 0.006085035463741715,
+      "position": 5.945796674547498
+    },
+    {
+      "query": "constancia de situacion fiscal",
+      "country": "MEX",
+      "clicks": 97,
+      "impressions": 51556,
+      "ctr": 0.0018814492978508806,
+      "position": 10.40070990767321
+    },
+    {
+      "query": "uvt 2026",
+      "country": "MEX",
+      "clicks": 20,
+      "impressions": 48478,
+      "ctr": 0.0004125582738561822,
+      "position": 2.2929163744378895
+    },
+    {
+      "query": "declaracion de renta 2026",
+      "country": "MEX",
+      "clicks": 321,
+      "impressions": 46780,
+      "ctr": 0.006861906797776827,
+      "position": 8.413937580162463
+    },
+    {
+      "query": "opinion de cumplimiento sat",
+      "country": "MEX",
+      "clicks": 5,
+      "impressions": 45688,
+      "ctr": 0.00010943792680791456,
+      "position": 9.371891962878655
+    },
+    {
+      "query": "retencion en la fuente 2026",
+      "country": "MEX",
+      "clicks": 205,
+      "impressions": 23407,
+      "ctr": 0.008758063827060281,
+      "position": 4.327167086768915
+    },
+    {
+      "query": "constancia de situación fiscal",
+      "country": "MEX",
+      "clicks": 28,
+      "impressions": 21531,
+      "ctr": 0.001300450513213506,
+      "position": 10.26083321722168
+    },
+    {
+      "query": "certifica",
+      "country": "MEX",
+      "clicks": 214,
+      "impressions": 21190,
+      "ctr": 0.010099103350637092,
+      "position": 4.66271826333176
+    },
+    {
+      "query": "certifica sat",
+      "country": "MEX",
+      "clicks": 146,
+      "impressions": 20836,
+      "ctr": 0.007007103090804377,
+      "position": 5.4945287003263585
+    },
+    {
+      "query": "factura electronica",
+      "country": "MEX",
+      "clicks": 10,
+      "impressions": 20573,
+      "ctr": 0.00048607398045982596,
+      "position": 6.2617994458756625
+    },
+    {
+      "query": "alegra",
+      "country": "MEX",
+      "clicks": 1299,
+      "impressions": 20112,
+      "ctr": 0.06458830548926014,
+      "position": 1.0914379474940334
+    },
+    {
+      "query": "calculo de prestaciones",
+      "country": "MEX",
+      "clicks": 47,
+      "impressions": 19721,
+      "ctr": 0.00238324628568531,
+      "position": 7.06399269813904
+    },
+    {
+      "query": "topes para declarar renta 2026",
+      "country": "MEX",
+      "clicks": 5,
+      "impressions": 19335,
+      "ctr": 0.0002585983966899405,
+      "position": 10.196534781484354
+    },
+    {
+      "query": "alegra software contable",
+      "country": "MEX",
+      "clicks": 10182,
+      "impressions": 15825,
+      "ctr": 0.6434123222748815,
+      "position": 1.0152290679304898
+    },
+    {
+      "query": "fechas declaracion de renta 2026",
+      "country": "MEX",
+      "clicks": 323,
+      "impressions": 14787,
+      "ctr": 0.021843511192263475,
+      "position": 3.118550077771015
+    },
+    {
+      "query": "contalink",
+      "country": "MEX",
+      "clicks": 3,
+      "impressions": 14700,
+      "ctr": 0.00020408163265306123,
+      "position": 6.128299319727891
+    },
+    {
+      "query": "rfc consulta",
+      "country": "MEX",
+      "clicks": 35,
+      "impressions": 14552,
+      "ctr": 0.002405167674546454,
+      "position": 10.76394997251237
+    },
+    {
+      "query": "declaracion de renta persona natural 2026",
+      "country": "MEX",
+      "clicks": 82,
+      "impressions": 13712,
+      "ctr": 0.005980163360560093,
+      "position": 6.648556009334889
+    },
+    {
+      "query": "alegra pos",
+      "country": "MEX",
+      "clicks": 9341,
+      "impressions": 13420,
+      "ctr": 0.6960506706408346,
+      "position": 1.0833084947839047
+    },
+    {
+      "query": "tabla retencion en la fuente 2026",
+      "country": "MEX",
+      "clicks": 75,
+      "impressions": 12762,
+      "ctr": 0.005876821814762577,
+      "position": 5.567700987306065
+    },
+    {
+      "query": "calculo de prestaciones laborales",
+      "country": "MEX",
+      "clicks": 22,
+      "impressions": 11598,
+      "ctr": 0.0018968787722021038,
+      "position": 8.772029660286258
+    },
+    {
+      "query": "consulta rfc",
+      "country": "MEX",
+      "clicks": 30,
+      "impressions": 11493,
+      "ctr": 0.0026102845210127902,
+      "position": 10.95049160358479
+    },
+    {
+      "query": "base retencion en la fuente 2026",
+      "country": "MEX",
+      "clicks": 34,
+      "impressions": 11041,
+      "ctr": 0.0030794312109410377,
+      "position": 5.647857983878272
+    },
+    {
+      "query": "alegra",
+      "country": "MEX",
+      "clicks": 4197,
+      "impressions": 10748,
+      "ctr": 0.39049125418682545,
+      "position": 1.0622441384443617
+    },
+    {
+      "query": "diot",
+      "country": "MEX",
+      "clicks": 18,
+      "impressions": 10651,
+      "ctr": 0.0016899821612994085,
+      "position": 8.02732137827434
+    },
+    {
+      "query": "valor uvt 2026",
+      "country": "MEX",
+      "clicks": 4,
+      "impressions": 10111,
+      "ctr": 0.0003956087429532193,
+      "position": 3.059341311442983
+    },
+    {
+      "query": "devolución del iva 2026 consultar cédula",
+      "country": "MEX",
+      "clicks": 218,
+      "impressions": 9194,
+      "ctr": 0.02371111594518164,
+      "position": 6.976941483576246
+    },
+    {
+      "query": "sacar constancia de situacion fiscal",
+      "country": "MEX",
+      "clicks": 25,
+      "impressions": 9143,
+      "ctr": 0.0027343322760581866,
+      "position": 9.846111779503445
+    },
+    {
+      "query": "facturando electronicamente",
+      "country": "MEX",
+      "clicks": 2,
+      "impressions": 9129,
+      "ctr": 0.00021908204622631176,
+      "position": 4.9625369700953
+    },
+    {
+      "query": "factura electronica",
+      "country": "MEX",
+      "clicks": 13,
+      "impressions": 8871,
+      "ctr": 0.0014654492165483036,
+      "position": 4.777589899673092
+    },
+    {
+      "query": "devolución del iva",
+      "country": "MEX",
+      "clicks": 56,
+      "impressions": 8681,
+      "ctr": 0.006450869715470568,
+      "position": 10.378182237069462
+    },
+    {
+      "query": "emitir boleta electronica",
+      "country": "MEX",
+      "clicks": 7,
+      "impressions": 8395,
+      "ctr": 0.0008338296605122096,
+      "position": 5.861941631923764
+    },
+    {
+      "query": "alegra",
+      "country": "MEX",
+      "clicks": 340,
+      "impressions": 8218,
+      "ctr": 0.041372596738865904,
+      "position": 4.252859576539304
+    },
+    {
+      "query": "allegra",
+      "country": "MEX",
+      "clicks": 1342,
+      "impressions": 8175,
+      "ctr": 0.16415902140672783,
+      "position": 4.39217125382263
+    },
+    {
+      "query": "ovi hacienda",
+      "country": "MEX",
+      "clicks": 2,
+      "impressions": 8157,
+      "ctr": 0.000245188181929631,
+      "position": 6.2758367046708345
+    },
+    {
+      "query": "consulta ncf",
+      "country": "MEX",
+      "clicks": 2,
+      "impressions": 7861,
+      "ctr": 0.00025442055718102023,
+      "position": 8.166009413560616
+    },
+    {
+      "query": "consultar rfc",
+      "country": "MEX",
+      "clicks": 37,
+      "impressions": 7423,
+      "ctr": 0.004984507611477839,
+      "position": 11.19318334905025
+    },
+    {
+      "query": "meic",
+      "country": "MEX",
+      "clicks": 66,
+      "impressions": 6871,
+      "ctr": 0.009605588706156309,
+      "position": 6.126764663076699
+    },
+    {
+      "query": "sancion minima dian 2026",
+      "country": "MEX",
+      "clicks": 2,
+      "impressions": 6460,
+      "ctr": 0.00030959752321981426,
+      "position": 6.274922600619195
+    }
+  ],
+  "serp": {
+    "constancia de situacion fiscal": [
+      "https://www.sat.gob.mx/aplicacion/operacion/53027/genera-tu-constancia-de-situacion-fiscal",
+      "https://www.gob.mx/sat",
+      "https://www.facebook.com/sat",
+      "https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/"
+    ]
+  },
+  "volume": {
+    "constancia de situacion fiscal": 1000000
+  },
+  "official": [
+    {
+      "id": "sat-csf",
+      "title": "Constancia de Situación Fiscal, trámite gratuito que se expide fácilmente",
+      "institution": "Servicio de Administración Tributaria",
+      "url": "https://www.gob.mx/sat/prensa/constancia-de-situacion-fiscal-tramite-gratuito-que-se-expide-facilmente-022-2025",
+      "covers": [
+        "constancia de situación fiscal"
+      ],
+      "verifiedAt": "2026-10-29",
+      "verifiedHttp": 200
+    }
+  ],
+  "briefMarkdown": "# Brief — constancia de situacion fiscal\n\n**Intención:** Informativa-transaccional: el usuario busca entender qué es la constancia de situación fiscal, para qué sirve y, principalmente, cómo obtenerla o descargarla desde el SAT para usarla en facturación y trámites fiscales de su pyme.\n**Temporalidad:** Estructural (presumiblemente): la constancia de situación fiscal es un trámite permanente en México, sin evidencia de estacionalidad en los datos proporcionados (solo una ventana agregada). La falta de series temporales impide confirmarlo.\n**Commodity:** Con la evidencia disponible no se puede evaluar el contenido actual; sin embargo, el bajo CTR sugiere que no destaca frente a la competencia en la SERP. Se requiere análisis del contenido para determinar si es genérico o diferenciado.\n**Tipo recomendado:** INTERVENIR · confianza 40%\n\n## Causas (cada una con su evidencia)\n- El CTR de 0.19% con 51,556 impresiones y solo 97 clics indica que la página recibe visibilidad, pero no logra atraer clics; esto sugiere que el título, la meta descripción o la relevancia del contenido no coinciden con la intención de búsqueda de los usuarios. _(evidencia: gsc.ctr, gsc.impressions, gsc.clicks)_\n- El alto volumen de búsqueda de la palabra clave principal (1,000,000/mes) puede generar impresiones para consultas relacionadas pero con intención distinta, diluyendo el CTR si la página no responde específicamente a cada variante. _(evidencia: dfs.volume, gsc.impressions, gsc.ctr)_\n\n## Estructura propuesta\n- **¿Qué es la constancia de situación fiscal y por qué tu pyme la necesita?** — Explicar en términos simples el documento y su relevancia para dueños de pymes, alineado con la intención informativa inicial.\n- **Requisitos para obtener tu constancia de situación fiscal** — Listar los requisitos exactos y actualizados, resolviendo la duda transaccional de preparación.\n- **Paso a paso para descargar la constancia desde el SAT** — Guiar al usuario en el proceso práctico, reduciendo fricción y respondiendo a la intención de obtener el documento.\n- **Errores comunes al tramitar la constancia y cómo evitarlos** — Diferenciar el contenido con soluciones a problemas frecuentes, aumentando la utilidad percibida.\n- **Cómo usar la constancia de situación fiscal en tus facturas y trámites** — Conectar el documento con tareas concretas del negocio, reforzando relevancia para pymes.\n- **Preguntas frecuentes sobre la constancia de situación fiscal** — Capturar búsquedas de cola larga y mejorar la cobertura de intención mediante FAQ schema.\n\n## Preguntas a responder\n- ¿Qué es la constancia de situación fiscal y para qué sirve?\n- ¿Cómo descargar la constancia de situación fiscal del SAT paso a paso?\n- ¿Qué requisitos necesito para obtener la constancia de situación fiscal?\n- ¿Qué hago si mi constancia de situación fiscal tiene errores?\n- ¿Cada cuánto tiempo debo actualizar mi constancia de situación fiscal?\n- ¿La constancia de situación fiscal es obligatoria para facturar?\n\n**Activo diferencial:** Checklist descargable: Obtén tu constancia de situación fiscal sin errores (con los pasos y requisitos actualizados).\n\n## Riesgos\n- Intervenir sin conocer las consultas exactas que generan impresiones puede optimizar para la intención equivocada y empeorar el CTR.\n- Si la posición media real es baja, modificar el contenido no resolverá la falta de visibilidad y se deberá priorizar SEO técnico o autoridad.\n- El contenido podría ser canibalizado por otras páginas del sitio que compiten por la misma palabra clave.\n- Las funciones SERP (como fragmentos destacados o paneles de conocimiento) pueden estar capturando los clics, lo que limitaría el impacto de cualquier cambio en la página.\n\n## Datos que faltan\n- Consultas exactas de GSC que generan las impresiones (query-level data) para identificar intenciones específicas.\n- Posición media real (el dato reportado es 0, lo que impide evaluar visibilidad).\n- Análisis del contenido actual (título, meta descripción, estructura, calidad) para comparar con la SERP.\n- Presencia de funciones SERP (fragmentos destacados, paneles de conocimiento, people also ask) para la palabra clave.\n- Datos históricos de impresiones/clics para determinar estacionalidad o tendencia.\n- Métricas de comportamiento en página (GA4) como tasa de rebote o tiempo en página, para evaluar si el contenido satisface a los que sí hacen clic.\n- Análisis de competencia en la SERP para la palabra clave principal.",
+  "draftContent": {
+    "title": "Constancia de situación fiscal: requisitos y descarga SAT",
+    "metaDescription": "Descubre qué es la constancia de situación fiscal, los requisitos para obtenerla y cómo descargarla del SAT sin errores. Evita multas y agiliza tu facturación.",
+    "slug": "constancia-de-situacion-fiscal",
+    "primaryKeyword": "constancia de situación fiscal",
+    "secondaryKeywords": [
+      "requisitos constancia de situación fiscal",
+      "descargar constancia de situación fiscal SAT",
+      "errores constancia de situación fiscal"
+    ],
+    "h1": "Constancia de situación fiscal: qué es, requisitos y cómo descargarla",
+    "intro": [
+      "No obtener o actualizar la constancia de situación fiscal puede detener la facturación de una pyme y generar rechazos ante el SAT, con el riesgo de perder deducciones y pagar más impuestos.",
+      "Por ejemplo, si una empresa con tasa de ISR de 30% no presenta una constancia correcta y pierde la deducción de un gasto de $50,000 MXN, pagaría $15,000 MXN adicionales. Conocer el trámite evita ese costo innecesario."
+    ],
+    "sections": [
+      {
+        "h2": "¿Qué es la constancia de situación fiscal y por qué su pyme la necesita?",
+        "paragraphs": [
+          "La constancia de situación fiscal es un documento oficial del SAT que acredita la identidad fiscal de una persona física o moral. Incluye el RFC, el nombre o razón social, el régimen fiscal, el domicilio fiscal y las obligaciones fiscales vigentes.",
+          "Para una pyme, este comprobante es la base para emitir facturas electrónicas (CFDI), presentar declaraciones y realizar cualquier trámite ante el SAT o entidades financieras. Sin ella, los procesos administrativos se detienen y la operación del negocio se vuelve más lenta y costosa."
+        ]
+      },
+      {
+        "h2": "Requisitos para obtener la constancia de situación fiscal",
+        "paragraphs": [
+          "El trámite para obtener la constancia de situación fiscal es gratuito y se realiza en línea. No requiere acudir a una oficina del SAT.",
+          "Los requisitos constancia de situación fiscal son básicos: contar con el RFC activo, tener a la mano la contraseña del SAT o la e.firma, y verificar que los datos de identificación estén actualizados en el sistema."
+        ],
+        "component": {
+          "type": "nota",
+          "text": "El trámite es gratuito y se expide de forma inmediata a través del portal del SAT. Verifica la información oficial en gob.mx.",
+          "sourceUrl": "https://www.gob.mx/sat/prensa/constancia-de-situacion-fiscal-tramite-gratuito-que-se-expide-facilmente-022-2025",
+          "sourceTitle": "Constancia de Situación Fiscal, trámite gratuito que se expide fácilmente"
+        }
+      },
+      {
+        "h2": "Paso a paso para descargar la constancia desde el SAT",
+        "paragraphs": [
+          "El proceso de descarga toma menos de 10 minutos. Para descargar constancia de situación fiscal SAT, se debe ingresar al portal del SAT y seguir estos pasos:"
+        ],
+        "component": {
+          "type": "steps",
+          "items": [
+            "Ingresar al portal del SAT (sat.gob.mx) y seleccionar \"Otros trámites y servicios\".",
+            "Elegir \"Genera tu Constancia de Situación Fiscal\" dentro del apartado de \"Factura electrónica\".",
+            "Autenticarse con RFC y contraseña o e.firma.",
+            "Verificar la información mostrada: régimen fiscal, obligaciones y domicilio.",
+            "Descargar el PDF o imprimir la constancia."
+          ]
+        }
+      },
+      {
+        "h2": "Errores comunes al tramitar la constancia y cómo evitarlos",
+        "paragraphs": [
+          "Los errores constancia de situación fiscal más frecuentes están relacionados con datos desactualizados en el RFC. Por ejemplo, un cambio de domicilio fiscal no reportado puede hacer que la constancia muestre una dirección incorrecta y que las facturas sean rechazadas por los clientes.",
+          "Para evitarlo, se recomienda actualizar los datos en el RFC antes de generar el documento. También hay que verificar que el régimen fiscal corresponda a la actividad real del negocio; si la pyme cambió de actividad, debe actualizarse en el padrón del SAT."
+        ]
+      },
+      {
+        "h2": "Cómo usar la constancia de situación fiscal en sus facturas y trámites",
+        "paragraphs": [
+          "La constancia de situación fiscal se utiliza principalmente para agregar los datos fiscales en las facturas electrónicas. Los clientes la solicitan para validar el RFC y el régimen fiscal del emisor.",
+          "Además, este documento es requerido por bancos e instituciones financieras para abrir cuentas empresariales o solicitar créditos. Mantenerla actualizada reduce rechazos y agiliza la gestión de cobros."
+        ],
+        "component": {
+          "type": "interlink",
+          "url": "https://blog.alegra.com/mexico/como-calcular-el-precio-de-venta/",
+          "title": "cómo calcular el precio de venta"
+        }
+      }
+    ],
+    "faqs": [
+      {
+        "q": "¿Qué es la constancia de situación fiscal y para qué sirve?",
+        "a": "Es un documento oficial del SAT que acredita la identidad fiscal de una persona física o moral. Sirve para emitir facturas electrónicas, presentar declaraciones y realizar trámites bancarios o ante dependencias gubernamentales."
+      },
+      {
+        "q": "¿Cómo descargar la constancia de situación fiscal del SAT paso a paso?",
+        "a": "Se ingresa al portal del SAT, se selecciona \"Genera tu Constancia de Situación Fiscal\", se autentica con RFC y contraseña o e.firma, y se descarga el PDF. El trámite es gratuito."
+      },
+      {
+        "q": "¿Qué requisitos necesito para obtener la constancia de situación fiscal?",
+        "a": "RFC activo, contraseña o e.firma, y datos actualizados en el sistema del SAT. No se necesita acudir a una oficina."
+      },
+      {
+        "q": "¿Qué hago si mi constancia de situación fiscal tiene errores?",
+        "a": "Se debe corregir la información en el RFC mediante una cita en el SAT o en línea si el cambio es permitido. Después se genera una nueva constancia con los datos corregidos."
+      },
+      {
+        "q": "¿La constancia de situación fiscal es obligatoria para facturar?",
+        "a": "Sí, es necesaria para emitir facturas electrónicas porque contiene los datos fiscales que se incluyen en el CFDI, como el régimen fiscal y el domicilio."
+      }
+    ],
+    "resumen": [
+      "La constancia de situación fiscal es un documento gratuito que acredita la identidad fiscal de una pyme.",
+      "Se obtiene en línea desde el portal del SAT con RFC y contraseña o e.firma.",
+      "Mantener los datos actualizados evita errores y rechazos en facturación.",
+      "Es obligatoria para emitir CFDI y realizar trámites fiscales y bancarios."
+    ],
+    "leadMagnet": {
+      "title": "Checklist: Obtén tu constancia de situación fiscal sin errores",
+      "description": "Descarga esta lista de verificación con los pasos y requisitos actualizados para tramitar la constancia en menos de 10 minutos.",
+      "bullets": [
+        "Lista de requisitos previos (RFC, contraseña, datos actualizados)",
+        "Pasos detallados para la descarga en el portal del SAT",
+        "Verificación de errores comunes y cómo corregirlos"
+      ],
+      "ctaText": "Descargar checklist gratis ahora"
+    }
+  }
+}

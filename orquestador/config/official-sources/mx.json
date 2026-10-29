@@ -1,0 +1,30 @@
+[
+  {
+    "id": "sat-csf",
+    "title": "Constancia de Situación Fiscal, trámite gratuito que se expide fácilmente",
+    "institution": "Servicio de Administración Tributaria",
+    "url": "https://www.gob.mx/sat/prensa/constancia-de-situacion-fiscal-tramite-gratuito-que-se-expide-facilmente-022-2025",
+    "publishedAt": "2025-05-08",
+    "covers": ["constancia de situación fiscal", "vías para obtenerla", "requisitos", "costo del trámite"],
+    "verifiedAt": "2026-10-29",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "sat-genera",
+    "title": "Genera tu Constancia de Situación Fiscal",
+    "institution": "Servicio de Administración Tributaria",
+    "url": "https://www.sat.gob.mx/aplicacion/operacion/53027/genera-tu-constancia-de-situacion-fiscal",
+    "covers": ["trámite en línea", "descarga de la constancia"],
+    "verifiedAt": "2026-10-29",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "sat-consulta-fiscal",
+    "title": "Consulta tu información fiscal",
+    "institution": "Servicio de Administración Tributaria",
+    "url": "https://www.sat.gob.mx/consulta/09788/consulta-tu-informacion-fiscal",
+    "covers": ["datos fiscales", "régimen", "domicilio"],
+    "verifiedAt": "2026-10-29",
+    "verifiedHttp": 200
+  }
+]

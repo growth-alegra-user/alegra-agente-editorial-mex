@@ -1,0 +1,271 @@
+/**
+ * Generación de borradores.
+ *
+ * El modelo escribe; el código decide si el borrador es aceptable. Se permite
+ * UNA ronda de corrección con la lista concreta de errores. Si vuelve a fallar,
+ * no se crea el artículo y se devuelven los errores tal cual.
+ */
+
+import type { Market } from '../core/types.ts';
+import type { ScoredAlert } from '../pipeline/alertas.ts';
+import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
+import { extractJson } from '../llm/brief.ts';
+import { renderDraft, type DraftContent } from './render.ts';
+import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings } from './seo.ts';
+import { slugOfUrl } from './plan.ts';
+
+const SYSTEM = `Eres redactor SEO/AEO senior del blog de Inteligencia Empresarial de Alegra.
+Escribes para dueños de pyme y emprendedores, NUNCA para contadores.
+
+REGLAS DE CONTENIDO
+1. Español neutro del país indicado. Tercera persona, salvo indicación de mercado.
+2. Acentuación correcta del español SIEMPRE: «constancia de situación fiscal», no «situacion». Escribir sin tildes no mejora el SEO y sí empeora la lectura. La keyword cuenta igual con o sin tilde.
+2. Abre con la consecuencia de NO saber esto (sanción, multa, dinero perdido), no con la definición del concepto.
+3. Cada afirmación fiscal o legal debe apoyarse en el dato que se te entrega; no inventes cifras, plazos ni tasas.
+4. Nada de relleno, adjetivos vacíos ni frases de cortesía. Frases cortas.
+5. Incluye al menos un ejemplo numérico concreto cuando el tema lo permita.
+6. Responde a la intención real de búsqueda y a las preguntas del SERP.
+
+REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
+- Exactamente un H1.
+- El campo "slug" debe ser EXACTAMENTE el slug de la URL existente que se te da. La URL publicada no se modifica nunca.
+- OBLIGATORIO: incluye un objeto "leadMagnet" (título, descripción, 2-4 viñetas y texto del botón). Es el activo que convierte lectura en contacto. Debe ser algo que el lector no encuentre listo en otro blog: plantilla, calculadora, checklist con cifras. NO inventes su URL: el sistema la pone.
+- Al menos 4 H2; los H3 solo dentro de un H2 y después de él.
+- La keyword principal debe aparecer en el title, en la meta description, en el H1, en los primeros 150 caracteres del texto y en al menos un H2.
+- Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
+- 900 a 1400 palabras en total.
+- Entre 1 y 3 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual. Si pones steps + nota + interlink ya son 3: no cabe un cuarto.
+- OBLIGATORIO: al menos uno de esos componentes debe ser "interlink" apuntando a una de las URLS INTERNAS listadas. Sin enlace interno el artículo se rechaza. Si tienes que elegir, el interlink no se sacrifica.
+- NO escribas una sección de "Preguntas frecuentes": el sistema la construye al final con el campo "faqs". Escribirla a mano duplica la sección y el artículo se rechaza.
+
+COMPONENTES DISPONIBLES (campo "component" de cada sección, máximo 3 en total)
+- {"type":"cards","items":[{"title":"3 a 8 palabras","text":"15 a 45 palabras"}]} → decisiones o comparaciones de 2 a 4 tarjetas.
+- {"type":"steps","items":["una acción por paso"]} → procesos.
+- {"type":"table","headers":["Concepto","Valor"],"rows":[["dato","cifra"]]} → solo si hay comparación real.
+- {"type":"nota","text":"requisito o plazo","sourceUrl":"URL oficial","sourceTitle":"título del documento"} → obligatorio en temas fiscales.
+- {"type":"tip","text":"dolor concreto + funcionalidad real de Alegra + resultado"} → solo si Alegra resuelve el problema.
+- {"type":"interlink","url":"URL interna del MISMO mercado","title":"ancla descriptiva"} → 1 a 3 por artículo.
+- {"type":"cta","text":"texto del botón","url":"URL del recurso"} → descarga o herramienta.
+- {"type":"resumen","items":["idea clave"]} → cierre.
+
+PROHIBIDO
+- "clic aquí", "leer más" como ancla.
+- Prometer funcionalidades que Alegra no tiene en ese país.
+- Inventar URLs internas: usa solo las que se te entregan.
+- Escribir HTML: tú entregas JSON y el sistema arma el HTML.
+
+Devuelve EXCLUSIVAMENTE un JSON con esta forma:
+{
+  "title": "45-65 caracteres con la keyword principal",
+  "metaDescription": "130-165 caracteres con la keyword principal",
+  "slug": "minusculas-con-guiones",
+  "primaryKeyword": "keyword principal",
+  "secondaryKeywords": ["al menos 2"],
+  "h1": "H1 con la keyword principal",
+  "intro": ["párrafo 1", "párrafo 2"],
+  "sections": [
+    { "h2": "H2 que contenga la keyword principal al menos una vez",
+      "paragraphs": ["párrafo", "párrafo"],
+      "component": { "type": "steps", "items": ["..."] },
+      "h3": [ { "text": "H3", "paragraphs": ["párrafo"] } ] }
+  ],
+  "faqs": [ { "q": "pregunta del SERP", "a": "respuesta directa" } ],
+  "resumen": ["idea clave", "idea clave"],
+  "leadMagnet": {
+    "title": "nombre del recurso descargable",
+    "description": "qué es y para qué le sirve, en una frase",
+    "bullets": ["qué incluye", "qué incluye"],
+    "ctaText": "texto del botón, 3 a 6 palabras"
+  }
+}`;
+
+export type DraftRequest = {
+  market: Market;
+  alert: ScoredAlert;
+  /** Brief aprobado, si existe: es la fuente principal del ángulo. */
+  briefMarkdown?: string;
+  /** URLs internas reales del mercado, para no inventarlas. */
+  internalUrls: Array<{ url: string; title: string }>;
+  /** Fuente oficial con URL real. Sin esto, no se pide el componente `nota`. */
+  officialSource?: { url: string; title: string };
+  /** Instituciones oficiales del país (SAT, DOF…), solo como contexto. */
+  officialSourceNames?: string[];
+  /** URL real de descargables del mercado, para el botón del lead magnet. */
+  leadMagnetUrl?: string;
+  /**
+   * Artículo publicado que se va a intervenir. Si viene, el borrador debe
+   * mejorarlo: conservar sus datos concretos y no encoger.
+   */
+  baseline?: { title: string; words: number; h2: number; h3: number; excerpt: string };
+  rules?: SeoRules;
+};
+
+export function marketScope(market: Market): MarketScope {
+  return { host: market.host, pathPrefix: market.basePath };
+}
+
+function buildUserPrompt(req: DraftRequest): string {
+  const { market, alert } = req;
+  const lines: string[] = [];
+
+  lines.push(`MERCADO: ${market.countryCode} · idioma ${market.locale} · tono ${market.tone.person}, ${market.tone.register}`);
+  lines.push(`MONEDA: ${market.currency} (${market.currencySymbol})`);
+  lines.push('');
+  lines.push('TEMA A TRABAJAR');
+  lines.push(`- URL existente: ${alert.url}`);
+  lines.push(`- Slug obligatorio (NO modificar): ${slugOfUrl(alert.url)}`);
+  lines.push(`- Señal detectada: ${alert.kind} (severidad ${alert.severity})`);
+  lines.push(`- Datos verificados: CTR ${(alert.current.ctr * 100).toFixed(2)} %, posición ${alert.current.position.toFixed(1)}, `
+    + `${alert.current.impressions.toLocaleString('es-MX')} impresiones, ${alert.current.clicks.toLocaleString('es-MX')} clics`);
+  if (alert.demand?.volume != null) {
+    lines.push(`- Volumen mensual: ${alert.demand.volume.toLocaleString('es-MX')} búsquedas para «${alert.demand.primaryQuery ?? ''}»`);
+  }
+  if (alert.serp?.paaQuestions?.length) {
+    lines.push('- Preguntas reales del SERP (People Also Ask):');
+    for (const q of alert.serp.paaQuestions.slice(0, 6)) lines.push(`  · ${q}`);
+  }
+  if (alert.serp?.topDomains?.length) {
+    lines.push(`- Compiten en el top: ${alert.serp.topDomains.join(', ')}`);
+  }
+  lines.push('');
+
+  if (req.internalUrls.length > 0) {
+    lines.push('URLS INTERNAS REALES DE ESTE MERCADO (solo estas se pueden enlazar):');
+    for (const u of req.internalUrls.slice(0, 12)) lines.push(`- ${u.url}  →  ${u.title}`);
+    lines.push('');
+  }
+
+  if (req.officialSourceNames && req.officialSourceNames.length > 0) {
+    lines.push(`FUENTES OFICIALES DEL PAÍS (menciona solo la que corresponda): ${req.officialSourceNames.join(', ')}`);
+    lines.push('');
+  }
+
+  if (req.officialSource) {
+    lines.push(`FUENTE OFICIAL PARA LA NOTA: ${req.officialSource.title} — ${req.officialSource.url}`);
+    lines.push('');
+  } else {
+    lines.push('NO uses el componente "nota": no hay URL oficial verificada para citar.');
+    lines.push('');
+  }
+
+  if (req.baseline) {
+    lines.push('ARTÍCULO PUBLICADO QUE SE VA A INTERVENIR (hay que MEJORARLO, no reemplazarlo por algo más pobre)');
+    lines.push(`- Título actual: ${req.baseline.title}`);
+    lines.push(`- Extensión actual: ${req.baseline.words} palabras · ${req.baseline.h2} H2 · ${req.baseline.h3} H3`);
+    lines.push('- REGLA DURA: el nuevo texto no puede tener menos palabras que el actual, ni menos secciones H2.');
+    lines.push('- Conserva TODOS los datos concretos que ya tiene (procedimientos, vías, requisitos, excepciones). Si el artículo actual explica algo específico, el nuevo también debe explicarlo.');
+    lines.push('- Fragmento del artículo actual para no perder información:');
+    lines.push(req.baseline.excerpt);
+    lines.push('');
+  }
+
+  if (req.briefMarkdown) {
+    lines.push('BRIEF APROBADO (sigue este ángulo y esta estructura):');
+    lines.push(req.briefMarkdown.slice(0, 6000));
+    lines.push('');
+  }
+
+  lines.push('Escribe el artículo completo siguiendo el contrato JSON.');
+  return lines.join('\n');
+}
+
+export type DraftResult = {
+  ok: boolean;
+  content?: DraftContent;
+  html?: string;
+  validation?: ValidationResult;
+  attempts: number;
+  error?: string;
+  llm: LlmResponse[];
+};
+
+function isDraftContent(raw: unknown): raw is DraftContent {
+  if (typeof raw !== 'object' || raw === null) return false;
+  const o = raw as Record<string, unknown>;
+  return (
+    typeof o.title === 'string' &&
+    typeof o.metaDescription === 'string' &&
+    typeof o.slug === 'string' &&
+    typeof o.primaryKeyword === 'string' &&
+    Array.isArray(o.secondaryKeywords) &&
+    typeof o.h1 === 'string' &&
+    Array.isArray(o.intro) &&
+    Array.isArray(o.sections) &&
+    Array.isArray(o.faqs)
+  );
+}
+
+export async function generateDraft(
+  cfg: LlmConfig,
+  req: DraftRequest,
+  completer: typeof complete = complete,
+): Promise<DraftResult> {
+  const rules = req.rules ?? DEFAULT_RULES;
+  // El slug de la URL publicada es la referencia obligatoria: la URL no cambia.
+  const scope: MarketScope = { ...marketScope(req.market), expectedSlug: slugOfUrl(req.alert.url) };
+  const llmCalls: LlmResponse[] = [];
+
+  let user = buildUserPrompt(req);
+  let ultimoError = '';
+
+  for (let intento = 1; intento <= 3; intento += 1) {
+    const res = await completer(cfg, {
+      system: SYSTEM,
+      user,
+      level: 'high',
+      json: true,
+      temperature: 0.4,
+      maxTokens: 16000,
+    });
+    llmCalls.push(res);
+
+    if (!res.ok) return { ok: false, attempts: intento, error: res.error, llm: llmCalls };
+
+    const parsed = extractJson(res.text);
+    if (!isDraftContent(parsed)) {
+      ultimoError = 'el modelo no devolvió la estructura esperada';
+      user = `${buildUserPrompt(req)}\n\nCORRECCIÓN OBLIGATORIA: la respuesta anterior no fue JSON válido con la forma pedida. Devuelve solo el objeto JSON.`;
+      continue;
+    }
+
+    const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
+    const validation = validateDraft(html, parsed, scope, rules);
+
+    // Una intervención no puede dejar el artículo peor que como estaba.
+    if (req.baseline) {
+      const palabras = countWords(html);
+      const h2 = extractHeadings(html).filter((h) => h.level === 2).length;
+      if (palabras < req.baseline.words) {
+        validation.errors.push(
+          `la intervención encoge el artículo: ${palabras} palabras frente a ${req.baseline.words} publicadas. Amplía, no recortes.`,
+        );
+      }
+      if (h2 < req.baseline.h2) {
+        validation.errors.push(
+          `la intervención pierde secciones: ${h2} H2 frente a ${req.baseline.h2} publicados.`,
+        );
+      }
+      validation.ok = validation.errors.length === 0;
+    }
+
+    if (validation.ok) {
+      return { ok: true, content: parsed, html, validation, attempts: intento, llm: llmCalls };
+    }
+
+    ultimoError = validation.errors.join(' | ');
+    user = `${buildUserPrompt(req)}
+
+CORRECCIÓN OBLIGATORIA. El borrador anterior no pasó la validación con estos errores:
+- ${validation.errors.join('\n- ')}
+
+Cómo corregir:
+1. Si una keyword secundaria no aparece en el cuerpo, úsala literalmente en un párrafo o elimínala de "secondaryKeywords" (dejando al menos 2). No la dejes declarada sin usar.
+2. Si sobran componentes, elimina los que no aporten valor. El interlink y la nota fiscal tienen prioridad.
+3. Si falta un enlace interno, añade el componente interlink con una URL de la lista.
+4. Si el texto se queda corto, desarrolla las secciones existentes; no añadas secciones de relleno.
+
+Devuelve el JSON completo, corregido.`;
+  }
+
+  return { ok: false, attempts: 3, error: ultimoError, llm: llmCalls };
+}
