@@ -137,6 +137,11 @@ class DailyPackageTests(unittest.TestCase):
         self.assertEqual(result["state"], "blocked")
         self.assertLess(result["score"], 75)
 
+    @unittest.skipIf(
+        os.name == 'nt',
+        'Windows no aplica permisos POSIX: chmod(0o600) no cambia el modo y devuelve 0o666. '
+        'La garantía se verifica en el servidor Linux donde corre el agente.',
+    )
     def test_package_files_private_and_rank_math_not_writable(self):
         decision, research, inventory, draft, _ = inputs()
         result = validate_and_build(decision, research, inventory, draft)

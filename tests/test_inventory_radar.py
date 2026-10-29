@@ -154,6 +154,11 @@ class CollectorTests(unittest.TestCase):
     def test_other_market_is_rejected(self):
         with self.assertRaises(InventoryError): normalize_post(raw_post(link='https://blog.alegra.com/colombia/tema/'), seo())
 
+    @unittest.skipIf(
+        os.name == 'nt',
+        'Windows no aplica permisos POSIX: la privacidad del directorio de salida '
+        'se verifica en el servidor Linux donde corre el agente.',
+    )
     def test_output_local_private_and_no_radar_on_failure(self):
         policy = yaml.safe_load((ROOT / 'config/editorial-policy.yaml').read_text())
         with tempfile.TemporaryDirectory() as tmp:
