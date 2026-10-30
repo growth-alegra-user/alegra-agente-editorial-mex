@@ -268,6 +268,7 @@ const fallar = (paso: string, err: Error, estado: Job['status'] = 'fallido'): ne
 
 // ── 4. INVESTIGACIÓN OFICIAL ────────────────────────────────────────────────
 sep('4. Fuentes oficiales');
+let sinFuente = false;
 const research = offline
   ? {
       ok: fx!.official.length > 0,
@@ -277,7 +278,15 @@ const research = offline
     }
   : await researchOfficial(join(ROOT, 'config', 'official-sources'), marketId, elegida.c.query);
 if (!research.ok) {
-  fallar('investigacion', new Error(research.error ?? 'sin fuentes verificables'), 'necesita_datos');
+  if (market.sourcePolicy === 'con-aviso') {
+    // El portal oficial es inalcanzable desde el servidor. No se simula la
+    // verificación: el artículo se produce marcado y la limitación viaja con él.
+    log(`AVISO: sin fuente oficial verificable — ${research.error}`);
+    log('el artículo se producirá marcado como «fuente no verificada»');
+    sinFuente = true;
+  } else {
+    fallar('investigacion', new Error(research.error ?? 'sin fuentes verificables'), 'necesita_datos');
+  }
 }
 log(`verificadas: ${research.verified.length}`);
 for (const s of research.verified) log(`  ${s.verifiedHttp} · ${s.institution} — ${s.title}`);
@@ -285,7 +294,7 @@ for (const s of research.verified) log(`  ${s.verifiedHttp} · ${s.institution} 
 job = touch(job, 'investigado', {
   status: 'en_curso',
   sources: research.verified.map((s) => ({ url: s.url, what: `${s.institution} — ${s.title}`, consultedAt: s.verifiedAt ?? '' })),
-  evidence: { ...(job.evidence ?? {}), fuentesOficiales: research.verified.length },
+  evidence: { ...(job.evidence ?? {}), fuentesOficiales: research.verified.length, sinFuenteVerificada: sinFuente },
 }, new Date());
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
@@ -313,6 +322,10 @@ const alerta = {
 
 let briefMd: string;
 let briefConfianza: number | null = null;
+if (sinFuente) {
+  // Sin fuente no se prohíbe escribir: se prohíbe inventar cifras.
+  log('el brief llevará la limitación de fuentes para que el redactor no invente datos');
+}
 
 if (offline) {
   briefMd = fx!.briefMarkdown;
@@ -349,6 +362,18 @@ if (offline) {
   ...b.missingData.map((m) => `- ${m}`),
 ].join('\n');
   log(`brief listo · ${b.causes.length} causas · ${b.outline.length} secciones · confianza ${Math.round(b.confidence * 100)}%`);
+}
+
+if (sinFuente) {
+  briefMd += [
+    '',
+    '## Limitación de fuentes (obligatorio respetar)',
+    '',
+    'En esta corrida no se pudo verificar ninguna fuente oficial. Por lo tanto:',
+    '- No escribas cifras, tasas, montos ni fechas exactas que no provengan de la SERP o del contenido ya publicado que se te dio.',
+    '- Explica el marco general y qué debe revisar el empresario, sin inventar el dato.',
+    '- Donde el tema exija una cifra, escribe que debe confirmarse en el portal oficial y nombra el organismo.',
+  ].join('\n');
 }
 
 job = touch(job, 'brief', { status: 'en_curso', result: { briefConfianza, reproducido: offline } }, new Date());
@@ -497,6 +522,7 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
     propuesta: dir,
     funnel: elegida.funnel,
     bucket: elegida.bucket,
+    sinFuenteVerificada: sinFuente,
     palabras: validacion.metrics.words,
     validacion: validacion.ok,
     errores: validacion.errors,

@@ -1,6 +1,7 @@
 {
   "id": "ve",
   "countryCode": "VE",
+  "sourcePolicy": "con-aviso",
   "host": "blog.alegra.com",
   "basePath": "/venezuela",
   "locale": "es-VE",

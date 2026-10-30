@@ -18,7 +18,15 @@ export type OfficialSource = {
   covers: string[];
   verifiedAt?: string;
   verifiedHttp?: number;
+  notes?: string;
 };
+
+/**
+ * Algunos portales oficiales rechazan el user-agent por defecto de las
+ * librerías (SENIAT devuelve 403 con curl). Se presenta como un navegador.
+ */
+const NAVEGADOR =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
 export type ResearchResult = {
   ok: boolean;
@@ -67,17 +75,27 @@ export async function researchOfficial(configDir: string, marketId: string, quer
   const candidatas = matchSources(catalogo, query);
   const verified: OfficialSource[] = [];
 
-  for (const s of candidatas) {
+  const probar = async (s: OfficialSource, respaldo: boolean) => {
     try {
-      const res = await guardedFetch(s.url, { method: 'GET', headers: { 'User-Agent': 'curl/8.7.1' } });
+      const res = await guardedFetch(s.url, { method: 'GET', headers: { 'User-Agent': NAVEGADOR } });
       if (res.ok) {
         verified.push({ ...s, verifiedAt: new Date().toISOString().slice(0, 10), verifiedHttp: res.status });
+        if (respaldo) limits.push(`${s.institution} respondió como fuente de respaldo: cubre el tema de forma general, no la consulta exacta`);
       } else {
         limits.push(`${s.url} respondió HTTP ${res.status}`);
       }
     } catch (err) {
       limits.push(`${s.url} no se pudo verificar: ${(err as Error).message}`);
     }
+  };
+
+  for (const s of candidatas) await probar(s, false);
+
+  // Si ninguna fuente del tema responde se intenta el resto del catálogo del
+  // mercado: mejor una fuente oficial general que ninguna, declarándolo.
+  if (verified.length === 0) {
+    const respaldo = catalogo.filter((s) => !candidatas.some((c) => c.id === s.id));
+    for (const s of respaldo) await probar(s, true);
   }
 
   if (verified.length === 0) {

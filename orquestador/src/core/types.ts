@@ -4,6 +4,14 @@ export type Market = {
   /** false = configurado pero este orquestador no lo corre (otro equipo lo lleva). */
   active?: boolean;
   notes?: string;
+  /**
+   * Qué hacer si ninguna fuente oficial responde.
+   * - `estricta` (por defecto): el trabajo se detiene y queda «necesita_datos».
+   * - `con-aviso`: se produce igual, marcado como fuente no verificada.
+   * Solo se usa cuando el portal oficial es inalcanzable y el tema no depende
+   * de una cifra concreta.
+   */
+  sourcePolicy?: 'estricta' | 'con-aviso';
   host: string;
   basePath: string;
   locale: string;
