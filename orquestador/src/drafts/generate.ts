@@ -11,6 +11,7 @@ import type { ScoredAlert } from '../pipeline/alertas.ts';
 import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
+import { checkCompleteness } from './completeness.ts';
 import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
 
@@ -29,6 +30,9 @@ REGLAS DE CONTENIDO
 REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - Exactamente un H1.
 - El campo "slug" debe ser EXACTAMENTE el slug de la URL existente que se te da. La URL publicada no se modifica nunca.
+- OBLIGATORIO: incluye el campo "funnel" con el valor "TOFU", "MOFU" o "BOFU" según la intención real de búsqueda.
+- PÚBLICO: escribe SIEMPRE para el empresario que decide —dueño, CEO, socio—, nunca para el contador ni para el operador administrativo. No digas «tu pyme»; di «tu empresa».
+- OBLIGATORIO: incluye un objeto "ficha" con 2 a 4 datos verificables del tema (cifra o fecha + qué significa). Es la primera pieza visual del artículo y el sistema la coloca entre la introducción y el primer H2. Si un dato no se puede citar, no se pone.
 - OBLIGATORIO: incluye un objeto "leadMagnet" (título, descripción, 2-4 viñetas y texto del botón). Es el activo que convierte lectura en contacto. Debe ser algo que el lector no encuentre listo en otro blog: plantilla, calculadora, checklist con cifras. NO inventes su URL: el sistema la pone.
 - Al menos 4 H2; los H3 solo dentro de un H2 y después de él.
 - La keyword principal debe aparecer en el title, en la meta description, en el H1, en los primeros 150 caracteres del texto y en al menos un H2.
@@ -61,8 +65,17 @@ Devuelve EXCLUSIVAMENTE un JSON con esta forma:
   "slug": "minusculas-con-guiones",
   "primaryKeyword": "keyword principal",
   "secondaryKeywords": ["al menos 2"],
+  "articleType": "pilar o satelite",
+  "funnel": "TOFU | MOFU | BOFU",
   "h1": "H1 con la keyword principal",
   "intro": ["párrafo 1", "párrafo 2"],
+  "ficha": {
+    "title": "Lo que hay que saber, en cifras (máximo 70 caracteres)",
+    "tag": "Dato clave",
+    "items": [
+      { "value": "cifra, fecha o dato corto", "label": "qué significa, en una línea", "tone": "aqua" }
+    ]
+  },
   "sections": [
     { "h2": "H2 que contenga la keyword principal al menos una vez",
       "paragraphs": ["párrafo", "párrafo"],
@@ -230,6 +243,11 @@ export async function generateDraft(
 
     const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
     const validation = validateDraft(html, parsed, scope, rules);
+
+    // Completitud: se exige por estructura según la forma (pilar o satélite),
+    // no por número de caracteres. El conteo se informa, no decide.
+    const comp = checkCompleteness(parsed, html);
+    for (const m of comp.missing) validation.errors.push(`completitud (${comp.shape}): ${m}`);
 
     // Una intervención no puede dejar el artículo peor que como estaba.
     if (req.baseline) {

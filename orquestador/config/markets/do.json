@@ -1,5 +1,6 @@
 {
   "id": "do",
+  "active": false,
   "countryCode": "DO",
   "host": "blog.alegra.com",
   "basePath": "/republica-dominicana",

@@ -166,8 +166,66 @@ ${lis}
 </aside>`;
 }
 
+/**
+ * Ficha de datos clave.
+ *
+ * Va SIEMPRE después de la introducción y ANTES del primer H2: es lo primero
+ * que ve quien llega desde el buscador, y resume las cifras que sostienen el
+ * artículo. Estilos propios y autocontenidos porque el tema del blog no los
+ * define.
+ *
+ * Sin verdes: azul de marca y acentos aqua. El verde lima anterior competía con
+ * los botones y hacía que la pieza pareciera de otra marca.
+ */
+export function ficha(o: {
+  title: string;
+  tag?: string;
+  items: Array<{ value: string; label: string; tone?: 'aqua' | 'azul' | 'amarillo' }>;
+}): string {
+  const items = o.items.slice(0, 4);
+  const cols = items.length >= 4 ? 'grid-4' : items.length === 3 ? 'grid-3' : 'grid-2';
+  const cards = items
+    .map((it) => {
+      const clase = it.tone && it.tone !== 'aqua' ? ` ${it.tone}` : '';
+      return `        <div class="card${clase}"><div class="big">${esc(it.value)}</div><p>${esc(it.label)}</p></div>`;
+    })
+    .join('\n');
+
+  return `<div class="ie-num">
+<style>
+.ie-num{--navy:#18283f;--aqua:#00d6bc;--light:#f8fafc;--border:#e5eded;--text:#26384d;--muted:#667587;font-family:inherit;color:var(--text);line-height:1.65}
+.ie-num .box{background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden;margin:28px 0}
+.ie-num .head{background:var(--navy);padding:20px 24px}
+.ie-num .head .titulo{color:#fff;margin:8px 0 0;font-size:20px;font-weight:800;line-height:1.3;display:block}
+.ie-num .tag{display:inline-block;padding:5px 11px;border-radius:30px;background:var(--aqua);color:var(--navy);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px}
+.ie-num .body{padding:22px 24px}
+.ie-num .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ie-num .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ie-num .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.ie-num .card{background:var(--light);border:1px solid var(--border);border-radius:12px;padding:16px}
+.ie-num .card.azul{background:#eef4ff;border-color:#cddcf5}
+.ie-num .card.amarillo{background:#fff7e5;border-color:#f3e0b0}
+.ie-num .big{font-size:28px;font-weight:800;color:var(--navy);line-height:1.2}
+.ie-num .card p{margin:6px 0 0;font-size:14px;color:var(--muted)}
+@media(max-width:780px){.ie-num .grid-2,.ie-num .grid-3,.ie-num .grid-4{grid-template-columns:1fr}}
+</style>
+  <div class="box">
+    <div class="head">
+      <span class="tag">${esc(o.tag ?? 'Dato clave')}</span>
+      <span class="titulo">${esc(o.title)}</span>
+    </div>
+    <div class="body">
+      <div class="${cols}">
+${cards}
+      </div>
+    </div>
+  </div>
+</div>`;
+}
+
 export type ComponentSpec =
   | { type: 'cards'; items: Array<{ title: string; text: string }> }
+  | { type: 'ficha'; title: string; tag?: string; items: Array<{ value: string; label: string; tone?: 'aqua' | 'azul' | 'amarillo' }> }
   | { type: 'steps'; items: string[] }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'nota'; text: string; sourceUrl: string; sourceTitle: string }
@@ -181,6 +239,8 @@ export function renderComponent(c: ComponentSpec): string {
   switch (c.type) {
     case 'cards':
       return cards(c.items);
+    case 'ficha':
+      return ficha(c);
     case 'steps':
       return steps(c.items);
     case 'table':

@@ -313,6 +313,23 @@ export function validateDraft(
     errors.push('el bloque de lead magnet no tiene botón de descarga');
   }
 
+  // --- Ficha de datos clave ---
+  // Debe existir y estar entre la introducción y el primer H2: es la primera
+  // pieza visual del artículo. Sin ella, el texto empieza con un muro de párrafos.
+  const fichaPos = html.indexOf('class="ie-num"');
+  const h2AntesDeFicha = html.indexOf('<h2');
+  if (fichaPos === -1) {
+    errors.push('falta la ficha de datos clave: va después de la introducción y antes del primer H2');
+  } else {
+    if (h2AntesDeFicha !== -1 && fichaPos > h2AntesDeFicha) {
+      errors.push('la ficha de datos clave está después del primer H2; debe ir antes');
+    }
+    const tarjetas = (html.match(/class="big"/g) ?? []).length;
+    if (tarjetas < 2 || tarjetas > 4) {
+      errors.push(`la ficha debe llevar entre 2 y 4 datos (tiene ${tarjetas})`);
+    }
+  }
+
   // --- Promesas de recursos descargables ---
   // Regla del equipo: no se promete un lead magnet que no existe. Si el texto
   // anuncia una descarga, tiene que haber un enlace real en el mismo bloque o

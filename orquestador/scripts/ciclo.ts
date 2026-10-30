@@ -23,6 +23,11 @@ import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
 import { renderDraft } from '../src/drafts/render.ts';
 import { validateDraft, countWords, extractHeadings } from '../src/drafts/seo.ts';
+import { checkCompleteness } from '../src/drafts/completeness.ts';
+import { loadTools, pickTool, writeToolAlert } from '../src/drafts/tools.ts';
+import {
+  classifyFunnel, currentMix, mixDeficit, applyMixPriority, type Funnel, type MixBucket,
+} from '../src/drafts/funnel.ts';
 import { researchOfficial } from '../src/jobs/research.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import {
@@ -74,6 +79,10 @@ if (offline) {
 const STATE_PATH = join(ROOT, get('estado') ?? 'data/estado/ciclo.json');
 
 if (flag('limpiar') && existsSync(STATE_PATH)) rmSync(STATE_PATH);
+
+// El estado se carga antes de priorizar: la mezcla editorial 40/40/20 se calcula
+// sobre lo ya producido en este mercado.
+const state: State = loadState(STATE_PATH);
 
 const { markets } = loadMarkets('config/markets');
 const market = getMarket(markets, marketId);
@@ -141,7 +150,12 @@ sep('2. Priorización con evidencia');
 type Oportunidad = {
   c: C; veredicto: string; decision: string; motivo: string;
   volumen: number | null; serpRank: number | null; prioridad: number; best: string | null;
+  funnel: Funnel; mixedTool: boolean;
 };
+
+// Herramientas del mercado: se cargan antes de priorizar porque determinan si
+// la oportunidad puede sostener un lead magnet (la casilla del 20 %).
+const catalogo = loadTools(join(ROOT, 'config', 'tools'), marketId);
 
 const oportunidades: Oportunidad[] = [];
 for (const c of candidatas) {
@@ -162,23 +176,45 @@ for (const c of candidatas) {
     inventory: inventario, serpItems: serp.items.map((i) => ({ url: i.url, rank: i.position })),
   });
   const d = decideFromCoverage(cov, { volume: volumen, minVolume: 500 });
+  const { funnel } = classifyFunnel(c.query);
+  const mixedTool = pickTool(catalogo, [c.query]) !== null;
 
   oportunidades.push({
     c, veredicto: cov.verdict, decision: d.decision, motivo: d.reason,
     volumen, serpRank: cov.best?.serpRank ?? null,
     prioridad: d.decision === 'CREAR_CON_ACTIVO' ? (volumen ?? 0) : d.decision === 'INTERVENIR' ? c.impressions : 0,
     best: cov.best?.url ?? null,
+    funnel, mixedTool,
   });
 }
 
-for (const o of oportunidades) {
-  log(`  ${o.decision.padEnd(16)} ${String(o.prioridad).padStart(8)} · ${o.c.query.slice(0, 48)}`);
+// Mezcla editorial 40/40/20 sobre lo ya producido para este mercado.
+const producidas = Object.values(state.jobs)
+  .filter((j) => j.marketId === marketId && j.status === 'hecho')
+  .map((j) => (j.result?.bucket as MixBucket | undefined) ?? 'tofu');
+const mix = currentMix(producidas);
+const deficit = mixDeficit(mix);
+
+const totalProducidas = producidas.length;
+log(
+  totalProducidas === 0
+    ? 'mezcla actual: sin historial en este mercado (sin ajuste)'
+    : `mezcla actual: tofu ${Math.round(mix.tofu.share * 100)}% · mofu ${Math.round(mix.mofu.share * 100)}% · lead magnet ${Math.round(mix.leadmagnet.share * 100)}%` +
+      (deficit.length > 0 ? ` · falta ${deficit[0]!.bucket}` : ' · equilibrada'),
+);
+
+const conMezcla = applyMixPriority(oportunidades, deficit);
+
+for (const o of conMezcla) {
+  log(
+    `  ${o.decision.padEnd(16)} ${String(o.prioridadAjustada).padStart(8)} · [${o.funnel}/${o.bucket}] ${o.c.query.slice(0, 44)}`,
+  );
 }
 
-const crear = oportunidades.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridad - a.prioridad);
-const intervenir = oportunidades.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridad - a.prioridad);
+const crear = conMezcla.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
+const intervenir = conMezcla.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
 const elegida = forzar
-  ? oportunidades.find((o) => o.c.query.includes(forzar))
+  ? conMezcla.find((o) => o.c.query.includes(forzar))
   : (crear[0] ?? intervenir[0]);
 
 if (!elegida) {
@@ -187,13 +223,13 @@ if (!elegida) {
   process.exit(0);
 }
 
-log(`\nELEGIDA: «${elegida.c.query}» → ${elegida.decision} (prioridad ${elegida.prioridad})`);
+log(`\nELEGIDA: «${elegida.c.query}» → ${elegida.decision} (prioridad ${elegida.prioridadAjustada})`);
 log(`motivo: ${elegida.motivo}`);
 
 // ── 3. TRABAJO Y ESTADO ─────────────────────────────────────────────────────
 sep('3. Estado del trabajo');
 
-const state: State = loadState(STATE_PATH);
+// (el estado se cargó antes de priorizar, para calcular la mezcla editorial)
 const kind = elegida.decision === 'INTERVENIR' ? 'intervencion' : 'nuevo';
 const base = createJob(marketId, kind, elegida.c.query, now);
 const previo = state.jobs[base.id];
@@ -322,6 +358,11 @@ saveState(STATE_PATH, state);
 // ── 6. CONTENIDO ────────────────────────────────────────────────────────────
 sep('6. Artículo HTML');
 
+// Herramienta real del mercado: si existe una que encaje, el CTA va ahí y no a
+// una página genérica. Si no existe, el artículo no la promete y se emite una
+// alerta para construirla en Claude.
+const herramienta = pickTool(catalogo, [elegida.c.query, ...(elegida.c.query.split(' '))]);
+
 const draftReq = {
   market,
   alert: alerta,
@@ -329,7 +370,7 @@ const draftReq = {
   internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 10).map((i) => ({ url: i.url, title: i.title })),
   officialSource: { url: research.verified[0]!.url, title: research.verified[0]!.title },
   officialSourceNames: market.officialSources,
-  leadMagnetUrl: `https://${market.host}${market.basePath}herramientas/`,
+  leadMagnetUrl: herramienta?.url ?? `https://${market.host}${market.basePath}herramientas/`,
 };
 
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
@@ -353,11 +394,38 @@ const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offl
 mkdirSync(dir, { recursive: true });
 
 const validacion = validateDraft(draft.html!, contenido, { host: market.host, pathPrefix: market.basePath }, undefined);
+
+// Completitud por estructura (pilar o satélite), no por número de caracteres.
+const comp = checkCompleteness(contenido, draft.html!);
+for (const m of comp.missing) validacion.errors.push(`completitud (${comp.shape}): ${m}`);
+validacion.ok = validacion.errors.length === 0;
+
+// Si el artículo necesita una herramienta que no existe, queda la alerta para
+// construirla en Claude. Nunca se promete un activo inexistente.
+const alertaHerramienta = herramienta
+  ? null
+  : writeToolAlert({
+      root: ROOT,
+      marketId,
+      slug,
+      articleTitle: contenido.title,
+      idea: {
+        title: contenido.leadMagnet?.title ?? `Herramienta para «${elegida.c.query}»`,
+        description: contenido.leadMagnet?.description ?? 'Activo diferencial que el artículo necesita y no existe en el catálogo del mercado.',
+      },
+      ...(research.verified[0]?.url ? { sourceUrl: research.verified[0].url } : {}),
+    });
 writeFileSync(join(dir, 'articulo.html'), draft.html!, 'utf8');
 writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
 writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
 
 log(`intentos: ${draft.attempts} · ${validacion.metrics.words} palabras · ${validacion.metrics.h2} H2 · ${validacion.metrics.h3} H3`);
+log(`forma: ${comp.shape} (${comp.metrics.sections} secciones · ${comp.metrics.faqs} FAQ · ${comp.metrics.interlinks} enlaces)`);
+log(
+  herramienta
+    ? `herramienta: ${herramienta.name}`
+    : `ALERTA: herramienta nueva a construir en Claude → ${alertaHerramienta?.path}`,
+);
 log(`validación: ${validacion.ok ? 'PASA' : 'NO PASA'} · ${validacion.errors.length} error(es) · ${validacion.warnings.length} aviso(s)`);
 if (!validacion.ok) for (const e of validacion.errors) log(`   ✖ ${e}`);
 
@@ -397,8 +465,10 @@ const propuesta = [
   `**Mercado:** ${market.countryCode} · **Decisión:** ${elegida.decision} · **Consulta:** «${elegida.c.query}»`,
   `**Motivo:** ${elegida.motivo}`,
   '',
-  '## Estado',
+  `## Estado`,
   `- Validación técnica: ${validacion.ok ? 'PASA' : 'NO PASA'} (${validacion.errors.length} errores, ${validacion.warnings.length} avisos)`,
+  `- Forma editorial: **${comp.shape}** (${comp.metrics.sections} secciones, ${comp.metrics.faqs} FAQ, ${comp.metrics.interlinks} enlaces internos)`,
+  `- Herramienta: ${herramienta ? `${herramienta.name}` : `ninguna del catálogo — alerta creada en \`${alertaHerramienta?.path ?? ''}\``}`,
   `- Palabras: ${validacion.metrics.words} · H2: ${validacion.metrics.h2} · H3: ${validacion.metrics.h3} · componentes: ${validacion.metrics.components}`,
   `- Enlaces internos: ${validacion.metrics.internalLinks} · densidad keyword: ${validacion.metrics.keywordDensity}%`,
   `- Infografía: ${render.ok ? 'generada 1080×1080' : 'no generada'}`,
@@ -425,6 +495,8 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
   result: {
     slug,
     propuesta: dir,
+    funnel: elegida.funnel,
+    bucket: elegida.bucket,
     palabras: validacion.metrics.words,
     validacion: validacion.ok,
     errores: validacion.errors,

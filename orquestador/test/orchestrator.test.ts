@@ -116,10 +116,14 @@ test('detecta consultas repetidas entre mercados sin fusionar datos', () => {
 test('España queda inactiva y no entra en la corrida', () => {
   const { markets, inactive, errors } = loadMarkets(resolve(import.meta.dirname, '..', 'config', 'markets'));
   assert.deepEqual(errors, []);
-  assert.deepEqual(markets.map((m) => m.id).sort(), ['co', 'cr', 'do', 'mx', 'pa', 've']);
-  assert.equal(inactive.length, 1);
-  assert.equal(inactive[0]!.id, 'es');
-  assert.ok(inactive[0]!.notes && inactive[0]!.notes.length > 0, 'el motivo debe quedar declarado');
+  // Decisión de producto: el orquestador trabaja solo México, Panamá y Venezuela.
+  // CO, CR y DO quedan en pausa cargadas como inactivas; no se borran.
+  assert.deepEqual(markets.map((m) => m.id).sort(), ['mx', 'pa', 've']);
+  assert.equal(markets.length, 3);
+  assert.deepEqual(inactive.map((m) => m.id).sort(), ['co', 'cr', 'do', 'es']);
+  const espana = inactive.find((m) => m.id === 'es');
+  assert.ok(espana, 'España debe seguir en la lista de inactivos');
+  assert.ok(espana!.notes && espana!.notes.length > 0, 'el motivo debe quedar declarado');
 });
 
 test('el reporte consolidado declara mercados fuera y limitaciones', () => {

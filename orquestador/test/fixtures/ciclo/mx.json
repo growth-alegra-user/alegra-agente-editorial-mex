@@ -2460,6 +2460,29 @@
         "Verificación de errores comunes y cómo corregirlos"
       ],
       "ctaText": "Descargar checklist gratis ahora"
+    },
+    "ficha": {
+      "title": "La constancia de situación fiscal, en cuatro datos",
+      "tag": "Dato clave",
+      "items": [
+        {
+          "value": "Gratis",
+          "label": "El trámite no tiene costo"
+        },
+        {
+          "value": "10 min",
+          "label": "Tiempo promedio en línea"
+        },
+        {
+          "value": "2 vías",
+          "label": "Contraseña o e.firma"
+        },
+        {
+          "value": "RFC",
+          "label": "Único requisito para entrar",
+          "tone": "amarillo"
+        }
+      ]
     }
   }
 }

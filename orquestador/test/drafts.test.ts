@@ -28,6 +28,16 @@ function documentoValido(): DraftContent {
     secondaryKeywords: ['constancia fiscal sat', 'descargar constancia sat', 'opinión de cumplimiento'],
     h1: 'Constancia de situación fiscal: qué es y cómo obtenerla paso a paso',
     intro: [parrafo('Introducción uno'), parrafo('Introducción dos')],
+    ficha: {
+      title: 'La constancia, en cuatro datos',
+      tag: 'Dato clave',
+      items: [
+        { value: 'Gratis', label: 'El trámite no tiene costo' },
+        { value: '10 min', label: 'Tiempo promedio en línea' },
+        { value: '2 vías', label: 'Contraseña o e.firma' },
+        { value: 'RFC', label: 'Único requisito' },
+      ],
+    },
     sections: [
       { ...seccion('Qué es la constancia de situación fiscal y para qué sirve', 'Qué es') },
       {
@@ -84,6 +94,41 @@ test('el documento válido pasa todas las reglas', () => {
   assert.ok(r.metrics.h2 >= 3);
   assert.equal(r.metrics.h1, 1);
   assert.ok(r.metrics.components >= 1);
+});
+
+test('la ficha de datos va siempre antes del primer H2', () => {
+  const d = documentoValido();
+  const html = renderDraft(d, { leadMagnetUrl: LEAD_URL });
+  const posFicha = html.indexOf('class="ie-num"');
+  const posH2 = html.indexOf('<h2');
+  assert.ok(posFicha > -1, 'la ficha debe existir');
+  assert.ok(posFicha < posH2, 'la ficha debe ir antes del primer H2');
+  assert.deepEqual(validateDraft(html, d, SCOPE).errors, []);
+});
+
+test('sin ficha el borrador no pasa', () => {
+  const d = documentoValido();
+  const { ficha: _omitida, ...sinFicha } = d;
+  const html = renderDraft(sinFicha as typeof d, { leadMagnetUrl: LEAD_URL });
+  const r = validateDraft(html, sinFicha as typeof d, SCOPE);
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => /falta la ficha/.test(e)), r.errors.join(' | '));
+});
+
+test('una ficha con un solo dato no pasa', () => {
+  const d = documentoValido();
+  d.ficha = { title: 'Un dato', items: [{ value: 'Solo uno', label: 'no basta' }] };
+  const html = renderDraft(d, { leadMagnetUrl: LEAD_URL });
+  const r = validateDraft(html, d, SCOPE);
+  assert.ok(r.errors.some((e) => /entre 2 y 4 datos/.test(e)), r.errors.join(' | '));
+});
+
+test('la ficha no usa verdes ni encabezados sueltos', () => {
+  const d = documentoValido();
+  const html = renderDraft(d, { leadMagnetUrl: LEAD_URL });
+  const ficha = html.slice(html.indexOf('class="ie-num"'), html.indexOf('</div>\n\n<h2'));
+  assert.ok(!/#a8e62e|#f4fbdf|#dcefab/i.test(ficha), 'la ficha no debe llevar verde lima');
+  assert.ok(!/<h3/i.test(ficha), 'la ficha no puede meter un H3 antes del primer H2');
 });
 
 test('sin lead magnet el borrador no pasa', () => {

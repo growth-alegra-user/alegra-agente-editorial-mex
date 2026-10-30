@@ -1,5 +1,6 @@
 {
   "id": "co",
+  "active": false,
   "countryCode": "CO",
   "host": "blog.alegra.com",
   "basePath": "/colombia",

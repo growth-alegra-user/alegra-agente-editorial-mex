@@ -10,9 +10,11 @@ const all = [...markets, ...inactive];
 
 test('los seis mercados activos cargan sin errores y España queda inactiva', () => {
   assert.deepEqual(errors, []);
-  assert.equal(markets.length, 6);
-  assert.deepEqual(markets.map((m) => m.id).sort(), ['co', 'cr', 'do', 'mx', 'pa', 've']);
-  assert.deepEqual(inactive.map((m) => m.id), ['es']);
+  assert.equal(markets.length, 3);
+  // Activos: MX, PA y VE. En pausa: CO, CR, DO y ES (se siguen cargando para poder
+  // reactivarlos, pero no entran en clasificación ni en corridas).
+  assert.deepEqual(markets.map((m) => m.id).sort(), ['mx', 'pa', 've']);
+  assert.deepEqual(inactive.map((m) => m.id).sort(), ['co', 'cr', 'do', 'es']);
 });
 
 test('una URL del blog de México se clasifica como México', () => {
