@@ -475,7 +475,11 @@ const draftReq = {
   alert: alerta,
   briefMarkdown: briefMd,
   internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 10).map((i) => ({ url: i.url, title: i.title })),
-  officialSource: { url: research.verified[0]!.url, title: research.verified[0]!.title },
+  // Sin fuente verificada no hay cita que dar: el artículo se produce igual,
+  // marcado, y el brief ya prohíbe cifras exactas.
+  ...(research.verified[0]
+    ? { officialSource: { url: research.verified[0].url, title: research.verified[0].title } }
+    : {}),
   officialSourceNames: market.officialSources,
   leadMagnetUrl: herramienta?.url ?? `https://${market.host}${market.basePath}herramientas/`,
 };
@@ -570,7 +574,9 @@ const htmlInfo = writeInfographicHtml(join(dir, 'infografia.html'), {
   subtitle: contenido.metaDescription.slice(0, 90),
   cards: tarjetas.length >= 4 ? tarjetas : [],
   steps: ['Revisa el requisito vigente', 'Aplica el procedimiento', 'Verifica el resultado'],
-  source: `Fuente: ${research.verified[0]!.institution}. Consulta: ${new Date().toISOString().slice(0, 10)}.`,
+  source: research.verified[0]
+    ? `Fuente: ${research.verified[0].institution}. Consulta: ${new Date().toISOString().slice(0, 10)}.`
+    : 'Sin fuente oficial verificada en esta corrida.',
 });
 
 const render = renderInfographic(htmlInfo, join(dir, 'infografia.png'));
