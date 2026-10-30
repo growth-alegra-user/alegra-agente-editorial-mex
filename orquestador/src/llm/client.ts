@@ -99,7 +99,10 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
   const latencyMs = Date.now() - started;
   const text = await res.text();
 
-  if (res.status === 404 || /model.*not found|invalid model/i.test(text)) {
+  // El alias inexistente solo se diagnostica cuando la petición falló. Mirar el
+  // cuerpo de una respuesta 200 hacía que un artículo que mencionara «model not
+  // found» se confundiera con un alias ausente.
+  if (!res.ok && (res.status === 404 || /model[\s\S]{0,80}not found|invalid model/i.test(text))) {
     throw new AliasNotFoundError(cfg.alias, text.slice(0, 200));
   }
 
