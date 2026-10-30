@@ -79,6 +79,13 @@ type ChatResponse = {
 
 export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResponse> {
   const started = Date.now();
+  // Sin límite de tiempo, una respuesta que nunca llega deja la corrida
+  // colgada para siempre: el proceso queda vivo, no escribe nada y no avisa.
+  // Con esto se convierte en un fallo explícito y reintentable.
+  const timeoutMs = Number(process.env.EDITORIAL_LLM_TIMEOUT_MS ?? '480000');
+  const control = new AbortController();
+  const alarma = setTimeout(() => control.abort(), timeoutMs);
+
   const body: Record<string, unknown> = {
     model: cfg.alias,
     messages: [
@@ -90,11 +97,27 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
   if (req.maxTokens) body.max_tokens = req.maxTokens;
   if (req.json) body.response_format = { type: 'json_object' };
 
-  const res = await guardedFetch(`${cfg.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await guardedFetch(`${cfg.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: control.signal,
+    });
+  } catch (err) {
+    clearTimeout(alarma);
+    const abortado = (err as Error).name === 'AbortError' || /aborted/i.test((err as Error).message);
+    return {
+      ok: false,
+      text: '',
+      latencyMs: Date.now() - started,
+      error: abortado
+        ? `el modelo no respondió en ${Math.round(timeoutMs / 1000)} s (timeout). Sube EDITORIAL_LLM_TIMEOUT_MS o baja max_tokens.`
+        : `no se pudo contactar al gateway: ${(err as Error).message}`,
+    };
+  }
+  clearTimeout(alarma);
 
   const latencyMs = Date.now() - started;
   const text = await res.text();
