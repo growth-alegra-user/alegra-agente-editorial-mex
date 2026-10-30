@@ -27,12 +27,18 @@ export const OFFICIAL_HOSTS = [
   'www.dian.gov.co',
   'mhcp.gob.pa',
   'www.mhcp.gob.pa',
+  'dgi.mef.gob.pa',
+  'mef.gob.pa',
+  'css.gob.pa',
+  'mitradel.gob.pa',
   'hacienda.go.cr',
   'www.hacienda.go.cr',
   'dgii.gov.do',
   'www.dgii.gov.do',
   'seniat.gob.ve',
   'www.seniat.gob.ve',
+  'bcv.org.ve',
+  'www.bcv.org.ve',
 ];
 
 const RULES: Rule[] = [

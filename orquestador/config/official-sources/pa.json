@@ -1,0 +1,29 @@
+[
+  {
+    "id": "dgi-tramites",
+    "title": "Trámites de la Dirección General de Ingresos",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/tramites/",
+    "covers": ["declaración de renta", "impuestos", "trámites tributarios", "declaración anual"],
+    "verifiedAt": "2026-10-30",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "mef-panama",
+    "title": "Ministerio de Economía y Finanzas",
+    "institution": "Ministerio de Economía y Finanzas de Panamá",
+    "url": "https://mef.gob.pa/",
+    "covers": ["normativa fiscal", "presupuesto", "economía", "impuestos"],
+    "verifiedAt": "2026-10-30",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "css-panama",
+    "title": "Caja de Seguro Social",
+    "institution": "Caja de Seguro Social de Panamá",
+    "url": "https://css.gob.pa/",
+    "covers": ["seguridad social", "cuotas obrero patronales", "planilla", "empleo formal"],
+    "verifiedAt": "2026-10-30",
+    "verifiedHttp": 200
+  }
+]
