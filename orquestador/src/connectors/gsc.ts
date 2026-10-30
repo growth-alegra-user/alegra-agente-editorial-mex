@@ -158,6 +158,10 @@ export async function querySearchAnalytics(opts: QueryOptions): Promise<GscFetch
       rows.push({
         ...(dimensions.includes('page') ? { page: keys[dimensions.indexOf('page')] } : {}),
         ...(dimensions.includes('query') ? { query: keys[dimensions.indexOf('query')] } : {}),
+        // Sin estas dos, el filtro por mercado se aplicaba sobre datos globales:
+        // Panamá y Venezuela recibían las consultas de México.
+        ...(dimensions.includes('country') ? { country: keys[dimensions.indexOf('country')]?.toUpperCase() } : {}),
+        ...(dimensions.includes('device') ? { device: keys[dimensions.indexOf('device')] } : {}),
         clicks: Number(r.clicks ?? 0),
         impressions: Number(r.impressions ?? 0),
         ctr: Number(r.ctr ?? 0),

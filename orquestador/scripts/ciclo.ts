@@ -32,7 +32,7 @@ import { researchOfficial } from '../src/jobs/research.ts';
 import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import {
-  loadState, saveState, createJob, touch, isCompleted, MAX_INTENTOS, summary,
+  loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
   type Job, type State,
 } from '../src/jobs/store.ts';
 import { checkCoverage, decideFromCoverage, type InventoryItem } from '../src/jobs/coverage.ts';
@@ -206,20 +206,53 @@ log(
 
 const conMezcla = applyMixPriority(oportunidades, deficit);
 
+// Una oportunidad ya trabajada no compite: si se quedara en el ranking ganaría
+// siempre la primera y la corrida terminaría sin producir nada. Se aparta y
+// manda la siguiente.
+const yaHechas = new Set(
+  Object.values(state.jobs).filter((j) => isCompleted(j.status)).map((j) => j.id),
+);
+const idDe = (o: { decision: string; c: { query: string } }) =>
+  jobId(marketId, o.decision === 'INTERVENIR' ? 'intervencion' : 'nuevo', o.c.query);
+const pendientes = conMezcla.filter((o) => !yaHechas.has(idDe(o)) || flag('repetir'));
+const apartadas = conMezcla.filter((o) => !pendientes.includes(o));
+
+// Modo plan: muestra el ranking y se detiene antes de crear trabajo, investigar
+// o redactar. Sirve para decidir el tema del día sin gastar en el modelo.
+if (flag('plan')) {
+  log('');
+  log('RANKING (lo que el motor haría hoy, sin redactar):');
+  for (const o of conMezcla) {
+    const marca = yaHechas.has(idDe(o)) ? '· YA HECHO (no se toca)' : '';
+    log(
+      `  ${String(o.prioridadAjustada).padStart(8)} · ${o.decision.padEnd(16)} [${o.funnel}/${o.bucket}] ${o.c.query} ${marca}`,
+    );
+    if (o.decision === 'INTERVENIR') log(`           ${o.c.impressions} impresiones · ${o.c.clicks} clics · ctr ${(o.c.ctr * 100).toFixed(2)}%`);
+  }
+  log('');
+  log(`evaluadas: ${conMezcla.length} · ya trabajadas: ${apartadas.length} · disponibles: ${pendientes.length}`);
+  const siguiente = pendientes[0];
+  if (siguiente) log(`SIGUIENTE: «${siguiente.c.query}» → ${siguiente.decision}`);
+  else log('SIGUIENTE: ninguna (todo lo priorizable ya está hecho; amplía la ventana o revisa el backlog)');
+  log('nada se creó, nada se escribió');
+  process.exit(0);
+}
+
 for (const o of conMezcla) {
   log(
     `  ${o.decision.padEnd(16)} ${String(o.prioridadAjustada).padStart(8)} · [${o.funnel}/${o.bucket}] ${o.c.query.slice(0, 44)}`,
   );
 }
 
-const crear = conMezcla.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
-const intervenir = conMezcla.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
+const crear = pendientes.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
+const intervenir = pendientes.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
 const elegida = forzar
-  ? conMezcla.find((o) => o.c.query.includes(forzar))
+  ? pendientes.find((o) => o.c.query.includes(forzar))
   : (crear[0] ?? intervenir[0]);
 
 if (!elegida) {
-  log('\nNo hay oportunidad accionable en esta ventana: todas quedaron en DESCARTAR / NECESITA_DATOS.');
+  log('\nNo hay oportunidad accionable en esta ventana: todas quedaron en DESCARTAR, NECESITA_DATOS o ya están hechas.');
+  if (apartadas.length > 0) log(`Ya trabajadas en este mercado: ${apartadas.map((o) => `«${o.c.query}»`).join(', ')}`);
   log('No se genera nada. El estado queda registrado para la próxima corrida.');
   process.exit(0);
 }
