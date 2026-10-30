@@ -30,6 +30,9 @@ REGLAS DE CONTENIDO
 REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - Exactamente un H1.
 - El campo "slug" debe ser EXACTAMENTE el slug de la URL existente que se te da. La URL publicada no se modifica nunca.
+- La meta description DEBE contener la keyword principal de forma literal. Si no aparece, el validador rechaza el artículo.
+- FORMA: declara SIEMPRE "articleType": "satelite" y escribe como mínimo 3 secciones H2, 2 preguntas frecuentes y 1 enlace interno. Usa "pilar" únicamente si vas a entregar 6 secciones H2, 4 preguntas frecuentes y 3 enlaces internos; si declaras pilar con menos, el artículo se rechaza.
+- PROHIBIDO prometer descargas, checklists, plantillas o calculadoras que no existan. Solo puedes enlazar una herramienta si se te entrega su URL en el contexto.
 - OBLIGATORIO: incluye el campo "funnel" con el valor "TOFU", "MOFU" o "BOFU" según la intención real de búsqueda.
 - PÚBLICO: escribe SIEMPRE para el empresario que decide —dueño, CEO, socio—, nunca para el contador ni para el operador administrativo. No digas «tu pyme»; di «tu empresa».
 - OBLIGATORIO: incluye un objeto "ficha" con 2 a 4 datos verificables del tema (cifra o fecha + qué significa). Es la primera pieza visual del artículo y el sistema la coloca entre la introducción y el primer H2. Si un dato no se puede citar, no se pone.
@@ -222,14 +225,29 @@ export async function generateDraft(
   let ultimoError = '';
 
   for (let intento = 1; intento <= 3; intento += 1) {
-    const res = await completer(cfg, {
-      system: SYSTEM,
-      user,
-      level: 'high',
-      json: true,
-      temperature: 0.4,
-      maxTokens: 16000,
-    });
+    // Un artículo de ~1.200 palabras no necesita 16.000 tokens de salida: el
+    // exceso invita al modelo a extenderse y multiplica la espera. Y sin señales
+    // de vida, una generación larga parece un cuelgue.
+    const t0 = Date.now();
+    console.log(`  intento ${intento}/3 · pidiendo el artículo al modelo…`);
+    const latido = setInterval(() => {
+      console.log(`  · esperando al modelo (${Math.round((Date.now() - t0) / 1000)} s)`);
+    }, 20000);
+
+    let res;
+    try {
+      res = await completer(cfg, {
+        system: SYSTEM,
+        user,
+        level: 'high',
+        json: true,
+        temperature: 0.4,
+        maxTokens: 8000,
+      });
+    } finally {
+      clearInterval(latido);
+    }
+    console.log(`  respuesta en ${Math.round((Date.now() - t0) / 1000)} s`);
     llmCalls.push(res);
 
     if (!res.ok) return { ok: false, attempts: intento, error: res.error, llm: llmCalls };
@@ -281,6 +299,7 @@ CORRECCIÓN OBLIGATORIA. El borrador anterior no pasó la validación con estos 
 
 Cómo corregir:
 1. Si una keyword secundaria no aparece en el cuerpo, úsala literalmente en un párrafo o elimínala de "secondaryKeywords" (dejando al menos 2). No la dejes declarada sin usar.
+1b. Si el error dice que la keyword no está en la meta description, reescribe "metaDescription" para que la contenga de forma literal, sin pasar de 155 caracteres.
 2. Si sobran componentes, elimina los que no aporten valor. El interlink y la nota fiscal tienen prioridad.
 3. Si falta un enlace interno, añade el componente interlink con una URL de la lista.
 4. Si el texto se queda corto, desarrolla las secciones existentes; no añadas secciones de relleno.
