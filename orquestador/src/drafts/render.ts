@@ -17,6 +17,22 @@ export type DraftSection = {
 export type DraftContent = DraftMeta & {
   h1: string;
   intro: string[];
+  /**
+   * Forma editorial. Si se declara, manda sobre la deducción automática; si no,
+   * se deduce de la estructura y de las keywords (ver completeness.ts).
+   */
+  articleType?: 'pilar' | 'satelite';
+  /** Etapa del funnel que declara el modelo. Se contrasta con la deducción por consulta. */
+  funnel?: 'TOFU' | 'MOFU' | 'BOFU';
+  /**
+   * Ficha de datos clave. Se renderiza SIEMPRE entre la introducción y el
+   * primer H2; el validador rechaza un borrador sin ella o con ella mal situada.
+   */
+  ficha?: {
+    title: string;
+    tag?: string;
+    items: Array<{ value: string; label: string; tone?: 'aqua' | 'azul' | 'amarillo' }>;
+  };
   sections: DraftSection[];
   faqs: Array<{ q: string; a: string }>;
   resumen?: string[];
@@ -36,6 +52,11 @@ export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string } = 
 
   parts.push(`<h1>${esc(d.h1)}</h1>`);
   for (const t of d.intro) parts.push(p(t));
+
+  // La ficha va aquí a propósito: después de la intro y antes del primer H2.
+  if (d.ficha && d.ficha.items.length > 0) {
+    parts.push(renderComponent({ type: 'ficha', ...d.ficha }));
+  }
 
   for (const s of d.sections) {
     parts.push(`<h2>${esc(s.h2)}</h2>`);

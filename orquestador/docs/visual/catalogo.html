@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual de las entradas — Inteligencia Empresarial</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Lexend:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f8fafc;font-family:Inter,system-ui,sans-serif;color:#2b3b48;line-height:1.65}
+  .wrap{max-width:880px;margin:0 auto;padding:44px 24px 80px}
+  h1{font-family:Lexend,sans-serif;font-size:34px;color:#18283F;margin:0 0 6px}
+  .sub{color:#5b6b7a;margin:0 0 34px;font-size:16px}
+  h2{font-family:Lexend,sans-serif;font-size:20px;color:#18283F;margin:0 0 4px}
+  .cuando{margin:0 0 14px;color:#5b6b7a;font-size:14px}
+  .bloque{background:#fff;border:1px solid #dfe9ea;border-radius:18px;padding:22px 24px;margin-bottom:22px}
+  .lienzo{padding:6px 0}
+  .nota{margin:14px 0 0;font-size:13.5px;color:#8a5a00;background:#fff7e6;border-radius:10px;padding:10px 12px}
+  .paleta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 30px}
+  .swatch{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid #dfe9ea;border-radius:12px;padding:12px}
+  .chip{width:46px;height:46px;border-radius:10px;flex:0 0 auto;border:1px solid rgba(0,0,0,.08)}
+  .hex{margin:0;font-weight:800;font-size:14px;color:#18283F}
+  .nombre{margin:0;font-size:13px;color:#2b3b48}
+  .uso{margin:0;font-size:12.5px;color:#7a8896}
+  .orden{background:#fff;border:1px solid #dfe9ea;border-radius:18px;padding:20px 24px;margin-bottom:26px;font-size:14px}
+  .orden code{display:block;white-space:pre;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#33424e;line-height:1.8}
+  .pie{color:#7a8896;font-size:13px;margin-top:34px;border-top:1px solid #dfe9ea;padding-top:14px}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>Visual de las entradas</h1>
+  <p class="sub">Componentes reales que produce el agente. Generado desde <code>src/drafts/html.ts</code>: si el código cambia, esta página cambia con él.</p>
+
+  <div class="orden">
+    <h2>Orden del cuerpo</h2>
+    <code>H1 → intro → dato clave → H2/H3 → pasos → tabla → nota oficial → interlink → #TipAlegra → FAQ → En resumen → lead magnet → fuentes oficiales</code>
+  </div>
+
+  <h2>Paleta</h2>
+  <p class="cuando">Solo estos colores. El acento verde es para el botón, no para grandes masas.</p>
+  <div class="paleta">
+      <div class="swatch">
+        <div class="chip" style="background:#18283F"></div>
+        <div>
+          <p class="hex">#18283F</p>
+          <p class="nombre">Azul marca</p>
+          <p class="uso">títulos, cajas oscuras, lead magnet</p>
+        </div>
+      </div>
+      <div class="swatch">
+        <div class="chip" style="background:#06ecd0"></div>
+        <div>
+          <p class="hex">#06ecd0</p>
+          <p class="nombre">Aqua</p>
+          <p class="uso">etiquetas, borde del TipAlegra</p>
+        </div>
+      </div>
+      <div class="swatch">
+        <div class="chip" style="background:#B0EE44"></div>
+        <div>
+          <p class="hex">#B0EE44</p>
+          <p class="nombre">Verde</p>
+          <p class="uso">botones y borde de la nota oficial</p>
+        </div>
+      </div>
+      <div class="swatch">
+        <div class="chip" style="background:#dfe9ea"></div>
+        <div>
+          <p class="hex">#dfe9ea</p>
+          <p class="nombre">Borde</p>
+          <p class="uso">contorno de tarjetas y tablas</p>
+        </div>
+      </div>
+      <div class="swatch">
+        <div class="chip" style="background:#2b3b48"></div>
+        <div>
+          <p class="hex">#2b3b48</p>
+          <p class="nombre">Texto</p>
+          <p class="uso">cuerpo del artículo</p>
+        </div>
+      </div>
+      <div class="swatch">
+        <div class="chip" style="background:#eefaf6"></div>
+        <div>
+          <p class="hex">#eefaf6</p>
+          <p class="nombre">Fondo tip</p>
+          <p class="uso">caja del #TipAlegra</p>
+        </div>
+      </div>
+      <div class="swatch">
+        <div class="chip" style="background:#f7fdef"></div>
+        <div>
+          <p class="hex">#f7fdef</p>
+          <p class="nombre">Fondo nota</p>
+          <p class="uso">caja de nota oficial</p>
+        </div>
+      </div>
+  </div>
+
+  <h2>Componentes</h2>
+  <p class="cuando">Cada uno con la regla de cuándo se usa.</p>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Ficha de datos clave</h2>
+        <p class="cuando">OBLIGATORIA, después de la introducción y ANTES del primer H2. Es lo primero que ve quien llega del buscador.</p>
+      </header>
+      <div class="lienzo"><div class="ie-num">
+<style>
+.ie-num{--navy:#18283f;--aqua:#00d6bc;--light:#f8fafc;--border:#e5eded;--text:#26384d;--muted:#667587;font-family:inherit;color:var(--text);line-height:1.65}
+.ie-num .box{background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden;margin:28px 0}
+.ie-num .head{background:var(--navy);padding:20px 24px}
+.ie-num .head .titulo{color:#fff;margin:8px 0 0;font-size:20px;font-weight:800;line-height:1.3;display:block}
+.ie-num .tag{display:inline-block;padding:5px 11px;border-radius:30px;background:var(--aqua);color:var(--navy);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px}
+.ie-num .body{padding:22px 24px}
+.ie-num .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ie-num .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ie-num .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.ie-num .card{background:var(--light);border:1px solid var(--border);border-radius:12px;padding:16px}
+.ie-num .card.azul{background:#eef4ff;border-color:#cddcf5}
+.ie-num .card.amarillo{background:#fff7e5;border-color:#f3e0b0}
+.ie-num .big{font-size:28px;font-weight:800;color:var(--navy);line-height:1.2}
+.ie-num .card p{margin:6px 0 0;font-size:14px;color:var(--muted)}
+@media(max-width:780px){.ie-num .grid-2,.ie-num .grid-3,.ie-num .grid-4{grid-template-columns:1fr}}
+</style>
+  <div class="box">
+    <div class="head">
+      <span class="tag">Dato clave</span>
+      <span class="titulo">La constancia de situación fiscal, en cuatro datos</span>
+    </div>
+    <div class="body">
+      <div class="grid-4">
+        <div class="card"><div class="big">Gratis</div><p>El trámite no tiene costo</p></div>
+        <div class="card"><div class="big">10 min</div><p>Tiempo promedio en línea</p></div>
+        <div class="card"><div class="big">2 vías</div><p>Contraseña o e.firma</p></div>
+        <div class="card amarillo"><div class="big">RFC</div><p>Único requisito para entrar</p></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+      <p class="nota">⚠️ Sin verdes: azul de marca y acento aqua. El contenido va en cifras o datos citables, no en frases de relleno.</p>
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Dato clave (tarjetas)</h2>
+        <p class="cuando">Siempre. Abre el artículo con 3-4 cifras que se puedan citar.</p>
+      </header>
+      <div class="lienzo"><section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:26px 0;">
+  <article style="padding:18px 20px;border:1px solid #dfe9ea;border-radius:14px;background:#ffffff;">
+    <p style="margin:0 0 6px 0;color:#18283F;font-weight:800;font-size:15px;line-height:1.35;">42 horas</p>
+    <p style="margin:0;color:#2b3b48;font-size:14.5px;line-height:1.7;">Jornada máxima semanal vigente</p>
+  </article>
+  <article style="padding:18px 20px;border:1px solid #dfe9ea;border-radius:14px;background:#ffffff;">
+    <p style="margin:0 0 6px 0;color:#18283F;font-weight:800;font-size:15px;line-height:1.35;">210 horas</p>
+    <p style="margin:0;color:#2b3b48;font-size:14.5px;line-height:1.7;">Divisor mensual para calcular la hora</p>
+  </article>
+  <article style="padding:18px 20px;border:1px solid #dfe9ea;border-radius:14px;background:#ffffff;">
+    <p style="margin:0 0 6px 0;color:#18283F;font-weight:800;font-size:15px;line-height:1.35;">8 horas</p>
+    <p style="margin:0;color:#2b3b48;font-size:14.5px;line-height:1.7;">Máximo diario de la jornada ordinaria</p>
+  </article>
+  <article style="padding:18px 20px;border:1px solid #dfe9ea;border-radius:14px;background:#ffffff;">
+    <p style="margin:0 0 6px 0;color:#18283F;font-weight:800;font-size:15px;line-height:1.35;">182 horas</p>
+    <p style="margin:0;color:#2b3b48;font-size:14.5px;line-height:1.7;">Promedio real de trabajo al mes</p>
+  </article>
+</section></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Pasos numerados</h2>
+        <p class="cuando">Procesos. Inline-block, nunca grid: WordPress lo colapsa.</p>
+      </header>
+      <div class="lienzo"><ol style="list-style:none;margin:26px 0;padding:0;">
+  <li style="margin:10px 0;padding:16px 18px;border:1px solid #dfe9ea;border-radius:12px;background:#ffffff;list-style:none;">
+    <span style="display:inline-block;width:28px;height:28px;border-radius:50%;background:#06ecd0;color:#0c2334;font-weight:800;font-size:14px;text-align:center;line-height:28px;margin-right:10px;vertical-align:top;">1</span><span style="color:#2b3b48;font-size:15px;line-height:1.7;">Entra al portal oficial con tu RFC y contraseña.</span>
+  </li>
+  <li style="margin:10px 0;padding:16px 18px;border:1px solid #dfe9ea;border-radius:12px;background:#ffffff;list-style:none;">
+    <span style="display:inline-block;width:28px;height:28px;border-radius:50%;background:#06ecd0;color:#0c2334;font-weight:800;font-size:14px;text-align:center;line-height:28px;margin-right:10px;vertical-align:top;">2</span><span style="color:#2b3b48;font-size:15px;line-height:1.7;">Elige el régimen y verifica tu domicilio fiscal.</span>
+  </li>
+  <li style="margin:10px 0;padding:16px 18px;border:1px solid #dfe9ea;border-radius:12px;background:#ffffff;list-style:none;">
+    <span style="display:inline-block;width:28px;height:28px;border-radius:50%;background:#06ecd0;color:#0c2334;font-weight:800;font-size:14px;text-align:center;line-height:28px;margin-right:10px;vertical-align:top;">3</span><span style="color:#2b3b48;font-size:15px;line-height:1.7;">Descarga el PDF y confirma que los datos estén vigentes.</span>
+  </li>
+</ol></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Tabla comparativa</h2>
+        <p class="cuando">Cuando hay comparación real de datos. Es activo diferencial.</p>
+      </header>
+      <div class="lienzo"><figure style="margin:26px 0;overflow-x:auto;">
+  <table style="width:100%;border-collapse:collapse;font-size:14.5px;">
+    <thead>
+      <tr style="background:#18283F;color:#ffffff;">
+        <th style="padding:12px;text-align:left;">Divisor</th>
+        <th style="padding:12px;text-align:left;">Jornada que lo origina</th>
+        <th style="padding:12px;text-align:left;">Estado</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px solid #dfe9ea;">
+        <td style="padding:12px;">220</td>
+        <td style="padding:12px;">44 horas (anterior)</td>
+        <td style="padding:12px;">Derogado</td>
+      </tr>
+      <tr style="border-bottom:1px solid #dfe9ea;">
+        <td style="padding:12px;">210</td>
+        <td style="padding:12px;">42 horas (vigente)</td>
+        <td style="padding:12px;">Aplicable</td>
+      </tr>
+    </tbody>
+  </table>
+</figure></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Nota oficial</h2>
+        <p class="cuando">Temas fiscales o legales. Siempre con enlace a la fuente.</p>
+      </header>
+      <div class="lienzo"><aside style="margin:26px 0;padding:20px 24px;border-left:5px solid #B0EE44;border-radius:0 13px 13px 0;background:#f7fdef;">
+  <p style="margin:0 0 8px 0;color:#18283F;font-weight:800;font-size:15.5px;">⚠️ Nota importante</p>
+  <p style="margin:0;color:#2b3b48;font-size:15px;line-height:1.75;">El trámite es gratuito y no requiere intermediarios. Cualquier cobro por sacar la constancia es un abuso.</p>
+  <p style="margin:10px 0 0 0;font-size:13px;"><a href="https://www.sat.gob.mx/" target="_blank" rel="noopener" style="color:#0c2334;text-decoration:underline;">📖 SAT — Servicio de Administración Tributaria</a></p>
+</aside></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Caja de interlink</h2>
+        <p class="cuando">Siempre, enlazando a otra entrada real del mismo mercado.</p>
+      </header>
+      <div class="lienzo"><aside style="background-color:#18283F;padding:20px;border-radius:10px;margin:30px 0;">
+  <p style="color:#ffffff;margin:0;font-size:16px;font-weight:600;">
+    👉 Te puede interesar
+    <a href="https://blog.alegra.com/mexico/como-calcular-el-precio-de-venta/" style="color:#06ecd0;text-decoration:underline;font-weight:700;">Cómo calcular el precio de venta de tu producto</a>
+  </p>
+</aside></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>#TipAlegra</h2>
+        <p class="cuando">Solo si una funcionalidad real del producto resuelve el problema.</p>
+      </header>
+      <div class="lienzo"><aside style="background-color:#eefaf6;padding:20px;border-radius:10px;margin:30px 0;border-left:4px solid #06ecd0;">
+  <p style="margin:0;color:#18283F;font-weight:800;font-size:16px;">🚀 #TipAlegra</p>
+  <p style="margin:10px 0 0 0;color:#2b3b48;font-size:14px;line-height:1.65;">Factura desde el celular y el comprobante se valida ante el SAT al momento: sin capturar los datos dos veces.</p>
+</aside></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>En resumen</h2>
+        <p class="cuando">Siempre, y siempre al cierre. Nunca a mitad del texto.</p>
+      </header>
+      <div class="lienzo"><aside style="margin:26px 0;padding:20px;border:1px solid #dfe9ea;border-radius:14px;background:#ffffff;">
+  <p style="margin:0 0 8px 0;color:#18283F;font-weight:800;font-size:15.5px;">👓 En resumen</p>
+  <ul style="margin:0;padding-left:20px;color:#2b3b48;font-size:15px;line-height:1.7;">
+    <li style="margin:6px 0;">El divisor vigente es 210 horas, no 220.</li>
+    <li style="margin:6px 0;">La jornada máxima es de 42 horas semanales.</li>
+    <li style="margin:6px 0;">Liquidar con el divisor viejo expone a demandas laborales.</li>
+    <li style="margin:6px 0;">El recargo nocturno empieza a las 19:00.</li>
+  </ul>
+</aside></div>
+      
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Lead magnet</h2>
+        <p class="cuando">Siempre, pero solo apuntando a un activo que exista y responda 200.</p>
+      </header>
+      <div class="lienzo"><aside style="margin:34px 0;padding:24px;border-radius:14px;background:#18283F;">
+  <p style="margin:0 0 6px 0;color:#06ecd0;font-weight:800;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;">Recurso gratuito</p>
+  <p style="margin:0 0 10px 0;color:#ffffff;font-weight:800;font-size:19px;line-height:1.3;">Calculadora de precio de venta</p>
+  <p style="margin:0 0 14px 0;color:#c9d6df;font-size:14.5px;line-height:1.65;">Mete tus costos y obtén el precio con margen, sin hacer cuentas a mano.</p>
+  <ul style="margin:0 0 18px 0;padding-left:16px;list-style:none;color:#c9d6df;font-size:14px;line-height:1.7;">
+      <li style="margin:4px 0;">✅ Calcula margen real</li>
+      <li style="margin:4px 0;">✅ Incluye IVA</li>
+      <li style="margin:4px 0;">✅ Descarga el resultado</li>
+  </ul>
+  <a href="https://www.alegra.com/mexico/herramientas/" style="display:inline-block;background:#B0EE44;color:#0c2334;font-weight:800;font-size:15px;padding:13px 24px;border-radius:12px;text-decoration:none;">🎁 Abrir la calculadora</a>
+</aside></div>
+      <p class="nota">⚠️ Si el activo no existe, se sustituye por una herramienta real o se construye antes. Nunca se deja la promesa con un enlace roto.</p>
+    </section>
+    <section class="bloque">
+      <header class="bh">
+        <h2>Botón de CTA suelto</h2>
+        <p class="cuando">Para un cierre intermedio. No se combina con el bloque de lead magnet.</p>
+      </header>
+      <div class="lienzo"><p style="margin:30px 0;text-align:center;">
+  <a href="https://www.alegra.com/mexico/" style="display:inline-block;background:#B0EE44;color:#0c2334;font-weight:800;font-size:16px;padding:14px 26px;border-radius:12px;text-decoration:none;">🎁 Probar Alegra gratis</a>
+</p></div>
+      
+    </section>
+
+  <p class="pie">Inteligencia Empresarial · documento generado automáticamente. No editar a mano: cambia el componente en el código y vuelve a generar.</p>
+</div></body>
+</html>

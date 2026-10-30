@@ -35,7 +35,8 @@ artículo que solo tiene H3 en el FAQ se considera incompleto.
 
 | Componente | Cuándo | Regla técnica |
 |---|---|---|
-| Dato clave | siempre | tarjetas con cifras que se puedan citar |
+| **Ficha de datos clave** | **siempre, después de la intro y antes del primer H2** | bloque `.ie-num`: cabecera azul con etiqueta aqua y 2-4 cifras. Sin verdes y sin `<h3>` dentro |
+| Dato clave | opcional, si la ficha no basta | tarjetas con cifras que se puedan citar |
 | Pasos | procesos | **inline-block, nunca grid** (WordPress lo colapsa) |
 | Tabla | comparación real | `<figure>` con `overflow-x:auto` |
 | Nota oficial | temas fiscales/legales | borde verde `#B0EE44` + enlace a la fuente |
@@ -126,7 +127,30 @@ Todo artículo debe aportar al menos uno de estos, y decirlo en el texto:
 
 Un artículo correcto pero replicable no cumple el estándar, aunque rankee.
 
-## 8. Pruebas que lo hacen cumplir
+## 8. Funnel y mezcla editorial
+
+Cada entrada declara su etapa: **TOFU**, **MOFU** o **BOFU**. El motor la deduce de
+la consulta y la contrasta con la que declara el modelo.
+
+La producción se reparte en **40 % TOFU · 40 % MOFU · 20 % lead magnet**. El ciclo
+lee lo ya producido para el mercado y empuja la casilla que va corta. Es un
+empujón de prioridad, no un veto: una oportunidad mucho más fuerte sigue ganando.
+Sin historial suficiente no se empuja nada, porque no habría base para elegir.
+
+Una entrada cuenta como *lead magnet* cuando su botón apunta a una herramienta
+real del catálogo del mercado, no a una página genérica.
+
+## 9. Voz: al empresario, no a la pyme
+
+Inteligencia Empresarial le habla **al empresario que decide** —dueño, CEO,
+socio—, nunca al contador ni al operador administrativo. En el texto se dice «tu
+empresa», no «tu pyme».
+
+Los temas pueden coincidir con los de Siempre Al Día; **el ángulo no**. Cuando un
+tema se cruza, el enfoque de IE se define por decisión de negocio —cuánto cuesta,
+qué riesgo implica, qué se gana—, no por cumplimiento técnico.
+
+## 10. Pruebas que lo hacen cumplir
 
 `npm run check` verifica 17 reglas de estructura y SEO, más las de intervención:
 slug inmutable, imágenes preservadas, extensión que no encoge.
