@@ -47,10 +47,17 @@ export type DraftContent = DraftMeta & {
 
 const p = (t: string): string => `<p>${esc(t)}</p>`;
 
-export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string } = {}): string {
+export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string; heroUrl?: string } = {}): string {
   const parts: string[] = [];
 
   parts.push(`<h1>${esc(d.h1)}</h1>`);
+  // Imagen principal: la portada del artículo. Va pegada al título porque en
+  // WordPress la destacada se coloca arriba del contenido.
+  if (opts.heroUrl) {
+    parts.push(
+      `<figure class="ie-hero"><img src="${esc(opts.heroUrl)}" alt="${esc(d.h1)}" loading="eager" width="1200" height="630"></figure>`,
+    );
+  }
   for (const t of d.intro) parts.push(p(t));
 
   // La ficha va aquí a propósito: después de la intro y antes del primer H2.

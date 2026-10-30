@@ -194,6 +194,8 @@ export function ficha(o: {
   return `<div class="ie-num">
 <style>
 .ie-num{--navy:#18283f;--aqua:#00d6bc;--light:#f8fafc;--border:#e5eded;--text:#26384d;--muted:#667587;font-family:inherit;color:var(--text);line-height:1.65}
+figure.ie-hero{margin:22px 0 26px;padding:0}
+figure.ie-hero img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid #e5eded}
 .ie-num .box{background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden;margin:28px 0}
 .ie-num .head{background:var(--navy);padding:20px 24px}
 .ie-num .head .titulo{color:#fff;margin:8px 0 0;font-size:20px;font-weight:800;line-height:1.3;display:block}

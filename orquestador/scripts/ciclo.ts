@@ -31,6 +31,7 @@ import {
 import { researchOfficial } from '../src/jobs/research.ts';
 import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
+import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import {
   loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
   type Job, type State,
@@ -50,6 +51,13 @@ const flag = (k: string): boolean => args.includes(`--${k}`);
 const marketId = get('market', 'mx')!;
 const maxConsultas = Number(get('max', '6'));
 const forzar = get('forzar');
+// Nombre del país para la portada: el mercado no lo guarda porque la
+// configuración usa el código ISO, pero la imagen sí lo muestra.
+const NOMBRE_PAIS: Record<string, string> = {
+  mx: 'México', pa: 'Panamá', ve: 'Venezuela',
+  co: 'Colombia', cr: 'Costa Rica', do: 'República Dominicana', es: 'España',
+};
+
 const offline = flag('offline');
 
 /**
@@ -136,12 +144,31 @@ const gsc = offline
     })();
 
 type C = { query: string; impressions: number; clicks: number; ctr: number };
-const candidatas: C[] = (gsc.rows ?? [])
+
+// Temas propuestos a mano (--tema="...") para producir contenido NUEVO: no
+// vienen de Search Console porque todavía no existe una página que los rankee.
+// Su demanda se comprueba después con DataForSEO y su cobertura con el SERP.
+const temasNuevos = process.argv.slice(2)
+  .filter((a) => a.startsWith('--tema='))
+  .map((a) => a.slice('--tema='.length).trim())
+  .filter((t) => t.length > 2);
+
+const desdeGsc: C[] = (gsc.rows ?? [])
   .filter((r) => (!r.country || r.country === pais) && typeof r.query === 'string' && r.query !== '')
   .map((r) => ({ query: r.query as string, impressions: r.impressions, clicks: r.clicks, ctr: r.ctr ?? 0 }))
   .filter((r) => r.impressions >= 500 && !/alegra/i.test(r.query))
   .sort((a, b) => b.impressions - a.impressions)
   .slice(0, maxConsultas);
+
+const yaEnGsc = new Set(desdeGsc.map((c) => c.query.toLowerCase()));
+const candidatas: C[] = [
+  ...temasNuevos
+    .filter((t) => !yaEnGsc.has(t.toLowerCase()))
+    .map((query) => ({ query, impressions: 0, clicks: 0, ctr: 0 })),
+  ...desdeGsc,
+];
+
+if (temasNuevos.length > 0) log(`temas nuevos propuestos: ${temasNuevos.length}`);
 
 log(`candidatas evaluadas: ${candidatas.length} (de ${gsc.rows?.length ?? 0} filas consulta×país)`);
 
@@ -228,6 +255,7 @@ if (flag('plan')) {
       `  ${String(o.prioridadAjustada).padStart(8)} · ${o.decision.padEnd(16)} [${o.funnel}/${o.bucket}] ${o.c.query} ${marca}`,
     );
     if (o.decision === 'INTERVENIR') log(`           ${o.c.impressions} impresiones · ${o.c.clicks} clics · ctr ${(o.c.ctr * 100).toFixed(2)}%`);
+    log(`           → ${o.motivo.slice(0, 190)}`);
   }
   log('');
   log(`evaluadas: ${conMezcla.length} · ya trabajadas: ${apartadas.length} · disponibles: ${pendientes.length}`);
@@ -494,7 +522,27 @@ const alertaHerramienta = herramienta
       },
       ...(research.verified[0]?.url ? { sourceUrl: research.verified[0].url } : {}),
     });
-writeFileSync(join(dir, 'articulo.html'), draft.html!, 'utf8');
+// Imagen principal (1200×630). Se genera antes de escribir el HTML para que la
+// entrada salga con portada, no solo con la infografía cuadrada.
+mkdirSync(dir, { recursive: true });
+const portadaHtml = writePortadaHtml(join(dir, 'portada.html'), {
+  title: contenido.h1,
+  kicker: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
+  market: market.currency,
+});
+const portada = renderPortada(portadaHtml, join(dir, 'portada.png'));
+let htmlFinal = draft.html!;
+if (portada.ok) {
+  htmlFinal = htmlFinal.replace(
+    '</h1>',
+    `</h1>\n<figure class="ie-hero"><img src="portada.png" alt="${contenido.h1.replace(/"/g, '&quot;')}" width="1200" height="630" loading="eager"></figure>`,
+  );
+  log(`portada: ${portada.width}×${portada.height}`);
+} else {
+  log(`portada: no se pudo generar (${portada.error})`);
+}
+
+writeFileSync(join(dir, 'articulo.html'), htmlFinal, 'utf8');
 writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
 writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
 
