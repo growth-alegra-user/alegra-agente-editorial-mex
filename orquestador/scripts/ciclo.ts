@@ -29,6 +29,7 @@ import {
   classifyFunnel, currentMix, mixDeficit, applyMixPriority, type Funnel, type MixBucket,
 } from '../src/drafts/funnel.ts';
 import { researchOfficial } from '../src/jobs/research.ts';
+import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import {
   loadState, saveState, createJob, touch, isCompleted, MAX_INTENTOS, summary,
@@ -257,14 +258,34 @@ let job: Job = previo
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
 
-const fallar = (paso: string, err: Error, estado: Job['status'] = 'fallido'): never => {
+const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido'): Promise<never> => {
   const j = touch(job, paso, { status: estado, error: err.message, reason: 'tarea no completada' }, new Date());
   state.jobs[j.id] = j;
   saveState(STATE_PATH, state);
   console.error(`\n✖ FALLÓ en «${paso}»: ${err.message}`);
   console.error(`  estado registrado: ${estado} · el trabajo NO cuenta como terminado`);
+  await avisar([
+    `✖ ${marketId.toUpperCase()} · falló en «${paso}»`,
+    '',
+    err.message,
+    '',
+    'Nada se escribió en WordPress.',
+  ].join('\n'));
   process.exit(1);
 };
+
+// Aviso al chat. Nunca puede tumbar una corrida: si el webhook falla, se
+// registra en consola y el trabajo sigue su curso.
+const WEBHOOK = process.env.GCHAT_WEBHOOK_URL ?? '';
+async function avisar(texto: string): Promise<void> {
+  if (!WEBHOOK || offline) return;
+  try {
+    await postText(WEBHOOK, texto);
+    log('aviso enviado al chat');
+  } catch (err) {
+    log(`no se pudo avisar al chat: ${(err as Error).message}`);
+  }
+}
 
 // ── 4. INVESTIGACIÓN OFICIAL ────────────────────────────────────────────────
 sep('4. Fuentes oficiales');
@@ -285,7 +306,7 @@ if (!research.ok) {
     log('el artículo se producirá marcado como «fuente no verificada»');
     sinFuente = true;
   } else {
-    fallar('investigacion', new Error(research.error ?? 'sin fuentes verificables'), 'necesita_datos');
+    await fallar('investigacion', new Error(research.error ?? 'sin fuentes verificables'), 'necesita_datos');
   }
 }
 log(`verificadas: ${research.verified.length}`);
@@ -332,7 +353,7 @@ if (offline) {
   log('brief: reproducido desde el artefacto guardado (no se llamó al modelo)');
 } else {
   const brief = await generateBrief(cfgLlm, alerta, market);
-  if (!brief.ok || !brief.brief) fallar('brief', new Error(brief.error ?? 'brief inválido'));
+  if (!brief.ok || !brief.brief) await fallar('brief', new Error(brief.error ?? 'brief inválido'));
 
   const b = brief.brief!;
   briefConfianza = b.confidence;
@@ -411,7 +432,7 @@ const draft = offline
   : await generateDraft(cfgLlm, draftReq);
 
 if (!draft.ok || !draft.html || !draft.content) {
-  fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
+  await fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
 }
 const contenido = draft.content!;
 const slug = contenido.slug;
@@ -546,3 +567,15 @@ log('');
 log('resumen de estado: ' + Object.entries(summary(state)).map(([k, v]) => `${k}=${v}`).join('  '));
 log('');
 log('Escrituras en WordPress: NINGUNA. Publicación bloqueada.');
+
+await avisar([
+  `${validacion.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${job.status}`,
+  '',
+  `${contenido.title}`,
+  `Decisión: ${elegida.decision.toLowerCase()} · forma ${comp.shape}`,
+  `${validacion.metrics.words} palabras · validación ${validacion.ok ? 'PASA' : 'FALLA'} · ${research.verified.length} fuente(s) oficial(es)${sinFuente ? ' — SIN VERIFICAR' : ''}`,
+  `Funnel: ${elegida.funnel} · intentos: ${draft.attempts}`,
+  '',
+  `Propuesta: ${dir}`,
+  'Nada se escribió en WordPress.',
+].join('\n'));
