@@ -12,7 +12,7 @@
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { verifyToken, TokenError, type ApprovalPayload } from './tokens.ts';
 import { recordApproval, decisionFor, pendingEntry, pendingToken, type Decision, type PendingEntry } from './store.ts';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 
 /** Todas las entradas del registro de pendientes (la última por nonce). */
@@ -38,6 +38,8 @@ export type ApprovalServerOptions = {
   pendingPath: string;
   /** Carpeta de borradores: si existe el HTML, se revisa en la misma página. */
   draftsDir?: string;
+  /** Carpeta de datos del agente (estado y propuestas). Por defecto `data`. */
+  dataDir?: string;
   port: number;
   /** Firma visible en la página, para que se sepa quién decidió. */
   defaultActor?: string;
@@ -59,6 +61,9 @@ const CSS = `
   .done { padding: 14px 16px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
   .done.no { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
   .plan { margin: 8px 0 0; padding-left: 20px; }
+  .err { margin-top: 8px; color: #991b1b; font-size: 14px; }
+  .prop { border-top: 1px solid #e5e7eb; padding: 8px 0; }
+  .prop:first-of-type { border-top: 0; }
   .plan li { margin: 4px 0; word-break: break-word; }
   .intocable { border-color: #a7f3d0; background: #f6fef9; }
   .intocable .k { color: #065f46; }
@@ -82,6 +87,75 @@ function page(title: string, body: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`;
+}
+
+type JobLite = {
+  marketId: string; status: string; step: string; target: string;
+  updatedAt: string; error?: string; attempts?: number;
+};
+
+const MERCADOS: Array<[string, string]> = [['mx', 'México'], ['pa', 'Panamá'], ['ve', 'Venezuela']];
+
+/**
+ * Página de trabajo: qué hizo el agente en cada mercado y acceso al artículo y
+ * la infografía. Es la vista de «esto es lo que produjo hoy», sin entrar al
+ * servidor ni abrir los logs.
+ */
+function renderHoy(dataDir: string): string {
+  let jobs: JobLite[] = [];
+  const estadoPath = join(dataDir, 'estado', 'ciclo.json');
+  if (existsSync(estadoPath)) {
+    try {
+      const s = JSON.parse(readFileSync(estadoPath, 'utf8')) as { jobs?: Record<string, JobLite> };
+      jobs = Object.values(s.jobs ?? {});
+    } catch {
+      jobs = [];
+    }
+  }
+
+  const propDir = join(dataDir, 'propuestas');
+  const carpetas = existsSync(propDir) ? readdirSync(propDir) : [];
+
+  const tarjetas = MERCADOS.map(([id, nombre]) => {
+    const delMercado = jobs
+      .filter((j) => j.marketId === id)
+      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+    const ultimo = delMercado[0];
+
+    const estado = ultimo
+      ? `<div class="k">${esc(ultimo.status)} · paso «${esc(ultimo.step)}»</div>
+         <div class="v">${esc(ultimo.target)}</div>
+         <div class="sub">${esc((ultimo.updatedAt ?? '').slice(0, 16).replace('T', ' '))}${ultimo.attempts ? ` · ${ultimo.attempts} intento(s)` : ''}</div>
+         ${ultimo.error && ultimo.status !== 'hecho' ? `<div class="err">${esc(ultimo.error)}</div>` : ''}`
+      : '<div class="sub">Sin corridas registradas en este mercado.</div>';
+
+    const props = carpetas
+      .filter((d) => d.startsWith(`${id}-`) && !d.endsWith('-offline'))
+      .sort()
+      .reverse()
+      .slice(0, 6)
+      .map((d) => {
+        const slug = d.slice(id.length + 1).replace(/-offline$/, '');
+        const base = `/p/${id}/${slug}`;
+        const piezas: string[] = [];
+        if (existsSync(join(propDir, d, 'articulo.html'))) piezas.push(`<a href="${base}/articulo.html">leer artículo</a>`);
+        if (existsSync(join(propDir, d, 'infografia.png'))) piezas.push(`<a href="${base}/infografia.png">infografía</a>`);
+        if (existsSync(join(propDir, d, 'PROPUESTA.md'))) piezas.push(`<a href="${base}/PROPUESTA.md">ficha del cambio</a>`);
+        return `<div class="prop"><div class="v">${esc(slug)}</div><div class="sub">${piezas.join(' · ') || 'sin artefactos'}</div></div>`;
+      })
+      .join('');
+
+    return `<div class="box">
+      <div class="k">${esc(nombre.toUpperCase())}</div>
+      ${estado}
+      ${props ? `<div style="margin-top:14px"><div class="k">Propuestas en disco</div>${props}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  return `<h1>Qué hizo el agente</h1>
+    <div class="sub">Estado por mercado y propuestas disponibles. Nada de esto está publicado.</div>
+    ${tarjetas}
+    <footer>Los artículos se abren tal como quedarían. Publicar requiere aprobación humana.</footer>`;
 }
 
 function renderDecision(
@@ -168,6 +242,29 @@ export function createApprovalServer(opts: ApprovalServerOptions) {
     if (url.pathname === '/salud') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    // Qué hizo el agente: una URL para ver el trabajo real de cada mercado.
+    if (url.pathname === '/hoy' || url.pathname === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(page('Hoy', renderHoy(opts.dataDir ?? 'data')));
+      return;
+    }
+
+    // Ver un artefacto de propuesta (artículo, infografía o la ficha en markdown).
+    const art = /^\/p\/([a-z]{2})\/([a-z0-9-]+)\/(articulo\.html|infografia\.png|PROPUESTA\.md)$/.exec(url.pathname);
+    if (art) {
+      const [, mk, slug, file] = art as unknown as [string, string, string, string];
+      const ruta = join(opts.dataDir ?? 'data', 'propuestas', `${mk}-${slug}`, file);
+      if (!existsSync(ruta)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('no existe');
+        return;
+      }
+      const tipo = file.endsWith('.png') ? 'image/png' : file.endsWith('.md') ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8';
+      res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-store' });
+      res.end(readFileSync(ruta));
       return;
     }
 
