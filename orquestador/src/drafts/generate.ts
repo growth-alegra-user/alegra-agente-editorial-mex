@@ -248,6 +248,9 @@ export async function generateDraft(
     // no por número de caracteres. El conteo se informa, no decide.
     const comp = checkCompleteness(parsed, html);
     for (const m of comp.missing) validation.errors.push(`completitud (${comp.shape}): ${m}`);
+    // Sin esta línea los errores quedaban en la lista pero `ok` seguía en true:
+    // el modelo nunca recibía la corrección y el borrador incompleto pasaba.
+    validation.ok = validation.errors.length === 0;
 
     // Una intervención no puede dejar el artículo peor que como estaba.
     if (req.baseline) {
@@ -281,6 +284,8 @@ Cómo corregir:
 2. Si sobran componentes, elimina los que no aporten valor. El interlink y la nota fiscal tienen prioridad.
 3. Si falta un enlace interno, añade el componente interlink con una URL de la lista.
 4. Si el texto se queda corto, desarrolla las secciones existentes; no añadas secciones de relleno.
+5. Si el error dice que faltan secciones para la forma declarada, añade H2 con intención propia (no relleno) hasta cumplir, o declara "articleType": "satelite" si la cobertura real es de una consulta concreta.
+6. Si faltan enlaces internos, añade el componente interlink con URLs reales de la lista hasta llegar al mínimo de la forma.
 
 Devuelve el JSON completo, corregido.`;
   }
