@@ -32,6 +32,8 @@ import { researchOfficial } from '../src/jobs/research.ts';
 import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
+import { subirMedia, crearEntrada, actualizarEntrada } from '../src/drafts/publicar.ts';
+import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
   loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
   type Job, type State,
@@ -521,7 +523,16 @@ const uso = (draft.llm ?? []).reduce(
 log(
   `tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento}) en ${uso.llamadas} llamada(s)`,
 );
-const slug = contenido.slug;
+const slug = kind === 'nuevo'
+  // En contenido nuevo el slug se deriva de la keyword principal: la URL es
+  // parte del SEO. En una intervención el slug es intocable, el de la URL viva.
+  ? contenido.primaryKeyword
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  : contenido.slug;
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
 
@@ -647,6 +658,70 @@ const propuesta = [
 
 writeFileSync(join(dir, 'PROPUESTA.md'), propuesta, 'utf8');
 
+// ── 8. PUBLICACIÓN EN WORDPRESS ─────────────────────────────────────────────
+sep('8. Publicación');
+type Pub = { ok: boolean; modo: string; postId?: number; link?: string; error?: string; mediaId?: number; slugCambiado?: boolean };
+let pub: Pub | null = null;
+
+if (offline) {
+  log('modo offline: no se publica');
+} else if (!validacion.ok) {
+  log('validación fallida: no se publica');
+} else if (!wpCfg) {
+  log('sin credenciales de WordPress: no se publica');
+} else {
+  const media = portada.ok
+    ? await subirMedia(wpCfg, join(dir, 'portada.png'), contenido.title)
+    : { ok: false as const, error: 'sin portada' };
+  log(media.ok ? `portada en la biblioteca (id ${media.id})` : `portada NO subida: ${media.error}`);
+
+  if (kind === 'nuevo') {
+    const r = await crearEntrada(wpCfg, {
+      titulo: contenido.title,
+      html: htmlFinal,
+      extracto: contenido.metaDescription,
+      slug,
+      ...(media.ok && media.id ? { mediaId: media.id } : {}),
+      metaTitulo: contenido.title,
+      metaDescripcion: contenido.metaDescription,
+      estado: flag('borrador') ? 'draft' : 'publish',
+    });
+    pub = {
+      ok: r.ok, modo: 'nuevo',
+      ...(r.postId ? { postId: r.postId } : {}),
+      ...(r.link ? { link: r.link } : {}),
+      ...(r.error ? { error: r.error } : {}),
+    };
+  } else {
+    const live = await fetchLivePost(wpCfg, slug, market.wpPostTypes);
+    if (!live) {
+      pub = { ok: false, modo: 'intervencion', error: 'no se encontró la entrada publicada para actualizar' };
+    } else {
+      // Respaldo antes de tocar nada: si algo sale mal, se puede volver.
+      const guardado = saveBackup(backupDir(join(ROOT, 'data', 'backups'), slug), live);
+      log(`respaldo guardado: ${guardado.html}`);
+      const r = await actualizarEntrada(wpCfg, live.id, {
+        titulo: contenido.title,
+        html: htmlFinal,
+        extracto: contenido.metaDescription,
+        ...(media.ok && media.id ? { mediaId: media.id } : {}),
+        metaTitulo: contenido.title,
+        metaDescripcion: contenido.metaDescription,
+      });
+      // La URL es intocable: si WordPress devolviera otro slug, se avisa.
+      const slugCambiado = Boolean(r.slug && r.slug !== slug);
+      pub = {
+        ok: r.ok && !slugCambiado, modo: 'intervencion',
+        ...(r.postId ? { postId: r.postId } : {}),
+        ...(r.link ? { link: r.link } : {}),
+        ...(r.error ? { error: r.error } : {}),
+        ...(slugCambiado ? { error: `ALERTA: el slug cambió a «${r.slug}»`, slugCambiado: true } : {}),
+      };
+    }
+  }
+  log(pub.ok ? `publicado: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
+}
+
 job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
   status: validacion.ok && render.ok ? 'hecho' : 'fallido',
   decision: elegida.decision,
@@ -659,6 +734,7 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
     sinFuenteVerificada: sinFuente,
     palabras: validacion.metrics.words,
     tokens: uso,
+    publicacion: pub,
     validacion: validacion.ok,
     errores: validacion.errors,
     infografia: render.ok ? 'ok' : render.error,
@@ -680,7 +756,7 @@ log(`propuesta: ${dir}`);
 log('');
 log('resumen de estado: ' + Object.entries(summary(state)).map(([k, v]) => `${k}=${v}`).join('  '));
 log('');
-log('Escrituras en WordPress: NINGUNA. Publicación bloqueada.');
+log('Escrituras en WordPress: ' + (pub ? (pub.ok ? `publicado (${pub.link ?? 'id ' + pub.postId})` : `NO publicado — ${pub.error}`) : 'ninguna'));
 
 await avisar([
   `${validacion.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${job.status}`,
@@ -690,7 +766,12 @@ await avisar([
   `${validacion.metrics.words} palabras · validación ${validacion.ok ? 'PASA' : 'FALLA'} · ${research.verified.length} fuente(s) oficial(es)${sinFuente ? ' — SIN VERIFICAR' : ''}`,
   `Tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento})`,
   `Funnel: ${elegida.funnel} · intentos: ${draft.attempts}`,
+  herramienta
+    ? `Lead magnet: ${herramienta.name}`
+    : 'Lead magnet: sugerido y pendiente de construir (alerta generada)',
   '',
+  pub
+    ? (pub.ok ? `Publicado: ${pub.link ?? `id ${pub.postId}`}` : `Publicación falló: ${pub.error}`)
+    : 'Sin cambios en WordPress.',
   `Propuesta: ${dir}`,
-  'Nada se escribió en WordPress.',
 ].join('\n'));

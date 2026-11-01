@@ -98,6 +98,13 @@ const RULES: Rule[] = [
     pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/posts\/\d+$/,
     reason: 'Actualizar título/contenido de una entrada existente (sin slug)',
   },
+  // WordPress — biblioteca de medios: subida de la imagen principal.
+  {
+    method: 'POST',
+    host: 'blog.alegra.com',
+    pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/media$/,
+    reason: 'Subir la portada del artículo a la biblioteca',
+  },
   // GA4 — la API de datos sólo expone reportes de lectura por POST
   {
     method: 'POST',
