@@ -23,8 +23,14 @@ function satelite(): DraftContent {
     h1: 'Constancia de situación fiscal: cómo descargarla',
     intro: ['Intro con la keyword: constancia de situación fiscal.'],
     ficha: { title: 'En datos', items: [{ value: 'Gratis', label: 'sin costo' }, { value: '10 min', label: 'en línea' }] },
-    sections: [seccion('Qué es la constancia de situación fiscal'), seccion('Cómo descargarla'), seccion('Errores frecuentes')],
-    faqs: [{ q: '¿Cuesta?', a: 'No.' }, { q: '¿Necesito e.firma?', a: 'No.' }],
+    sections: [
+      { ...seccion('Qué es la constancia de situación fiscal'), component: { type: 'table', rows: [] } },
+      { ...seccion('Cómo descargarla'), component: { type: 'steps', steps: ['Uno', 'Dos'] } },
+      seccion('Errores frecuentes'),
+      seccion('Cuánto tarda'),
+      seccion('Qué hacer si falla'),
+    ],
+    faqs: [{ q: '¿Cuesta?', a: 'No.' }, { q: '¿Necesito e.firma?', a: 'No.' }, { q: '¿Caduca?', a: 'No.' }],
     resumen: ['idea'],
     leadMagnet: { title: 'Kit', description: 'd', bullets: ['a', 'b'], ctaText: 'Descargar' },
   } as unknown as DraftContent;
@@ -60,13 +66,13 @@ test('un pilar incompleto dice exactamente qué le falta', () => {
   const r = checkCompleteness(d, '<h2>a</h2>');
   assert.equal(r.ok, false);
   assert.equal(r.shape, 'pilar');
-  assert.ok(r.missing.some((m) => /al menos 6 secciones/.test(m)), r.missing.join(' | '));
-  assert.ok(r.missing.some((m) => /activo diferencial/.test(m)), r.missing.join(' | '));
+  assert.ok(r.missing.some((m) => /al menos 7 secciones/.test(m)), r.missing.join(' | '));
+  assert.ok(r.missing.some((m) => /tarjetas que estructuren/.test(m)), r.missing.join(' | '));
 });
 
 test('un satélite con todos sus bloques cumple, sin importar lo corto que sea', () => {
   const d = satelite();
-  const html = '<h2>a</h2><a href="https://blog.alegra.com/mexico/x/">x</a>';
+  const html = '<h2>a</h2><a href="https://blog.alegra.com/mexico/x/">x</a><a href="https://blog.alegra.com/mexico/y/">y</a>';
   const r = checkCompleteness(d, html);
   assert.equal(r.shape, 'satelite');
   assert.deepEqual(r.missing, []);
