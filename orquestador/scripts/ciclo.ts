@@ -476,7 +476,9 @@ const draftReq = {
   market,
   alert: alerta,
   briefMarkdown: briefMd,
-  internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 10).map((i) => ({ url: i.url, title: i.title })),
+  // Cinco enlaces bastan para cumplir el mínimo y ahorran contexto en cada
+  // intento: el prompt se paga en todas las llamadas.
+  internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 5).map((i) => ({ url: i.url, title: i.title })),
   // Sin fuente verificada no hay cita que dar: el artículo se produce igual,
   // marcado, y el brief ya prohíbe cifras exactas.
   ...(research.verified[0]

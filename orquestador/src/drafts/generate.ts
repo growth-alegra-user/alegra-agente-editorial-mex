@@ -185,6 +185,10 @@ function buildUserPrompt(req: DraftRequest): string {
   return lines.join('\n');
 }
 
+/** Dos intentos: cada reintento cuesta ~13.000 tokens y el diagnóstico ya dice
+ * si el fallo era recuperable (JSON cortado, campo ausente) o no. */
+export const MAX_INTENTOS_REDACCION = 2;
+
 export type DraftResult = {
   ok: boolean;
   content?: DraftContent;
@@ -224,7 +228,7 @@ export async function generateDraft(
   let user = buildUserPrompt(req);
   let ultimoError = '';
 
-  for (let intento = 1; intento <= 3; intento += 1) {
+  for (let intento = 1; intento <= MAX_INTENTOS_REDACCION; intento += 1) {
     // El alias de este gateway razona antes de escribir: con un techo bajo se
     // gasta todo el presupuesto pensando y devuelve el JSON cortado o vacío
     // (finish=length). El techo debe cubrir razonamiento + artículo.
@@ -239,7 +243,7 @@ export async function generateDraft(
       res = await completer(cfg, {
         system: SYSTEM,
         user,
-        level: 'high',
+        level: 'low',
         json: true,
         temperature: 0.4,
         maxTokens: 24000,
@@ -321,5 +325,5 @@ Cómo corregir:
 Devuelve el JSON completo, corregido.`;
   }
 
-  return { ok: false, attempts: 3, error: ultimoError, llm: llmCalls };
+  return { ok: false, attempts: MAX_INTENTOS_REDACCION, error: ultimoError, llm: llmCalls };
 }
