@@ -1,0 +1,142 @@
+/**
+ * Publicación en WordPress: subir la portada, crear entradas nuevas y
+ * actualizar entradas existentes.
+ *
+ * Regla absoluta: una entrada ya publicada NUNCA recibe `slug`. El slug solo se
+ * envía al crear contenido nuevo, donde la URL no existe todavía. Después de
+ * actualizar se comprueba que el slug devuelto sea el mismo que tenía.
+ */
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+import { guardedFetch } from '../connectors/guard.ts';
+import type { WpConfig } from '../connectors/wordpress.ts';
+
+const auth = (cfg: WpConfig): Record<string, string> => ({
+  Authorization: `Basic ${Buffer.from(`${cfg.user}:${cfg.password}`).toString('base64')}`,
+});
+
+export type SubidaMedia = { ok: boolean; id?: number; url?: string; error?: string };
+
+/** Sube la imagen principal y la deja en la biblioteca del subsitio. */
+export async function subirMedia(cfg: WpConfig, ruta: string, titulo: string): Promise<SubidaMedia> {
+  try {
+    const bytes = readFileSync(ruta);
+    const forma = new FormData();
+    forma.append('file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), basename(ruta));
+    forma.append('title', titulo.slice(0, 180));
+    forma.append('alt_text', titulo.slice(0, 180));
+
+    const res = await guardedFetch(`${cfg.baseUrl}/wp-json/wp/v2/media`, {
+      method: 'POST',
+      headers: auth(cfg),
+      body: forma,
+    });
+    const texto = await res.text();
+    if (!res.ok) return { ok: false, error: `media ${res.status}: ${texto.slice(0, 200)}` };
+    const j = JSON.parse(texto) as { id?: number; source_url?: string };
+    return { ok: true, ...(j.id ? { id: j.id } : {}), ...(j.source_url ? { url: j.source_url } : {}) };
+  } catch (err) {
+    return { ok: false, error: `media: ${(err as Error).message}` };
+  }
+}
+
+export type EntradaPublicada = {
+  ok: boolean;
+  postId?: number;
+  link?: string;
+  slug?: string;
+  error?: string;
+  /** true si WordPress ignoró los metadatos de Rank Math. */
+  metaSinAplicar?: boolean;
+};
+
+type Campos = {
+  titulo: string;
+  html: string;
+  extracto: string;
+  mediaId?: number;
+  metaTitulo?: string;
+  metaDescripcion?: string;
+  estado?: 'publish' | 'draft';
+  slug?: string;
+};
+
+function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    title: c.titulo,
+    content: c.html,
+    excerpt: c.extracto,
+    status: c.estado ?? 'publish',
+  };
+  if (c.mediaId) body.featured_media = c.mediaId;
+  if (conSlug && c.slug) body.slug = c.slug;
+  if (conMeta && (c.metaTitulo || c.metaDescripcion)) {
+    body.meta = {
+      ...(c.metaTitulo ? { rank_math_title: c.metaTitulo } : {}),
+      ...(c.metaDescripcion ? { rank_math_description: c.metaDescripcion } : {}),
+    };
+  }
+  return body;
+}
+
+async function enviar(cfg: WpConfig, url: string, body: Record<string, unknown>): Promise<Response> {
+  return guardedFetch(url, {
+    method: 'POST',
+    headers: { ...auth(cfg), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Crea una entrada nueva. Aquí el slug SÍ se envía: la URL aún no existe. */
+export async function crearEntrada(cfg: WpConfig, c: Campos): Promise<EntradaPublicada> {
+  const url = `${cfg.baseUrl}/wp-json/wp/v2/posts`;
+  try {
+    let res = await enviar(cfg, url, cuerpo(c, true, true));
+    let texto = await res.text();
+    let metaSinAplicar = false;
+
+    // Si el sitio no acepta meta de Rank Math por REST, se reintenta sin ella:
+    // el extracto y el contenido siguen siendo válidos.
+    if (!res.ok && (res.status === 400 || res.status === 403)) {
+      metaSinAplicar = true;
+      res = await enviar(cfg, url, cuerpo(c, false, true));
+      texto = await res.text();
+    }
+    if (!res.ok) return { ok: false, error: `posts ${res.status}: ${texto.slice(0, 300)}` };
+
+    const j = JSON.parse(texto) as { id?: number; link?: string; slug?: string };
+    return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), metaSinAplicar };
+  } catch (err) {
+    return { ok: false, error: `crear: ${(err as Error).message}` };
+  }
+}
+
+/**
+ * Actualiza una entrada existente. Nunca envía slug: cambiar el slug rompe la
+ * URL y con ella las redirecciones. Devuelve el slug que quedó para verificarlo.
+ */
+export async function actualizarEntrada(
+  cfg: WpConfig,
+  postId: number,
+  c: Omit<Campos, 'slug' | 'estado'>,
+): Promise<EntradaPublicada> {
+  const url = `${cfg.baseUrl}/wp-json/wp/v2/posts/${postId}`;
+  try {
+    let res = await enviar(cfg, url, cuerpo({ ...c, estado: 'publish' }, true, false));
+    let texto = await res.text();
+    let metaSinAplicar = false;
+
+    if (!res.ok && (res.status === 400 || res.status === 403)) {
+      metaSinAplicar = true;
+      res = await enviar(cfg, url, cuerpo({ ...c, estado: 'publish' }, false, false));
+      texto = await res.text();
+    }
+    if (!res.ok) return { ok: false, error: `posts/${postId} ${res.status}: ${texto.slice(0, 300)}` };
+
+    const j = JSON.parse(texto) as { id?: number; link?: string; slug?: string };
+    return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), metaSinAplicar };
+  } catch (err) {
+    return { ok: false, error: `actualizar: ${(err as Error).message}` };
+  }
+}

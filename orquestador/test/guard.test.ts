@@ -24,12 +24,16 @@ test('WordPress: crear y actualizar contenido sí; nada más', () => {
     ['DELETE', `${base}/posts/19337`],
     ['DELETE', `${base}/posts`],
     ['POST', `${base}/users`],
-    ['POST', `${base}/media`],
     ['POST', `${base}/plugins`],
     ['POST', `${base}/posts/19337/meta`],
   ] as const) {
     assert.equal(isAllowed(method, url).allowed, false, `${method} ${url} debía bloquearse`);
   }
+
+  // La biblioteca de medios sí se permite, y solo para subir la portada.
+  // Sin esto no hay imagen principal. Nunca DELETE: no se borra material.
+  assert.equal(isAllowed('POST', `${base}/media`).allowed, true);
+  assert.equal(isAllowed('DELETE', `${base}/media/999`).allowed, false);
 });
 
 test('bloquea escrituras incluso contra hosts permitidos', () => {
@@ -69,7 +73,7 @@ test('la allowlist es explícita y auditable', () => {
 
   // El núcleo (Google, DataForSEO, WordPress, LiteLLM) sigue siendo corto y revisable a ojo.
   const nucleo = rules.filter((r) => !OFFICIAL_HOSTS.includes(r.host));
-  assert.ok(nucleo.length <= 12, `núcleo demasiado largo: ${nucleo.length}`);
+  assert.ok(nucleo.length <= 13, `núcleo demasiado largo: ${nucleo.length}`);
 
   // Sin reglas duplicadas.
   const claves = rules.map((r) => `${r.method} ${r.host} ${r.pathPattern.source}`);
