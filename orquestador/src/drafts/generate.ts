@@ -40,10 +40,11 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - Al menos 5 H2; los H3 solo dentro de un H2 y después de él.
 - Al menos 2 bloques estructurados en el cuerpo (tabla comparativa, pasos numerados o #TipAlegra): el texto no puede ser párrafos corridos.
 - La primera frase del primer párrafo (después del título) debe contener la keyword principal de forma literal.
-- La keyword principal debe aparecer en el title, en la meta description, en el H1, en los primeros 150 caracteres del texto y en al menos un H2.
+- La keyword principal debe aparecer en el title, en la meta description, en el H1, en la PRIMERA FRASE del primer párrafo y en al menos un H2.
 - Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
 - 900 a 1400 palabras en total.
-- Entre 1 y 3 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual. Si pones steps + nota + interlink ya son 3: no cabe un cuarto.
+- Entre 2 y 5 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual.
+- OBLIGATORIO: al menos DOS tarjetas que estructuren el texto, es decir, dos componentes de tipo "table", "steps", "tip" o "cards" en secciones DISTINTAS. Un artículo sin tarjetas se rechaza.
 - OBLIGATORIO: al menos uno de esos componentes debe ser "interlink" apuntando a una de las URLS INTERNAS listadas. Sin enlace interno el artículo se rechaza. Si tienes que elegir, el interlink no se sacrifica.
 - NO escribas una sección de "Preguntas frecuentes": el sistema la construye al final con el campo "faqs". Escribirla a mano duplica la sección y el artículo se rechaza.
 
@@ -235,7 +236,7 @@ export async function generateDraft(
     // gasta todo el presupuesto pensando y devuelve el JSON cortado o vacío
     // (finish=length). El techo debe cubrir razonamiento + artículo.
     const t0 = Date.now();
-    console.log(`  intento ${intento}/3 · pidiendo el artículo al modelo…`);
+    console.log(`  intento ${intento}/${MAX_INTENTOS_REDACCION} · pidiendo el artículo al modelo…`);
     const latido = setInterval(() => {
       console.log(`  · esperando al modelo (${Math.round((Date.now() - t0) / 1000)} s)`);
     }, 20000);
@@ -320,6 +321,7 @@ Cómo corregir:
 1c. Respeta las medidas: "title" entre 45 y 65 caracteres; "metaDescription" entre 130 y 165. Recorta o amplía sin perder la keyword.
 2. Si sobran componentes, elimina los que no aporten valor. El interlink y la nota fiscal tienen prioridad.
 3. Si falta un enlace interno, añade el componente interlink con una URL de la lista.
+3b. Si faltan tarjetas que estructuren el texto, añade "component" a secciones que no lo tengan: 'table' con al menos dos filas, 'steps' con al menos tres pasos, o 'tip'. Cada tarjeta va en una sección DISTINTA y no sustituye a los párrafos.
 4. Si el texto se queda corto, desarrolla las secciones existentes; no añadas secciones de relleno.
 5. Si el error dice que faltan secciones para la forma declarada, añade H2 con intención propia (no relleno) hasta cumplir, o declara "articleType": "satelite" si la cobertura real es de una consulta concreta.
 6. Si faltan enlaces internos, añade el componente interlink con URLs reales de la lista hasta llegar al mínimo de la forma.
