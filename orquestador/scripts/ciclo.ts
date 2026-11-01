@@ -33,6 +33,7 @@ import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import { subirMedia, crearEntrada, actualizarEntrada } from '../src/drafts/publicar.ts';
+import { slugExists } from '../src/drafts/wp-draft.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
   loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
@@ -676,6 +677,14 @@ if (offline) {
   log(media.ok ? `portada en la biblioteca (id ${media.id})` : `portada NO subida: ${media.error}`);
 
   if (kind === 'nuevo') {
+    // Sin esta comprobación, dos corridas del mismo tema crean dos entradas con
+    // el mismo slug: WordPress añade -2 a la segunda y quedan duplicadas.
+    const existente = await slugExists(wpCfg, slug, market.wpPostTypes);
+    if (existente) {
+      pub = { ok: false, modo: 'nuevo', error: `ya existe una entrada con el slug «${slug}» (${existente}); no se crea otra` };
+      log(`publicación omitida: ${pub.error}`);
+      await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada con el slug «${slug}»:\n${existente}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
+    } else {
     const r = await crearEntrada(wpCfg, {
       titulo: contenido.title,
       html: htmlFinal,
@@ -693,6 +702,7 @@ if (offline) {
       ...(r.estado ? { estado: r.estado } : {}),
       ...(r.error ? { error: r.error } : {}),
     };
+    }
   } else {
     const live = await fetchLivePost(wpCfg, slug, market.wpPostTypes);
     if (!live) {
