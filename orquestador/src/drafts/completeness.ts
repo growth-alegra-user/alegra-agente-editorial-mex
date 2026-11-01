@@ -88,7 +88,11 @@ const EXIGENCIAS: Record<ArticleShape, { secciones: number; faqs: number; interl
   satelite: { secciones: 3, faqs: 2, interlinks: 1, activo: false },
 };
 
-export function checkCompleteness(d: DraftContent, html: string): CompletenessResult {
+export function checkCompleteness(
+  d: DraftContent,
+  html: string,
+  opts: { requiereLeadMagnet?: boolean } = {},
+): CompletenessResult {
   const { shape } = classifyShape(d);
   const req = EXIGENCIAS[shape];
   const missing: string[] = [];
@@ -118,7 +122,9 @@ export function checkCompleteness(d: DraftContent, html: string): CompletenessRe
   if (!d.ficha || d.ficha.items.length < 2) {
     missing.push('falta la ficha de datos clave (2-4 cifras) antes del primer H2');
   }
-  if (!d.leadMagnet) {
+  // El activo de conversión solo se exige si el mercado tiene una herramienta
+  // verificada. Sin ella, pedirlo obliga a prometer algo que no existe.
+  if (opts.requiereLeadMagnet !== false && !d.leadMagnet) {
     missing.push('falta el activo de conversión (lead magnet)');
   }
 

@@ -32,6 +32,12 @@ export type SeoRules = {
   minInternalLinks: number;
   maxInternalLinks: number;
   maxComponents: number;
+  /**
+   * Si el mercado tiene una herramienta verificada, la entrada debe llevar su
+   * bloque con botón. Si no la hay, exigirlo obliga al modelo a prometer algo
+   * inexistente: es preferible una entrada sin CTA que un enlace roto.
+   */
+  requiereLeadMagnet: boolean;
 };
 
 export const DEFAULT_RULES: SeoRules = {
@@ -41,6 +47,7 @@ export const DEFAULT_RULES: SeoRules = {
   minInternalLinks: 1,
   maxInternalLinks: 4,
   maxComponents: 3,
+  requiereLeadMagnet: true,
 };
 
 export type Heading = { level: 1 | 2 | 3; text: string };
@@ -301,10 +308,10 @@ export function validateDraft(
     );
   }
 
-  // --- Lead magnet: obligatorio y con botón funcional ---
+  // --- Lead magnet: obligatorio solo si hay una herramienta real que ofrecer ---
   const leadMagnetBlocks = html.split('border-radius:14px;background:#18283F').length - 1;
-  if (leadMagnetBlocks === 0) {
-    errors.push('falta el bloque de lead magnet: toda entrada necesita su recurso descargable con botón');
+  if (rules.requiereLeadMagnet && leadMagnetBlocks === 0) {
+    errors.push('falta el bloque de lead magnet: el mercado tiene una herramienta y debe ofrecerse con botón');
   }
   if (leadMagnetBlocks > 1) {
     warnings.push(`hay ${leadMagnetBlocks} bloques de lead magnet; conviene uno solo`);

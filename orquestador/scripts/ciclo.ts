@@ -22,7 +22,7 @@ import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
 import { renderDraft } from '../src/drafts/render.ts';
-import { validateDraft, countWords, extractHeadings } from '../src/drafts/seo.ts';
+import { validateDraft, countWords, extractHeadings, DEFAULT_RULES } from '../src/drafts/seo.ts';
 import { checkCompleteness } from '../src/drafts/completeness.ts';
 import { loadTools, pickTool, writeToolAlert } from '../src/drafts/tools.ts';
 import {
@@ -384,10 +384,13 @@ saveState(STATE_PATH, state);
 // ── 5. BRIEF ────────────────────────────────────────────────────────────────
 sep('5. Brief');
 
+const baseUrl = `https://${market.host}${market.basePath.replace(/\/+$/, '')}/`;
+
 const alerta = {
   kind: elegida.decision === 'INTERVENCION' ? 'CTR_COLLAPSE' : 'THIN_TRACTION',
   marketId,
-  url: elegida.best ?? `https://${market.host}${market.basePath}${elegida.c.query.replace(/\s+/g, '-')}/`,
+  // Sin barra entre basePath y slug la URL salía pegada (/panamafactura-...).
+  url: elegida.best ?? `${baseUrl}${elegida.c.query.replace(/\s+/g, '-')}/`,
   current: { clicks: elegida.c.clicks, impressions: elegida.c.impressions, ctr: elegida.c.ctr, position: 0 },
   previous: null,
   severity: 'AMARILLO',
@@ -475,9 +478,16 @@ const draftReq = {
   alert: alerta,
   briefMarkdown: briefMd,
   internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 10).map((i) => ({ url: i.url, title: i.title })),
-  officialSource: { url: research.verified[0]!.url, title: research.verified[0]!.title },
+  // Sin fuente verificada no hay cita que dar: el artículo se produce igual,
+  // marcado, y el brief ya prohíbe cifras exactas.
+  ...(research.verified[0]
+    ? { officialSource: { url: research.verified[0].url, title: research.verified[0].title } }
+    : {}),
   officialSourceNames: market.officialSources,
-  leadMagnetUrl: herramienta?.url ?? `https://${market.host}${market.basePath}herramientas/`,
+  // Sin herramienta verificada no hay activo que ofrecer: se omite el botón en
+  // vez de mandar a una página genérica de herramientas que puede no existir.
+  // La alerta de construcción ya quedó escrita para el equipo.
+  ...(herramienta ? { leadMagnetUrl: herramienta.url } : {}),
 };
 
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
@@ -500,10 +510,15 @@ const slug = contenido.slug;
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
 
-const validacion = validateDraft(draft.html!, contenido, { host: market.host, pathPrefix: market.basePath }, undefined);
+const validacion = validateDraft(
+  draft.html!,
+  contenido,
+  { host: market.host, pathPrefix: market.basePath },
+  { ...DEFAULT_RULES, requiereLeadMagnet: Boolean(herramienta) },
+);
 
 // Completitud por estructura (pilar o satélite), no por número de caracteres.
-const comp = checkCompleteness(contenido, draft.html!);
+const comp = checkCompleteness(contenido, draft.html!, { requiereLeadMagnet: Boolean(herramienta) });
 for (const m of comp.missing) validacion.errors.push(`completitud (${comp.shape}): ${m}`);
 validacion.ok = validacion.errors.length === 0;
 
@@ -570,7 +585,9 @@ const htmlInfo = writeInfographicHtml(join(dir, 'infografia.html'), {
   subtitle: contenido.metaDescription.slice(0, 90),
   cards: tarjetas.length >= 4 ? tarjetas : [],
   steps: ['Revisa el requisito vigente', 'Aplica el procedimiento', 'Verifica el resultado'],
-  source: `Fuente: ${research.verified[0]!.institution}. Consulta: ${new Date().toISOString().slice(0, 10)}.`,
+  source: research.verified[0]
+    ? `Fuente: ${research.verified[0].institution}. Consulta: ${new Date().toISOString().slice(0, 10)}.`
+    : 'Sin fuente oficial verificada en esta corrida.',
 });
 
 const render = renderInfographic(htmlInfo, join(dir, 'infografia.png'));
