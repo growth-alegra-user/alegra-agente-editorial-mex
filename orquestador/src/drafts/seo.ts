@@ -46,7 +46,7 @@ export const DEFAULT_RULES: SeoRules = {
   minSecondary: 2,
   minInternalLinks: 1,
   maxInternalLinks: 4,
-  maxComponents: 3,
+  maxComponents: 5,
   requiereLeadMagnet: true,
 };
 

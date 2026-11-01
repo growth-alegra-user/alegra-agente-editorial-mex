@@ -214,7 +214,9 @@ test('demasiados componentes se rechaza', () => {
   d.sections[1]!.component = comp;
   d.sections[2]!.component = comp;
   d.sections[3]!.component = comp;
-  const r = validateDraft(renderDraft(d), d, SCOPE);
+  // Con el límite por defecto (5) cuatro tarjetas son válidas: para probar el
+  // rechazo se usa un límite de 3, que es el caso que el validador debe cortar.
+  const r = validateDraft(renderDraft(d), d, SCOPE, { ...DEFAULT_RULES, maxComponents: 3 });
   assert.ok(r.errors.some((e) => /demasiados componentes/.test(e)));
 });
 
