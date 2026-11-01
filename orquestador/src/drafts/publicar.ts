@@ -46,6 +46,8 @@ export type EntradaPublicada = {
   postId?: number;
   link?: string;
   slug?: string;
+  /** publish | draft, tal como quedó en WordPress. */
+  estado?: string;
   error?: string;
   /** true si WordPress ignoró los metadatos de Rank Math. */
   metaSinAplicar?: boolean;
@@ -105,8 +107,8 @@ export async function crearEntrada(cfg: WpConfig, c: Campos): Promise<EntradaPub
     }
     if (!res.ok) return { ok: false, error: `posts ${res.status}: ${texto.slice(0, 300)}` };
 
-    const j = JSON.parse(texto) as { id?: number; link?: string; slug?: string };
-    return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), metaSinAplicar };
+    const j = JSON.parse(texto) as { id?: number; link?: string; slug?: string; status?: string };
+    return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), ...(j.status ? { estado: j.status } : {}), metaSinAplicar };
   } catch (err) {
     return { ok: false, error: `crear: ${(err as Error).message}` };
   }
@@ -134,8 +136,8 @@ export async function actualizarEntrada(
     }
     if (!res.ok) return { ok: false, error: `posts/${postId} ${res.status}: ${texto.slice(0, 300)}` };
 
-    const j = JSON.parse(texto) as { id?: number; link?: string; slug?: string };
-    return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), metaSinAplicar };
+    const j = JSON.parse(texto) as { id?: number; link?: string; slug?: string; status?: string };
+    return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), ...(j.status ? { estado: j.status } : {}), metaSinAplicar };
   } catch (err) {
     return { ok: false, error: `actualizar: ${(err as Error).message}` };
   }

@@ -660,7 +660,7 @@ writeFileSync(join(dir, 'PROPUESTA.md'), propuesta, 'utf8');
 
 // ── 8. PUBLICACIÓN EN WORDPRESS ─────────────────────────────────────────────
 sep('8. Publicación');
-type Pub = { ok: boolean; modo: string; postId?: number; link?: string; error?: string; mediaId?: number; slugCambiado?: boolean };
+type Pub = { ok: boolean; modo: string; postId?: number; link?: string; estado?: string; error?: string; mediaId?: number; slugCambiado?: boolean };
 let pub: Pub | null = null;
 
 if (offline) {
@@ -690,6 +690,7 @@ if (offline) {
       ok: r.ok, modo: 'nuevo',
       ...(r.postId ? { postId: r.postId } : {}),
       ...(r.link ? { link: r.link } : {}),
+      ...(r.estado ? { estado: r.estado } : {}),
       ...(r.error ? { error: r.error } : {}),
     };
   } else {
@@ -714,12 +715,13 @@ if (offline) {
         ok: r.ok && !slugCambiado, modo: 'intervencion',
         ...(r.postId ? { postId: r.postId } : {}),
         ...(r.link ? { link: r.link } : {}),
+        ...(r.estado ? { estado: r.estado } : {}),
         ...(r.error ? { error: r.error } : {}),
         ...(slugCambiado ? { error: `ALERTA: el slug cambió a «${r.slug}»`, slugCambiado: true } : {}),
       };
     }
   }
-  log(pub.ok ? `publicado: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
+  log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
 }
 
 job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
@@ -771,7 +773,11 @@ await avisar([
     : 'Lead magnet: sugerido y pendiente de construir (alerta generada)',
   '',
   pub
-    ? (pub.ok ? `Publicado: ${pub.link ?? `id ${pub.postId}`}` : `Publicación falló: ${pub.error}`)
+    ? (pub.ok
+        ? (pub.estado === 'draft'
+            ? `BORRADOR (no público): https://${market.host}/wp-admin/post.php?post=${pub.postId}&action=edit`
+            : `PUBLICADO: ${pub.link ?? `${baseUrl}${slug}/`}`)
+        : `Publicación falló: ${pub.error}`)
     : 'Sin cambios en WordPress.',
   `Propuesta: ${dir}`,
 ].join('\n'));
