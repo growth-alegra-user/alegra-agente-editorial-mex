@@ -73,7 +73,7 @@ test('la allowlist es explícita y auditable', () => {
 
   // El núcleo (Google, DataForSEO, WordPress, LiteLLM) sigue siendo corto y revisable a ojo.
   const nucleo = rules.filter((r) => !OFFICIAL_HOSTS.includes(r.host));
-  assert.ok(nucleo.length <= 13, `núcleo demasiado largo: ${nucleo.length}`);
+  assert.ok(nucleo.length <= 15, `núcleo demasiado largo: ${nucleo.length}`);
 
   // Sin reglas duplicadas.
   const claves = rules.map((r) => `${r.method} ${r.host} ${r.pathPattern.source}`);

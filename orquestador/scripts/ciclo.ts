@@ -32,7 +32,8 @@ import { researchOfficial } from '../src/jobs/research.ts';
 import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
-import { subirMedia, crearEntrada, actualizarEntrada } from '../src/drafts/publicar.ts';
+import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
+import { subirMedia, crearEntrada, actualizarEntrada, guardarMetaSeo } from '../src/drafts/publicar.ts';
 import { slugExists } from '../src/drafts/wp-draft.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -60,6 +61,28 @@ const NOMBRE_PAIS: Record<string, string> = {
   mx: 'México', pa: 'Panamá', ve: 'Venezuela',
   co: 'Colombia', cr: 'Costa Rica', do: 'República Dominicana', es: 'España',
 };
+
+// Categorías reales de cada subsitio: sin esto todo cae en «Artículos», la
+// genérica, y el contenido deja de agruparse por tema.
+const CATEGORIAS: Record<string, Array<{ id: number; match: RegExp }>> = {
+  pa: [
+    { id: 19, match: /impuest|fiscal|dgi|renta|iva|factur|cufe|tribut/i },
+    { id: 15, match: /contab|libro|balance|estado de resultado/i },
+    { id: 369, match: /administr|finanz|flujo de caja/i },
+    { id: 29, match: /equipo|liderazgo|nomina|salario/i },
+  ],
+  ve: [
+    { id: 8280, match: /impuest|seniat|iva|islr|igtf|tribut|renta/i },
+    { id: 2920, match: /contab|libro|balance/i },
+    { id: 8281, match: /laboral|nomina|trabajador|salario/i },
+    { id: 7896, match: /administr|finanz|flujo de caja/i },
+  ],
+};
+
+function categoriaPara(marketId: string, tema: string): number[] {
+  const hit = (CATEGORIAS[marketId] ?? []).find((c) => c.match.test(tema));
+  return hit ? [hit.id] : [];
+}
 
 const offline = flag('offline');
 
@@ -525,14 +548,22 @@ log(
   `tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento}) en ${uso.llamadas} llamada(s)`,
 );
 const slug = kind === 'nuevo'
-  // En contenido nuevo el slug se deriva de la keyword principal: la URL es
-  // parte del SEO. En una intervención el slug es intocable, el de la URL viva.
-  ? contenido.primaryKeyword
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
+  // En contenido nuevo la URL forma parte del SEO: se busca una long tail que
+  // describa la intención (qué es, cómo se hace, paso a paso) y que contenga la
+  // keyword. Si el modelo ya propuso una que la incluye, se respeta.
+  ? (() => {
+      const kw = contenido.primaryKeyword
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      const propuesto = (contenido.slug ?? '').toLowerCase().trim();
+      const raiz = kw.split('-')[0] ?? kw;
+      if (propuesto.includes(raiz) && propuesto.length > kw.length + 2) return propuesto;
+      const prefijo = elegida.funnel === 'MOFU' ? 'como' : elegida.funnel === 'BOFU' ? 'precio-de' : 'que-es';
+      return `${prefijo}-${kw}`;
+    })()
   : contenido.slug;
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
@@ -567,23 +598,47 @@ const alertaHerramienta = herramienta
 // Imagen principal (1200×630). Se genera antes de escribir el HTML para que la
 // entrada salga con portada, no solo con la infografía cuadrada.
 mkdirSync(dir, { recursive: true });
-const portadaHtml = writePortadaHtml(join(dir, 'portada.html'), {
-  title: contenido.h1,
-  kicker: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
-  market: market.currency,
-});
-const portada = renderPortada(portadaHtml, join(dir, 'portada.png'));
+
+// Portada: foto real generada con alegra-image (sin letras, sin logos). Si el
+// modelo de imagen falla, queda la pieza gráfica como respaldo para no perder
+// la publicación.
+const foto = offline
+  ? { ok: false as const, error: 'modo offline' }
+  : await generarFotoPortada(
+      {
+        titulo: contenido.h1,
+        tema: elegida.c.query,
+        pais: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
+      },
+      join(dir, 'portada.png'),
+      cfgLlm,
+    );
+
+const portada = foto.ok
+  ? { ok: true as const, width: 1536, height: 1024, png: join(dir, 'portada.png') }
+  : renderPortada(
+      writePortadaHtml(join(dir, 'portada.html'), {
+        title: contenido.h1,
+        kicker: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
+        market: market.currency,
+      }),
+      join(dir, 'portada.png'),
+    );
+
 let htmlFinal = draft.html!;
 if (portada.ok) {
   htmlFinal = htmlFinal.replace(
     '</h1>',
     `</h1>\n<figure class="ie-hero"><img src="portada.png" alt="${contenido.h1.replace(/"/g, '&quot;')}" width="1200" height="630" loading="eager"></figure>`,
   );
-  log(`portada: ${portada.width}×${portada.height}`);
+  log(`portada: ${foto.ok ? 'foto generada' : 'gráfica de respaldo'} ${portada.width}×${portada.height}`);
 } else {
   log(`portada: no se pudo generar (${portada.error})`);
 }
 
+// En WordPress el título lo imprime el tema. Si el contenido lleva su propio H1
+// salen dos títulos: se quita solo en la copia que se publica.
+const htmlPublicacion = htmlFinal.replace(/<h1[\s\S]*?<\/h1>\s*/i, '');
 writeFileSync(join(dir, 'articulo.html'), htmlFinal, 'utf8');
 writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
 writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
@@ -687,13 +742,14 @@ if (offline) {
     } else {
     const r = await crearEntrada(wpCfg, {
       titulo: contenido.title,
-      html: htmlFinal,
+      html: htmlPublicacion,
       extracto: contenido.metaDescription,
       slug,
       ...(media.ok && media.id ? { mediaId: media.id } : {}),
       metaTitulo: contenido.title,
       metaDescripcion: contenido.metaDescription,
       estado: flag('borrador') ? 'draft' : 'publish',
+      categorias: categoriaPara(marketId, elegida.c.query),
     });
     pub = {
       ok: r.ok, modo: 'nuevo',
@@ -713,11 +769,12 @@ if (offline) {
       log(`respaldo guardado: ${guardado.html}`);
       const r = await actualizarEntrada(wpCfg, live.id, {
         titulo: contenido.title,
-        html: htmlFinal,
+        html: htmlPublicacion,
         extracto: contenido.metaDescription,
         ...(media.ok && media.id ? { mediaId: media.id } : {}),
         metaTitulo: contenido.title,
         metaDescripcion: contenido.metaDescription,
+        categorias: categoriaPara(marketId, elegida.c.query),
       });
       // La URL es intocable: si WordPress devolviera otro slug, se avisa.
       const slugCambiado = Boolean(r.slug && r.slug !== slug);
@@ -732,6 +789,18 @@ if (offline) {
     }
   }
   log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
+
+  // Rank Math por su ruta propia: la de WordPress ignora estos campos.
+  if (pub.ok && pub.postId) {
+    const meta = await guardarMetaSeo(wpCfg, pub.postId, {
+      titulo: contenido.title,
+      descripcion: contenido.metaDescription,
+      keyword: contenido.primaryKeyword,
+    });
+    log(meta.ok
+      ? 'Rank Math: meta título, meta descripción y keyword foco guardados'
+      : `Rank Math: NO se guardó — ${meta.error}`);
+  }
 }
 
 job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {

@@ -62,6 +62,7 @@ type Campos = {
   metaDescripcion?: string;
   estado?: 'publish' | 'draft';
   slug?: string;
+  categorias?: number[];
 };
 
 function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, unknown> {
@@ -72,6 +73,7 @@ function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, u
     status: c.estado ?? 'publish',
   };
   if (c.mediaId) body.featured_media = c.mediaId;
+  if (c.categorias && c.categorias.length > 0) body.categories = c.categorias;
   if (conSlug && c.slug) body.slug = c.slug;
   if (conMeta && (c.metaTitulo || c.metaDescripcion)) {
     body.meta = {
@@ -111,6 +113,38 @@ export async function crearEntrada(cfg: WpConfig, c: Campos): Promise<EntradaPub
     return { ok: true, ...(j.id ? { postId: j.id } : {}), ...(j.link ? { link: j.link } : {}), ...(j.slug ? { slug: j.slug } : {}), ...(j.status ? { estado: j.status } : {}), metaSinAplicar };
   } catch (err) {
     return { ok: false, error: `crear: ${(err as Error).message}` };
+  }
+}
+
+/**
+ * Rank Math guarda su meta por su propia ruta REST (`/rankmath/v1/updateMeta`).
+ * La ruta de WordPress ignora esos campos aunque responda 200, así que este es
+ * el único camino fiable: meta título, meta descripción y keyword foco.
+ */
+export async function guardarMetaSeo(
+  cfg: WpConfig,
+  postId: number,
+  m: { titulo: string; descripcion: string; keyword: string },
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await guardedFetch(`${cfg.baseUrl}/wp-json/rankmath/v1/updateMeta`, {
+      method: 'POST',
+      headers: { ...auth(cfg), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        objectID: postId,
+        objectType: 'post',
+        meta: {
+          rank_math_title: m.titulo,
+          rank_math_description: m.descripcion,
+          rank_math_focus_keyword: m.keyword,
+        },
+      }),
+    });
+    const texto = await res.text();
+    if (!res.ok) return { ok: false, error: `rankmath ${res.status}: ${texto.slice(0, 200)}` };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: `rankmath: ${(err as Error).message}` };
   }
 }
 

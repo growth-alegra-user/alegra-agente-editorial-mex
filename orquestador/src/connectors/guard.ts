@@ -105,6 +105,14 @@ const RULES: Rule[] = [
     pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/media$/,
     reason: 'Subir la portada del artículo a la biblioteca',
   },
+  // Rank Math — su ruta propia para meta título/descripción y keyword foco.
+  // La ruta genérica de WordPress ignora esos campos aunque responda 200.
+  {
+    method: 'POST',
+    host: 'blog.alegra.com',
+    pathPattern: /^\/[a-z-]+\/wp-json\/rankmath\/v1\/updateMeta$/,
+    reason: 'Guardar meta título y meta descripción en Rank Math',
+  },
   // GA4 — la API de datos sólo expone reportes de lectura por POST
   {
     method: 'POST',
@@ -131,6 +139,12 @@ const RULES: Rule[] = [
     host: 'alegra-litellm.alegra.com',
     pathPattern: /^\/v1\/chat\/completions$/,
     reason: 'Completación del modelo a través del gateway',
+  },
+  {
+    method: 'POST',
+    host: 'alegra-litellm.alegra.com',
+    pathPattern: /^\/v1\/images\/generations$/,
+    reason: 'Generar la foto de portada (modelo alegra-image)',
   },
   // Fuentes oficiales por país. Solo GET y solo estos hosts: la investigación
   // no puede salirse del catálogo ni escribir nada.
