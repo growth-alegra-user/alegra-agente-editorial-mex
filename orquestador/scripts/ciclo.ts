@@ -772,6 +772,13 @@ if (offline) {
     };
     }
   } else {
+    // En modo borrador una intervención no se aplica: reescribiría una página
+    // viva sin que el operador lo haya pedido explícitamente.
+    if (flag('borrador')) {
+      const motivo = 'modo borrador: la optimización queda como propuesta, sin tocar la página publicada';
+      pub = { ok: false, modo: 'intervencion', error: motivo };
+      log(motivo);
+    } else {
     const live = await fetchLivePost(wpCfg, slug, market.wpPostTypes);
     if (!live) {
       pub = { ok: false, modo: 'intervencion', error: 'no se encontró la entrada publicada para actualizar' };
@@ -799,6 +806,7 @@ if (offline) {
         ...(r.error ? { error: r.error } : {}),
         ...(slugCambiado ? { error: `ALERTA: el slug cambió a «${r.slug}»`, slugCambiado: true } : {}),
       };
+    }
     }
   }
   log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
