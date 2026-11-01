@@ -33,7 +33,7 @@ import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
-import { subirMedia, crearEntrada, actualizarEntrada, guardarMetaSeo } from '../src/drafts/publicar.ts';
+import { subirMedia, crearEntrada, actualizarEntrada, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
 import { slugExists } from '../src/drafts/wp-draft.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -731,6 +731,17 @@ if (offline) {
     : { ok: false as const, error: 'sin portada' };
   log(media.ok ? `portada en la biblioteca (id ${media.id})` : `portada NO subida: ${media.error}`);
 
+  // Etiquetas cortas que agrupan el tema: la keyword, el público y las
+  // secundarias más relevantes.
+  const nombresEtiquetas = [
+    contenido.primaryKeyword.replace(/\b\w/g, (m) => m.toUpperCase()),
+    'empresas',
+    'empresario',
+    ...(contenido.secondaryKeywords ?? []).slice(0, 2),
+  ];
+  const etiquetas = await asegurarEtiquetas(wpCfg, nombresEtiquetas);
+  log(`etiquetas: ${etiquetas.length} · ${nombresEtiquetas.join(', ')}`);
+
   if (kind === 'nuevo') {
     // Sin esta comprobación, dos corridas del mismo tema crean dos entradas con
     // el mismo slug: WordPress añade -2 a la segunda y quedan duplicadas.
@@ -750,6 +761,7 @@ if (offline) {
       metaDescripcion: contenido.metaDescription,
       estado: flag('borrador') ? 'draft' : 'publish',
       categorias: categoriaPara(marketId, elegida.c.query),
+      etiquetas,
     });
     pub = {
       ok: r.ok, modo: 'nuevo',
@@ -775,6 +787,7 @@ if (offline) {
         metaTitulo: contenido.title,
         metaDescripcion: contenido.metaDescription,
         categorias: categoriaPara(marketId, elegida.c.query),
+        etiquetas,
       });
       // La URL es intocable: si WordPress devolviera otro slug, se avisa.
       const slugCambiado = Boolean(r.slug && r.slug !== slug);

@@ -222,9 +222,13 @@ export function validateDraft(
     if (h1s.length === 1 && !normalize(h1s[0]!.text).includes(pk)) {
       errors.push('la keyword principal no aparece en el H1');
     }
-    const primerBloque = normalize(stripTags(html).split(/\s+/).slice(0, 150).join(' '));
-    if (!primerBloque.includes(pk)) {
-      errors.push('la keyword principal no aparece en los primeros 150 palabras');
+    // La keyword debe abrir el texto: en la primera frase del primer párrafo,
+    // no «en algún lugar de las primeras 150 palabras». El H1 se excluye para
+    // no darlo por cumplido con el propio título.
+    const cuerpo = stripTags(html.replace(/<h1[\s\S]*?<\/h1>/i, ''));
+    const primeraFrase = normalize((cuerpo.trim().split(/(?<=[.!?])\s/)[0] ?? '').slice(0, 400));
+    if (!primeraFrase.includes(pk)) {
+      errors.push('la keyword principal no aparece en la primera frase del artículo');
     }
     if (!h2s.some((h) => normalize(h.text).includes(pk))) {
       errors.push('ningún H2 contiene la keyword principal');

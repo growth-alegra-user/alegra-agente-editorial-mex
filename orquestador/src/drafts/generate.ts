@@ -37,7 +37,9 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - PÚBLICO: escribe SIEMPRE para el empresario que decide —dueño, CEO, socio—, nunca para el contador ni para el operador administrativo. No digas «tu pyme»; di «tu empresa».
 - OBLIGATORIO: incluye un objeto "ficha" con 2 a 4 datos verificables del tema (cifra o fecha + qué significa). Es la primera pieza visual del artículo y el sistema la coloca entre la introducción y el primer H2. Si un dato no se puede citar, no se pone.
 - LEAD MAGNET: solo si la petición trae una URL de activo verificado. En ese caso incluye "leadMagnet" (título, descripción, 2-4 viñetas y texto del botón). Si NO trae URL, omite el objeto y no menciones descargas, checklists, plantillas ni calculadoras en el texto.
-- Al menos 4 H2; los H3 solo dentro de un H2 y después de él.
+- Al menos 5 H2; los H3 solo dentro de un H2 y después de él.
+- Al menos 2 bloques estructurados en el cuerpo (tabla comparativa, pasos numerados o #TipAlegra): el texto no puede ser párrafos corridos.
+- La primera frase del primer párrafo (después del título) debe contener la keyword principal de forma literal.
 - La keyword principal debe aparecer en el title, en la meta description, en el H1, en los primeros 150 caracteres del texto y en al menos un H2.
 - Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
 - 900 a 1400 palabras en total.

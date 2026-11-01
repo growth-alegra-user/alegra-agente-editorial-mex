@@ -79,8 +79,16 @@ const RULES: Rule[] = [
   {
     method: 'GET',
     host: 'blog.alegra.com',
-    pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/(posts|pages|glosario|descargables|types|categories)$/,
+    pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/(posts|pages|glosario|descargables|types|categories|tags)$/,
     reason: 'Inventario de WordPress (lectura)',
+  },
+  // WordPress — etiquetas: buscar antes de crear, para no llenar el sitio de
+  // términos repetidos.
+  {
+    method: 'POST',
+    host: 'blog.alegra.com',
+    pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/tags$/,
+    reason: 'Crear una etiqueta que no existía',
   },
   // WordPress — creación de BORRADOR para artículos nuevos. Nada más se permite.
   {

@@ -84,8 +84,10 @@ export type CompletenessResult = {
  * recibe estos mensajes como correcciones accionables.
  */
 const EXIGENCIAS: Record<ArticleShape, { secciones: number; faqs: number; interlinks: number; activo: boolean }> = {
-  pilar: { secciones: 6, faqs: 4, interlinks: 3, activo: true },
-  satelite: { secciones: 3, faqs: 2, interlinks: 1, activo: false },
+  pilar: { secciones: 7, faqs: 5, interlinks: 3, activo: true },
+  // Un satélite con tres secciones no cubre la intención: el lector se va a la
+  // competencia. Cinco secciones es el mínimo para posicionar un tema concreto.
+  satelite: { secciones: 5, faqs: 3, interlinks: 2, activo: false },
 };
 
 export function checkCompleteness(
@@ -117,6 +119,13 @@ export function checkCompleteness(
   const tieneActivo = d.sections.some((s) => s.component && ['table', 'steps', 'tip'].includes(s.component.type));
   if (req.activo && !tieneActivo) {
     missing.push('un pilar necesita un activo diferencial en el cuerpo: tabla comparativa, pasos o #TipAlegra');
+  }
+
+  // Tarjetas que estructuran el texto: sin ellas son párrafos corridos.
+  const tarjetas = d.sections.filter((s) => s.component && ['table', 'steps', 'tip', 'cards'].includes(s.component.type)).length;
+  const minimoTarjetas = req.activo ? 3 : 2;
+  if (tarjetas < minimoTarjetas) {
+    missing.push(`faltan tarjetas que estructuren el texto: ${minimoTarjetas} como mínimo (tiene ${tarjetas})`);
   }
 
   if (!d.ficha || d.ficha.items.length < 2) {

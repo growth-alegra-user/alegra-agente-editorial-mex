@@ -63,6 +63,7 @@ type Campos = {
   estado?: 'publish' | 'draft';
   slug?: string;
   categorias?: number[];
+  etiquetas?: number[];
 };
 
 function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, unknown> {
@@ -74,6 +75,7 @@ function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, u
   };
   if (c.mediaId) body.featured_media = c.mediaId;
   if (c.categorias && c.categorias.length > 0) body.categories = c.categorias;
+  if (c.etiquetas && c.etiquetas.length > 0) body.tags = c.etiquetas;
   if (conSlug && c.slug) body.slug = c.slug;
   if (conMeta && (c.metaTitulo || c.metaDescripcion)) {
     body.meta = {
@@ -114,6 +116,48 @@ export async function crearEntrada(cfg: WpConfig, c: Campos): Promise<EntradaPub
   } catch (err) {
     return { ok: false, error: `crear: ${(err as Error).message}` };
   }
+}
+
+/**
+ * Etiquetas: busca la que ya existe y solo crea la que falta. Se envían como
+ * «Cufe», «empresas», «empresario»… términos cortos que agrupan el tema.
+ */
+export async function asegurarEtiquetas(cfg: WpConfig, nombres: string[]): Promise<number[]> {
+  const ids: number[] = [];
+  const vistos = new Set<string>();
+  for (const nombre of nombres) {
+    const limpio = nombre.trim().slice(0, 60);
+    if (limpio.length < 3) continue;
+    const clave = limpio.toLowerCase();
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    try {
+      const slug = clave.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      const busqueda = await guardedFetch(`${cfg.baseUrl}/wp-json/wp/v2/tags?slug=${encodeURIComponent(slug)}&per_page=1`, {
+        method: 'GET',
+        headers: auth(cfg),
+      });
+      if (busqueda.ok) {
+        const encontrados = (await busqueda.json()) as Array<{ id?: number }>;
+        if (encontrados[0]?.id) {
+          ids.push(encontrados[0].id);
+          continue;
+        }
+      }
+      const creada = await guardedFetch(`${cfg.baseUrl}/wp-json/wp/v2/tags`, {
+        method: 'POST',
+        headers: { ...auth(cfg), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: limpio }),
+      });
+      if (creada.ok) {
+        const j = (await creada.json()) as { id?: number };
+        if (j.id) ids.push(j.id);
+      }
+    } catch {
+      // Una etiqueta que falla no debe impedir publicar.
+    }
+  }
+  return ids;
 }
 
 /**
