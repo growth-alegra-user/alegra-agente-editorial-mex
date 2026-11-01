@@ -467,7 +467,6 @@ saveState(STATE_PATH, state);
 
 // ── 6. CONTENIDO ────────────────────────────────────────────────────────────
 sep('6. Artículo HTML');
-
 // Herramienta real del mercado: si existe una que encaje, el CTA va ahí y no a
 // una página genérica. Si no existe, el artículo no la promete y se emite una
 // alerta para construirla en Claude.
@@ -506,6 +505,20 @@ if (!draft.ok || !draft.html || !draft.content) {
   await fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
 }
 const contenido = draft.content!;
+
+// Gasto real de la corrida. Sin esto no se puede decidir nada sobre tokens.
+const uso = (draft.llm ?? []).reduce(
+  (a, r) => ({
+    entrada: a.entrada + (r.usage?.promptTokens ?? 0),
+    salida: a.salida + (r.usage?.completionTokens ?? 0),
+    razonamiento: a.razonamiento + (r.usage?.reasoningTokens ?? 0),
+    llamadas: a.llamadas + 1,
+  }),
+  { entrada: 0, salida: 0, razonamiento: 0, llamadas: 0 },
+);
+log(
+  `tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento}) en ${uso.llamadas} llamada(s)`,
+);
 const slug = contenido.slug;
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
@@ -643,6 +656,7 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
     bucket: elegida.bucket,
     sinFuenteVerificada: sinFuente,
     palabras: validacion.metrics.words,
+    tokens: uso,
     validacion: validacion.ok,
     errores: validacion.errors,
     infografia: render.ok ? 'ok' : render.error,
@@ -672,6 +686,7 @@ await avisar([
   `${contenido.title}`,
   `Decisión: ${elegida.decision.toLowerCase()} · forma ${comp.shape}`,
   `${validacion.metrics.words} palabras · validación ${validacion.ok ? 'PASA' : 'FALLA'} · ${research.verified.length} fuente(s) oficial(es)${sinFuente ? ' — SIN VERIFICAR' : ''}`,
+  `Tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento})`,
   `Funnel: ${elegida.funnel} · intentos: ${draft.attempts}`,
   '',
   `Propuesta: ${dir}`,
