@@ -36,7 +36,7 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - OBLIGATORIO: incluye el campo "funnel" con el valor "TOFU", "MOFU" o "BOFU" según la intención real de búsqueda.
 - PÚBLICO: escribe SIEMPRE para el empresario que decide —dueño, CEO, socio—, nunca para el contador ni para el operador administrativo. No digas «tu pyme»; di «tu empresa».
 - OBLIGATORIO: incluye un objeto "ficha" con 2 a 4 datos verificables del tema (cifra o fecha + qué significa). Es la primera pieza visual del artículo y el sistema la coloca entre la introducción y el primer H2. Si un dato no se puede citar, no se pone.
-- OBLIGATORIO: incluye un objeto "leadMagnet" (título, descripción, 2-4 viñetas y texto del botón). Es el activo que convierte lectura en contacto. Debe ser algo que el lector no encuentre listo en otro blog: plantilla, calculadora, checklist con cifras. NO inventes su URL: el sistema la pone.
+- LEAD MAGNET: solo si la petición trae una URL de activo verificado. En ese caso incluye "leadMagnet" (título, descripción, 2-4 viñetas y texto del botón). Si NO trae URL, omite el objeto y no menciones descargas, checklists, plantillas ni calculadoras en el texto.
 - Al menos 4 H2; los H3 solo dentro de un H2 y después de él.
 - La keyword principal debe aparecer en el title, en la meta description, en el H1, en los primeros 150 caracteres del texto y en al menos un H2.
 - Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
@@ -185,6 +185,10 @@ function buildUserPrompt(req: DraftRequest): string {
   return lines.join('\n');
 }
 
+/** Dos intentos: cada reintento cuesta ~13.000 tokens y el diagnóstico ya dice
+ * si el fallo era recuperable (JSON cortado, campo ausente) o no. */
+export const MAX_INTENTOS_REDACCION = 2;
+
 export type DraftResult = {
   ok: boolean;
   content?: DraftContent;
@@ -216,7 +220,7 @@ export async function generateDraft(
   req: DraftRequest,
   completer: typeof complete = complete,
 ): Promise<DraftResult> {
-  const rules = req.rules ?? DEFAULT_RULES;
+  const rules = { ...(req.rules ?? DEFAULT_RULES), requiereLeadMagnet: Boolean(req.leadMagnetUrl) };
   // El slug de la URL publicada es la referencia obligatoria: la URL no cambia.
   const scope: MarketScope = { ...marketScope(req.market), expectedSlug: slugOfUrl(req.alert.url) };
   const llmCalls: LlmResponse[] = [];
@@ -224,10 +228,10 @@ export async function generateDraft(
   let user = buildUserPrompt(req);
   let ultimoError = '';
 
-  for (let intento = 1; intento <= 3; intento += 1) {
-    // Un artículo de ~1.200 palabras no necesita 16.000 tokens de salida: el
-    // exceso invita al modelo a extenderse y multiplica la espera. Y sin señales
-    // de vida, una generación larga parece un cuelgue.
+  for (let intento = 1; intento <= MAX_INTENTOS_REDACCION; intento += 1) {
+    // El alias de este gateway razona antes de escribir: con un techo bajo se
+    // gasta todo el presupuesto pensando y devuelve el JSON cortado o vacío
+    // (finish=length). El techo debe cubrir razonamiento + artículo.
     const t0 = Date.now();
     console.log(`  intento ${intento}/3 · pidiendo el artículo al modelo…`);
     const latido = setInterval(() => {
@@ -239,10 +243,10 @@ export async function generateDraft(
       res = await completer(cfg, {
         system: SYSTEM,
         user,
-        level: 'high',
+        level: 'low',
         json: true,
         temperature: 0.4,
-        maxTokens: 8000,
+        maxTokens: 24000,
       });
     } finally {
       clearInterval(latido);
@@ -254,7 +258,18 @@ export async function generateDraft(
 
     const parsed = extractJson(res.text);
     if (!isDraftContent(parsed)) {
-      ultimoError = 'el modelo no devolvió la estructura esperada';
+      // Sin esto, «no devolvió la estructura esperada» no dice nada: puede ser
+      // JSON cortado por el límite de tokens, markdown alrededor, o un campo
+      // obligatorio ausente. Se registra lo que haga falta para distinguirlo.
+      const t = res.text ?? '';
+      const claves =
+        parsed && typeof parsed === 'object' ? Object.keys(parsed as object).join(',') : typeof parsed;
+      console.log(
+        `  respuesta no válida · finish=${res.finishReason ?? '?'} · ${t.length} caracteres · claves: [${claves.slice(0, 200)}]`,
+      );
+      console.log(`  final de la respuesta: ${t.slice(-160).replace(/\s+/g, ' ')}`);
+      ultimoError =
+        `el modelo no devolvió la estructura esperada (finish=${res.finishReason ?? '?'}, ${t.length} caracteres, claves: ${claves.slice(0, 120)})`;
       user = `${buildUserPrompt(req)}\n\nCORRECCIÓN OBLIGATORIA: la respuesta anterior no fue JSON válido con la forma pedida. Devuelve solo el objeto JSON.`;
       continue;
     }
@@ -264,7 +279,7 @@ export async function generateDraft(
 
     // Completitud: se exige por estructura según la forma (pilar o satélite),
     // no por número de caracteres. El conteo se informa, no decide.
-    const comp = checkCompleteness(parsed, html);
+    const comp = checkCompleteness(parsed, html, { requiereLeadMagnet: Boolean(req.leadMagnetUrl) });
     for (const m of comp.missing) validation.errors.push(`completitud (${comp.shape}): ${m}`);
     // Sin esta línea los errores quedaban en la lista pero `ok` seguía en true:
     // el modelo nunca recibía la corrección y el borrador incompleto pasaba.
@@ -300,6 +315,7 @@ CORRECCIÓN OBLIGATORIA. El borrador anterior no pasó la validación con estos 
 Cómo corregir:
 1. Si una keyword secundaria no aparece en el cuerpo, úsala literalmente en un párrafo o elimínala de "secondaryKeywords" (dejando al menos 2). No la dejes declarada sin usar.
 1b. Si el error dice que la keyword no está en la meta description, reescribe "metaDescription" para que la contenga de forma literal, sin pasar de 155 caracteres.
+1c. Respeta las medidas: "title" entre 45 y 65 caracteres; "metaDescription" entre 130 y 165. Recorta o amplía sin perder la keyword.
 2. Si sobran componentes, elimina los que no aporten valor. El interlink y la nota fiscal tienen prioridad.
 3. Si falta un enlace interno, añade el componente interlink con una URL de la lista.
 4. Si el texto se queda corto, desarrolla las secciones existentes; no añadas secciones de relleno.
@@ -309,5 +325,5 @@ Cómo corregir:
 Devuelve el JSON completo, corregido.`;
   }
 
-  return { ok: false, attempts: 3, error: ultimoError, llm: llmCalls };
+  return { ok: false, attempts: MAX_INTENTOS_REDACCION, error: ultimoError, llm: llmCalls };
 }

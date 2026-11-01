@@ -77,6 +77,9 @@ type ChatResponse = {
   error?: { message?: string; type?: string; code?: string };
 };
 
+/** null = aún no se sabe si el gateway acepta reasoning_effort. */
+let soportaRazonamiento: boolean | null = null;
+
 export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResponse> {
   const started = Date.now();
   // Sin límite de tiempo, una respuesta que nunca llega deja la corrida
@@ -97,14 +100,33 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
   if (req.maxTokens) body.max_tokens = req.maxTokens;
   if (req.json) body.response_format = { type: 'json_object' };
 
-  let res: Response;
-  try {
-    res = await guardedFetch(`${cfg.baseUrl}/chat/completions`, {
+  const enviar = async (conRazonamiento: boolean): Promise<Response> => {
+    const cuerpo = { ...body };
+    if (conRazonamiento && req.level) {
+      cuerpo.reasoning_effort = req.level === 'xhigh' ? 'high' : req.level;
+    }
+    return guardedFetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(cuerpo),
       signal: control.signal,
     });
+  };
+
+  let res: Response;
+  let text: string;
+  try {
+    res = await enviar(soportaRazonamiento !== false);
+    text = await res.text();
+    // Si el gateway no conoce reasoning_effort responde 400. Se reintenta una
+    // sola vez sin el parámetro y se recuerda para el resto del proceso.
+    if (!res.ok && soportaRazonamiento === null && (res.status === 400 || res.status === 422) && /reasoning/i.test(text)) {
+      soportaRazonamiento = false;
+      res = await enviar(false);
+      text = await res.text();
+    } else if (res.ok && req.level) {
+      soportaRazonamiento = true;
+    }
   } catch (err) {
     clearTimeout(alarma);
     const abortado = (err as Error).name === 'AbortError' || /aborted/i.test((err as Error).message);
@@ -120,7 +142,6 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
   clearTimeout(alarma);
 
   const latencyMs = Date.now() - started;
-  const text = await res.text();
 
   // El alias inexistente solo se diagnostica cuando la petición falló. Mirar el
   // cuerpo de una respuesta 200 hacía que un artículo que mencionara «model not
