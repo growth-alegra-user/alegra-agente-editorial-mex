@@ -322,7 +322,7 @@ Cómo corregir:
 2. Si sobran componentes, elimina los que no aporten valor. El interlink y la nota fiscal tienen prioridad.
 3. Si falta un enlace interno, añade el componente interlink con una URL de la lista.
 3b. Si faltan tarjetas que estructuren el texto, añade "component" a secciones que no lo tengan: 'table' con al menos dos filas, 'steps' con al menos tres pasos, o 'tip'. Cada tarjeta va en una sección DISTINTA y no sustituye a los párrafos.
-4. Si el texto se queda corto, desarrolla las secciones existentes; no añadas secciones de relleno.
+4. Si el texto se queda corto, desarrolla las secciones existentes: añade un párrafo de al menos 60 palabras en las dos secciones más flojas hasta pasar de 900 palabras. No añadas secciones de relleno.
 5. Si el error dice que faltan secciones para la forma declarada, añade H2 con intención propia (no relleno) hasta cumplir, o declara "articleType": "satelite" si la cobertura real es de una consulta concreta.
 6. Si faltan enlaces internos, añade el componente interlink con URLs reales de la lista hasta llegar al mínimo de la forma.
 
