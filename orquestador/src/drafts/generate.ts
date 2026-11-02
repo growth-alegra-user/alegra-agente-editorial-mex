@@ -12,7 +12,7 @@ import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness } from './completeness.ts';
-import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings } from './seo.ts';
+import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, normalize, stripTags } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
 
 const SYSTEM = `Eres redactor SEO/AEO senior del blog de Inteligencia Empresarial de Alegra.
@@ -275,6 +275,17 @@ export async function generateDraft(
         `el modelo no devolvió la estructura esperada (finish=${res.finishReason ?? '?'}, ${t.length} caracteres, claves: ${claves.slice(0, 120)})`;
       user = `${buildUserPrompt(req)}\n\nCORRECCIÓN OBLIGATORIA: la respuesta anterior no fue JSON válido con la forma pedida. Devuelve solo el objeto JSON.`;
       continue;
+    }
+
+    // Solo se declaran las keywords secundarias que el texto usa de verdad. Si
+    // el modelo declara «nota de entrega Venezuela» y escribe «nota de entrega»,
+    // el artículo se rechazaba por una promesa que el propio texto no hacía.
+    const cuerpoPlano = normalize(stripTags(renderDraft(parsed, {})));
+    const usadas = (parsed.secondaryKeywords ?? []).filter((k) => cuerpoPlano.includes(normalize(k)));
+    const descartadas = (parsed.secondaryKeywords ?? []).filter((k) => !usadas.includes(k));
+    if (descartadas.length > 0 && usadas.length >= 2) {
+      console.log(`  keywords secundarias no usadas, se descartan del contrato: ${descartadas.join(', ')}`);
+      parsed.secondaryKeywords = usadas;
     }
 
     const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
