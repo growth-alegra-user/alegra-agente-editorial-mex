@@ -29,8 +29,9 @@ export function construirPrompt(c: Ctx): string {
     `Escena: ${escena} en ${c.pais}.`,
     'Personas latinoamericanas reales, ropa de trabajo cotidiana, gestos naturales.',
     'Composición horizontal con aire libre a la izquierda para titular.',
-    'PROHIBIDO: texto, letras, números, logotipos, marcas de agua, interfaces,',
-    'pantallas con datos, collages, ilustración, caricatura, estilo 3D.',
+    'PROHIBIDO: texto, letras, números, logotipos, marcas de agua, banderas,',
+    'escudos, símbolos patrios, interfaces, pantallas con datos, collages,',
+    'ilustración, caricatura, estilo 3D.',
   ].join(' ');
 }
 
@@ -64,7 +65,11 @@ export async function generarFotoPortada(
 ): Promise<FotoPortada> {
   const prompt = construirPrompt(ctx);
   try {
-    const res = await guardedFetch(`${cfg.baseUrl.replace(/\/+$/, '')}/v1/images/generations`, {
+    // LITELLM_BASE_URL ya termina en /v1: concatenar otro /v1 daba 404 con la
+    // ruta duplicada y la portada caía en la gráfica con texto.
+    const base = cfg.baseUrl.replace(/\/+$/, '');
+    const url = /\/v1$/.test(base) ? `${base}/images/generations` : `${base}/v1/images/generations`;
+    const res = await guardedFetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: MODELO_IMAGEN, prompt, size: '1536x1024', n: 1 }),

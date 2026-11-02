@@ -33,6 +33,7 @@ import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
+import { revisarHtml } from '../src/drafts/integridad.ts';
 import { subirMedia, crearEntrada, actualizarEntrada, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
 import { slugExists } from '../src/drafts/wp-draft.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
@@ -599,47 +600,56 @@ const alertaHerramienta = herramienta
 // entrada salga con portada, no solo con la infografía cuadrada.
 mkdirSync(dir, { recursive: true });
 
-// Portada: foto real generada con alegra-image (sin letras, sin logos). Si el
-// modelo de imagen falla, queda la pieza gráfica como respaldo para no perder
-// la publicación.
-const foto = offline
-  ? { ok: false as const, error: 'modo offline' }
-  : await generarFotoPortada(
-      {
-        titulo: contenido.h1,
-        tema: elegida.c.query,
-        pais: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
-      },
+// Portada: foto real generada con alegra-image (sin letras, sin logos).
+// Solo para contenido nuevo; en una optimización se respeta la que ya tiene.
+const necesitaPortada = kind === 'nuevo';
+
+// Foto solo para contenido nuevo. En una optimización se conserva la imagen
+// destacada que ya tiene la entrada: cambiarla no es parte del trabajo.
+let foto: { ok: boolean; error?: string } = { ok: false, error: 'la entrada ya tiene su imagen de portada' };
+if (necesitaPortada && !offline) {
+  const primero = await generarFotoPortada(
+    { titulo: contenido.h1, tema: elegida.c.query, pais: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase() },
+    join(dir, 'portada.png'),
+    cfgLlm,
+  );
+  if (primero.ok) {
+    foto = primero;
+  } else {
+    log(`portada: primer intento falló (${primero.error}); se reintenta`);
+    const segundo = await generarFotoPortada(
+      { titulo: contenido.h1, tema: elegida.c.query, pais: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase() },
       join(dir, 'portada.png'),
       cfgLlm,
     );
+    foto = segundo;
+    if (!segundo.ok) {
+      // Nunca se publica un artículo sin portada.
+      await fallar('portada', new Error(`no se pudo generar la foto de portada: ${segundo.error}. No se publica nada.`), 'necesita_datos');
+    }
+  }
+  log(`portada: foto generada`);
+}
 
-const portada = foto.ok
-  ? { ok: true as const, width: 1536, height: 1024, png: join(dir, 'portada.png') }
-  : renderPortada(
-      writePortadaHtml(join(dir, 'portada.html'), {
-        title: contenido.h1,
-        kicker: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
-        market: market.currency,
-      }),
-      join(dir, 'portada.png'),
-    );
+const portada = foto.ok ? { ok: true as const, width: 1536, height: 1024 } : { ok: false as const };
 
-let htmlFinal = draft.html!;
-if (portada.ok) {
-  htmlFinal = htmlFinal.replace(
+// La figura solo va en la copia local (ahí el archivo está al lado). En
+// WordPress la imagen destacada ya la coloca el tema: dentro del contenido
+// quedaría duplicada y con una ruta relativa rota.
+let htmlLocal = draft.html!;
+if (foto.ok) {
+  htmlLocal = htmlLocal.replace(
     '</h1>',
     `</h1>\n<figure class="ie-hero"><img src="portada.png" alt="${contenido.h1.replace(/"/g, '&quot;')}" width="1200" height="630" loading="eager"></figure>`,
   );
-  log(`portada: ${foto.ok ? 'foto generada' : 'gráfica de respaldo'} ${portada.width}×${portada.height}`);
-} else {
-  log(`portada: no se pudo generar (${portada.error})`);
 }
 
 // En WordPress el título lo imprime el tema. Si el contenido lleva su propio H1
 // salen dos títulos: se quita solo en la copia que se publica.
-const htmlPublicacion = htmlFinal.replace(/<h1[\s\S]*?<\/h1>\s*/i, '');
-writeFileSync(join(dir, 'articulo.html'), htmlFinal, 'utf8');
+const htmlPublicacion = htmlLocal
+  .replace(/<h1[\s\S]*?<\/h1>\s*/i, '')
+  .replace(/<figure class="ie-hero">[\s\S]*?<\/figure>\s*/gi, '');
+writeFileSync(join(dir, 'articulo.html'), htmlLocal, 'utf8');
 writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
 writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
 
@@ -716,6 +726,13 @@ writeFileSync(join(dir, 'PROPUESTA.md'), propuesta, 'utf8');
 
 // ── 8. PUBLICACIÓN EN WORDPRESS ─────────────────────────────────────────────
 sep('8. Publicación');
+
+// Nada se publica con el HTML roto: un bloque sin cerrar rompe el tema entero.
+const integridad = revisarHtml(htmlPublicacion);
+if (!integridad.ok) {
+  log(`HTML NO íntegro: ${integridad.problemas.join(' · ')}`);
+  await fallar('integridad', new Error(`el HTML no está íntegro: ${integridad.problemas.join(' | ')}`));
+}
 type Pub = { ok: boolean; modo: string; postId?: number; link?: string; estado?: string; error?: string; mediaId?: number; slugCambiado?: boolean };
 let pub: Pub | null = null;
 
@@ -726,9 +743,9 @@ if (offline) {
 } else if (!wpCfg) {
   log('sin credenciales de WordPress: no se publica');
 } else {
-  const media = portada.ok
+  const media = necesitaPortada && foto.ok
     ? await subirMedia(wpCfg, join(dir, 'portada.png'), contenido.title)
-    : { ok: false as const, error: 'sin portada' };
+    : { ok: false as const, error: 'la entrada conserva su imagen destacada' };
   log(media.ok ? `portada en la biblioteca (id ${media.id})` : `portada NO subida: ${media.error}`);
 
   // Etiquetas cortas que agrupan el tema: la keyword, el público y las
