@@ -617,29 +617,38 @@ const foto = offline
 const portada = foto.ok
   ? { ok: true as const, width: 1536, height: 1024, png: join(dir, 'portada.png') }
   : renderPortada(
-      writePortadaHtml(join(dir, 'portada.html'), {
+      writePortadaHtml(join(dir, 'portada-grafica.html'), {
         title: contenido.h1,
         kicker: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
         market: market.currency,
       }),
-      join(dir, 'portada.png'),
+      join(dir, 'portada-grafica.png'),
     );
 
-let htmlFinal = draft.html!;
+if (!foto.ok) {
+  // La portada NUNCA lleva letras: si la foto falla no se publica una gráfica
+  // con texto como imagen destacada. Se avisa y se publica sin imagen.
+  log(`foto de portada NO generada: ${foto.error}`);
+  log('la entrada se publicará SIN imagen destacada antes que con una portada con letras');
+}
+
+// La figura solo va en la copia local (ahí el archivo está al lado). En
+// WordPress la imagen destacada ya la coloca el tema: dentro del contenido
+// quedaría duplicada y con una ruta relativa rota.
+let htmlLocal = draft.html!;
 if (portada.ok) {
-  htmlFinal = htmlFinal.replace(
+  htmlLocal = htmlLocal.replace(
     '</h1>',
     `</h1>\n<figure class="ie-hero"><img src="portada.png" alt="${contenido.h1.replace(/"/g, '&quot;')}" width="1200" height="630" loading="eager"></figure>`,
   );
-  log(`portada: ${foto.ok ? 'foto generada' : 'gráfica de respaldo'} ${portada.width}×${portada.height}`);
-} else {
-  log(`portada: no se pudo generar (${portada.error})`);
 }
 
 // En WordPress el título lo imprime el tema. Si el contenido lleva su propio H1
 // salen dos títulos: se quita solo en la copia que se publica.
-const htmlPublicacion = htmlFinal.replace(/<h1[\s\S]*?<\/h1>\s*/i, '');
-writeFileSync(join(dir, 'articulo.html'), htmlFinal, 'utf8');
+const htmlPublicacion = htmlLocal
+  .replace(/<h1[\s\S]*?<\/h1>\s*/i, '')
+  .replace(/<figure class="ie-hero">[\s\S]*?<\/figure>\s*/gi, '');
+writeFileSync(join(dir, 'articulo.html'), htmlLocal, 'utf8');
 writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
 writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
 
@@ -726,7 +735,7 @@ if (offline) {
 } else if (!wpCfg) {
   log('sin credenciales de WordPress: no se publica');
 } else {
-  const media = portada.ok
+  const media = foto.ok
     ? await subirMedia(wpCfg, join(dir, 'portada.png'), contenido.title)
     : { ok: false as const, error: 'sin portada' };
   log(media.ok ? `portada en la biblioteca (id ${media.id})` : `portada NO subida: ${media.error}`);
