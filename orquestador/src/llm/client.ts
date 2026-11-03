@@ -143,6 +143,28 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
 
   const latencyMs = Date.now() - started;
 
+  // Un 5xx del gateway no es culpa del prompt: se reintenta sin gastar tokens.
+  // Antes se devolvía la página HTML de error como si fuera el motivo.
+  let reintentosRed = 0;
+  while (!res.ok && res.status >= 500 && reintentosRed < 3) {
+    reintentosRed += 1;
+    const espera = 15000 * reintentosRed;
+    console.log(`  gateway ${res.status}: se reintenta en ${espera / 1000} s`);
+    await new Promise((r) => setTimeout(r, espera));
+    res = await enviar(soportaRazonamiento !== false);
+    text = await res.text();
+  }
+
+  if (!res.ok && res.status >= 500) {
+    return {
+      ok: false,
+      text: '',
+      latencyMs: Date.now() - started,
+      error: `el gateway no respondió (HTTP ${res.status}) tras ${reintentosRed} reintento(s). No es un fallo del artículo: vuelve a intentarlo.`,
+      httpStatus: res.status,
+    };
+  }
+
   // El alias inexistente solo se diagnostica cuando la petición falló. Mirar el
   // cuerpo de una respuesta 200 hacía que un artículo que mencionara «model not
   // found» se confundiera con un alias ausente.

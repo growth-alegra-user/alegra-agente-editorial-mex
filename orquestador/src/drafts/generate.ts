@@ -42,7 +42,7 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - La primera frase del primer párrafo (después del título) debe contener la keyword principal de forma literal.
 - La keyword principal debe aparecer en el title, en la meta description, en el H1, en la PRIMERA FRASE del primer párrafo y en al menos un H2.
 - Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
-- 900 a 1400 palabras en total.
+- 900 a 1200 palabras en total.
 - Entre 2 y 5 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual.
 - OBLIGATORIO: al menos DOS tarjetas que estructuren el texto, es decir, dos componentes de tipo "table", "steps", "tip" o "cards" en secciones DISTINTAS. Un artículo sin tarjetas se rechaza.
 - OBLIGATORIO: al menos uno de esos componentes debe ser "interlink" apuntando a una de las URLS INTERNAS listadas. Sin enlace interno el artículo se rechaza. Si tienes que elegir, el interlink no se sacrifica.
@@ -249,7 +249,7 @@ export async function generateDraft(
         level: 'low',
         json: true,
         temperature: 0.4,
-        maxTokens: 24000,
+        maxTokens: 14000,
       });
     } finally {
       clearInterval(latido);
@@ -286,6 +286,27 @@ export async function generateDraft(
     if (descartadas.length > 0 && usadas.length >= 2) {
       console.log(`  keywords secundarias no usadas, se descartan del contrato: ${descartadas.join(', ')}`);
       parsed.secondaryKeywords = usadas;
+    }
+
+    // Saneado previo: el modelo a veces escribe la sección de FAQ a mano (el
+    // sistema ya la construye desde "faqs") o añade componentes de más. Se
+    // corrige antes de validar en vez de rechazar un artículo que se puede
+    // arreglar solo.
+    const faqManual = parsed.sections.filter((s) => /preguntas frecuentes|faq/i.test(s.h2));
+    if (faqManual.length > 0) {
+      console.log(`  se quita la sección de FAQ escrita a mano: ${faqManual.map((s) => s.h2).join(', ')}`);
+      parsed.sections = parsed.sections.filter((s) => !faqManual.includes(s));
+    }
+    const conComponente = parsed.sections.filter((s) => s.component);
+    if (conComponente.length > rules.maxComponents) {
+      // Se conservan las tarjetas que estructuran (tabla, pasos, tip, cards) y
+      // se descartan primero los extras de menor valor.
+      const valor = (t: string) => (['table', 'steps', 'tip', 'cards'].includes(t) ? 0 : 1);
+      const sobrantes = [...conComponente]
+        .sort((a, b) => valor(b.component!.type) - valor(a.component!.type))
+        .slice(0, conComponente.length - rules.maxComponents);
+      console.log(`  se quitan ${sobrantes.length} componente(s) de más: ${sobrantes.map((s) => s.component!.type).join(', ')}`);
+      for (const s of sobrantes) delete s.component;
     }
 
     const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
