@@ -42,7 +42,7 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - La primera frase del primer párrafo (después del título) debe contener la keyword principal de forma literal.
 - La keyword principal debe aparecer en el title, en la meta description, en el H1, en la PRIMERA FRASE del primer párrafo y en al menos un H2.
 - Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
-- 900 a 1400 palabras en total.
+- 900 a 1200 palabras en total.
 - Entre 2 y 5 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual.
 - OBLIGATORIO: al menos DOS tarjetas que estructuren el texto, es decir, dos componentes de tipo "table", "steps", "tip" o "cards" en secciones DISTINTAS. Un artículo sin tarjetas se rechaza.
 - OBLIGATORIO: al menos uno de esos componentes debe ser "interlink" apuntando a una de las URLS INTERNAS listadas. Sin enlace interno el artículo se rechaza. Si tienes que elegir, el interlink no se sacrifica.
@@ -249,7 +249,7 @@ export async function generateDraft(
         level: 'low',
         json: true,
         temperature: 0.4,
-        maxTokens: 24000,
+        maxTokens: 14000,
       });
     } finally {
       clearInterval(latido);

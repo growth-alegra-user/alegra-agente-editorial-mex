@@ -146,7 +146,7 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
   // Un 5xx del gateway no es culpa del prompt: se reintenta sin gastar tokens.
   // Antes se devolvía la página HTML de error como si fuera el motivo.
   let reintentosRed = 0;
-  while (!res.ok && res.status >= 500 && reintentosRed < 2) {
+  while (!res.ok && res.status >= 500 && reintentosRed < 3) {
     reintentosRed += 1;
     const espera = 15000 * reintentosRed;
     console.log(`  gateway ${res.status}: se reintenta en ${espera / 1000} s`);
