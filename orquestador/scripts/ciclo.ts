@@ -134,7 +134,7 @@ const log = (m: string): void => console.log(m);
 const sep = (t: string): void => console.log(`\n─ ${t} ${'─'.repeat(Math.max(0, 66 - t.length))}`);
 
 log(`CICLO · ${market.countryCode} · ${new Date().toISOString()}`);
-log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: DESACTIVADAS (dry)`);
+log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: ${offline ? 'desactivadas (offline)' : flag('borrador') ? 'solo contenido nuevo, en borrador' : 'activas (publica al validar)'}`);
 if (offline) log(`modo OFFLINE: sin DataForSEO ni modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
 
 // ── 1. DETECCIÓN ────────────────────────────────────────────────────────────
