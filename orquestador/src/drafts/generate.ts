@@ -43,7 +43,7 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - La keyword principal debe aparecer en el title, en la meta description, en el H1, en la PRIMERA FRASE del primer párrafo y en al menos un H2.
 - Cada keyword secundaria debe aparecer LITERALMENTE al menos una vez en el cuerpo (misma forma, con o sin acentos). Elige 2 o 3 y úsalas de verdad; si no las vas a usar, no las declares.
 - 900 a 1200 palabras en total.
-- Entre 2 y 5 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual.
+- Entre 2 y 10 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual.
 - OBLIGATORIO: al menos DOS tarjetas que estructuren el texto, es decir, dos componentes de tipo "table", "steps", "tip" o "cards" en secciones DISTINTAS. Un artículo sin tarjetas se rechaza.
 - OBLIGATORIO: DOS componentes "interlink" apuntando a dos URLS INTERNAS distintas de la lista. Con uno solo el artículo se rechaza. Si tienes que elegir, los interlinks no se sacrifican.
 - NO escribas una sección de "Preguntas frecuentes": el sistema la construye al final con el campo "faqs". Escribirla a mano duplica la sección y el artículo se rechaza.
@@ -307,6 +307,13 @@ export async function generateDraft(
         .slice(0, conComponente.length - rules.maxComponents);
       console.log(`  se quitan ${sobrantes.length} componente(s) de más: ${sobrantes.map((s) => s.component!.type).join(', ')}`);
       for (const s of sobrantes) delete s.component;
+    }
+
+    // Si el modelo declara pilar pero la pieza tiene estructura de satélite, se
+    // reclasifica: rechazarla por un rótulo deja fuera un artículo correcto.
+    if (parsed.articleType === 'pilar' && (parsed.sections.length < 7 || parsed.faqs.length < 5)) {
+      console.log(`  forma: declarada pilar, estructura de satélite (${parsed.sections.length} secciones, ${parsed.faqs.length} FAQ) → se reclasifica`);
+      parsed.articleType = 'satelite';
     }
 
     // Enlaces internos: si faltan, se añaden desde la lista que ya se le dio al
