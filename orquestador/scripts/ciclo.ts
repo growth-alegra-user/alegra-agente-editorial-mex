@@ -89,7 +89,7 @@ function categoriaPara(marketId: string, tema: string): number[] {
 const offline = flag('offline');
 
 /**
- * Modo sin coste: usa un fixture guardado en vez de llamar a DataForSEO o al
+ * Modo sin coste: usa un fixture guardado en vez de llamar a Ahrefs, Search Console o al
  * modelo. Sirve para probar la cadena completa sin gastar unidades ni tokens.
  */
 type CicloFixture = {
@@ -139,7 +139,7 @@ const sep = (t: string): void => console.log(`\n─ ${t} ${'─'.repeat(Math.max
 
 log(`CICLO · ${market.countryCode} · ${new Date().toISOString()}`);
 log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: ${offline ? 'desactivadas (offline)' : flag('borrador') ? 'solo contenido nuevo, en borrador' : 'activas (publica al validar)'}`);
-if (offline) log(`modo OFFLINE: sin DataForSEO ni modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
+if (offline) log(`modo OFFLINE: sin Ahrefs, sin Search Console y sin modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
 
 // ── 1. DETECCIÓN ────────────────────────────────────────────────────────────
 sep('1. Detección');
@@ -178,7 +178,7 @@ type C = { query: string; impressions: number; clicks: number; ctr: number };
 
 // Temas propuestos a mano (--tema="...") para producir contenido NUEVO: no
 // vienen de Search Console porque todavía no existe una página que los rankee.
-// Su demanda se comprueba después con DataForSEO y su cobertura con el SERP.
+// Su demanda se comprueba después con Ahrefs y su cobertura con el inventario.
 const temasNuevos = process.argv.slice(2)
   .filter((a) => a.startsWith('--tema='))
   .map((a) => a.slice('--tema='.length).trim())
@@ -219,7 +219,7 @@ const catalogo = loadTools(join(ROOT, 'config', 'tools'), marketId);
 const oportunidades: Oportunidad[] = [];
 
 // Volumen: UNA sola llamada para todas las candidatas (antes era una por cada
-// una). DataForSEO cobra por petición, no por keyword.
+// una). Ahrefs cobra por petición, no por keyword.
 const volumenes = new Map<string, number | null>();
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
@@ -270,7 +270,7 @@ let serpsPagados = 0;
 for (const c of candidatas) {
   const sinSerp = { items: [] as Array<{ url: string; position: number }>, origen: 'sin SERP' };
   const serp = inventarioResponde(c.query) ? sinSerp : await serpDe(c.query);
-  if (serp.origen === 'DataForSEO' || serp.origen === 'Ahrefs') serpsPagados += 1;
+  if (serp.origen === 'Ahrefs') serpsPagados += 1;
   const volumen = volumenes.get(c.query.toLowerCase()) ?? null;
 
   const cov = checkCoverage({

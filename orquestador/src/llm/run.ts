@@ -1,7 +1,7 @@
 /**
  * Ejecuta la generación de un brief a partir del último reporte de un mercado.
  *
- * No vuelve a consultar GSC, GA4 ni DataForSEO: reutiliza el JSON que ya quedó
+ * No vuelve a consultar GSC, GA4 ni Ahrefs: reutiliza el JSON que ya quedó
  * en `data/reportes/`, así un brief cuesta solo la llamada al modelo.
  */
 

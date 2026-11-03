@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Captura fixtures del ciclo SIN coste: solo WordPress (lectura) y GSC, que son
- * gratuitos. DataForSEO y el modelo NO se llaman: sus respuestas se toman del
+ * gratuitos. Ahrefs, Search Console y el modelo NO se llaman: sus respuestas se toman del
  * último artefacto guardado en data/propuestas/<...>/.
  *
  * Uso: node scripts/capturar-fixtures-ciclo.ts --market=mx --desde=data/propuestas/mx-constancia-de-situacion-fiscal
@@ -75,7 +75,7 @@ if (!existsSync(briefPath) || !existsSync(contenidoPath)) {
 const briefMarkdown = readFileSync(briefPath, 'utf8');
 const draftContent = JSON.parse(readFileSync(contenidoPath, 'utf8'));
 
-// 4. Respuestas de DataForSEO ya registradas en la corrida real
+// 4. Respuestas de Ahrefs ya registradas en la corrida real
 //    (no se vuelven a pedir: cada consulta cuesta unidades).
 const fixture = {
   capturadoEn: now.toISOString(),

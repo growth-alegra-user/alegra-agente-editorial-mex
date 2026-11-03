@@ -36,7 +36,7 @@ export type CriterionInput = Partial<Record<Criterion, number>>;
 /**
  * Convierte una alerta en valores 0..1 por criterio.
  * Los criterios que exigen fuentes que hoy no están conectadas
- * (DataForSEO para volumen, GA4 para leads, WordPress para edad del artículo)
+ * (Ahrefs para volumen, GA4 para leads, WordPress para edad del artículo)
  * se omiten a propósito: quedan como `missingCriteria`, no como cero.
  */
 export type DemandInfo = {
@@ -60,7 +60,7 @@ export const DEMAND_CEILING = 500_000;
 /**
  * Convierte una alerta en valores 0..1 por criterio.
  *
- * La demanda usa volumen de DataForSEO cuando existe. Si no existe, cae a
+ * La demanda usa volumen de Ahrefs cuando existe. Si no existe, cae a
  * impresiones de GSC y lo declara: un proxy nunca se presenta como volumen.
  */
 export function deriveCriteria(
