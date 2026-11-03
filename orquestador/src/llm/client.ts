@@ -15,7 +15,7 @@ import { guardedFetch } from '../connectors/guard.ts';
 export const DEFAULT_BASE_URL = 'https://alegra-litellm.alegra.com/v1';
 export const DEFAULT_ALIAS = 'editorial-core';
 
-export type ReasoningLevel = 'low' | 'medium' | 'high' | 'xhigh';
+export type ReasoningLevel = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 
 export type LlmConfig = {
   baseUrl: string;
@@ -103,7 +103,10 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
   const enviar = async (conRazonamiento: boolean): Promise<Response> => {
     const cuerpo = { ...body };
     if (conRazonamiento && req.level) {
+      // "none" apaga el razonamiento: medido en el gateway, 0 tokens de
+      // pensamiento frente a ~6.500 con el parámetro por defecto.
       cuerpo.reasoning_effort = req.level === 'xhigh' ? 'high' : req.level;
+      if (req.level === 'none') cuerpo.thinking = { type: 'disabled' };
     }
     return guardedFetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',

@@ -69,7 +69,7 @@ test('la NSM satélite sube la cobertura de datos al sumarse a GSC y DataForSEO'
     deriveCriteria(
       alert(),
       market,
-      { volume: 1_000_000, primaryQuery: 'constancia de situacion fiscal', source: 'DATAFORSEO' },
+      { volume: 1_000_000, primaryQuery: 'constancia de situacion fiscal', source: 'AHREFS' },
       { query: 'x', alegraRank: null, paaCount: 3, paaQuestions: [], topDomains: [], costUsd: 0.002 },
       { sessions: 2220, engagedSessions: 1240, engagementRate: 0.56, source: 'GA4' },
     ),

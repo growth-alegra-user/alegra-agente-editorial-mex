@@ -137,7 +137,7 @@ export type ScoreResult = {
 };
 
 export type DataGap = {
-  source: 'GSC' | 'GA4' | 'WORDPRESS' | 'DATAFORSEO' | 'LITELLM';
+  source: 'GSC' | 'GA4' | 'WORDPRESS' | 'AHREFS' | 'LITELLM';
   scope: string;
   reason: 'MISSING_CREDENTIAL' | 'API_ERROR' | 'EMPTY_RESULT' | 'NOT_IMPLEMENTED' | 'RATE_LIMITED' | 'BUDGET_EXCEEDED';
   detail?: string;

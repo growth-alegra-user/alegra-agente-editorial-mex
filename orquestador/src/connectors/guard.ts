@@ -62,18 +62,12 @@ const RULES: Rule[] = [
     pathPattern: /^\/token$/,
     reason: 'Canje de JWT por access token',
   },
-  // DataForSEO — consultas de solo lectura que viajan por POST
-  {
-    method: 'POST',
-    host: 'api.dataforseo.com',
-    pathPattern: /^\/v3\/(keywords_data|dataforseo_labs|serp|on_page|domain_analytics)\/[a-z0-9_/]+\/live[a-z_/]*$/,
-    reason: 'Consulta a DataForSEO (endpoint de lectura /live)',
-  },
+  // Ahrefs — volumen y SERP (solo lectura, GET con token Bearer)
   {
     method: 'GET',
-    host: 'api.dataforseo.com',
-    pathPattern: /^\/v3\/(appendix|serp)\/[a-z0-9_/]+$/,
-    reason: 'Metadatos y localizaciones de DataForSEO',
+    host: 'api.ahrefs.com',
+    pathPattern: /^\/v3\/(keywords-explorer\/overview|serp-overview\/serp-overview)$/,
+    reason: 'Consulta de solo lectura a Ahrefs (volumen y SERP)',
   },
   // WordPress — inventario editorial (solo lectura de contenido publicado)
   {

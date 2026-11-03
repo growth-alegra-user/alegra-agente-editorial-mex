@@ -12,7 +12,7 @@ import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness, classifyShape } from './completeness.ts';
-import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, normalize, stripTags } from './seo.ts';
+import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, countKeyword } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
 
 const SYSTEM = `Eres redactor SEO/AEO senior del blog de Inteligencia Empresarial de Alegra.
@@ -246,7 +246,7 @@ export async function generateDraft(
       res = await completer(cfg, {
         system: SYSTEM,
         user,
-        level: 'low',
+        level: (process.env.EDITORIAL_RAZONAMIENTO as 'none' | 'low' | 'high' | undefined) ?? 'low',
         json: true,
         temperature: 0.4,
         maxTokens: 14000,
@@ -277,11 +277,11 @@ export async function generateDraft(
       continue;
     }
 
-    // Solo se declaran las keywords secundarias que el texto usa de verdad. Si
-    // el modelo declara «nota de entrega Venezuela» y escribe «nota de entrega»,
-    // el artículo se rechazaba por una promesa que el propio texto no hacía.
-    const cuerpoPlano = normalize(stripTags(renderDraft(parsed, {})));
-    const usadas = (parsed.secondaryKeywords ?? []).filter((k) => cuerpoPlano.includes(normalize(k)));
+    // Solo se declaran las keywords secundarias que el texto usa de verdad.
+    // Se mide con la MISMA función que usa el validador: si se midiera distinto,
+    // el artículo se rechazaría por keywords que el propio texto sí contiene.
+    const provisional = renderDraft(parsed, {});
+    const usadas = (parsed.secondaryKeywords ?? []).filter((k) => countKeyword(provisional, k) > 0);
     const descartadas = (parsed.secondaryKeywords ?? []).filter((k) => !usadas.includes(k));
     if (descartadas.length > 0 && usadas.length >= 2) {
       console.log(`  keywords secundarias no usadas, se descartan del contrato: ${descartadas.join(', ')}`);
@@ -338,7 +338,20 @@ export async function generateDraft(
       console.log(`  enlaces internos: ${yaUsadas.size} del modelo + añadidos desde la lista (mínimo ${minimoInterlinks})`);
     }
 
-    const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
+    let html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
+
+    // Si tras el saneado siguen faltando enlaces internos (todas las secciones ya
+    // tienen su tarjeta), se añade un cierre «Sigue leyendo» con URLs reales del
+    // mercado. Es lo que haría un editor, y cumple el mínimo sin inventar nada.
+    const enlaces = () => (html.match(/href="https:\/\/blog\.alegra\.com[^"]*"/g) ?? []).length;
+    if (enlaces() < minimoInterlinks && (req.internalUrls?.length ?? 0) > 0) {
+      const yaEnlazadas = new Set([...html.matchAll(/href="(https:\/\/blog\.alegra\.com[^"]*)"/g)].map((m) => m[1]));
+      const porAnadir = req.internalUrls.filter((u) => !yaEnlazadas.has(u.url)).slice(0, minimoInterlinks - enlaces());
+      if (porAnadir.length > 0) {
+        console.log(`  enlaces internos: se añade «Sigue leyendo» con ${porAnadir.length}`);
+        html += `\n<p><strong>Sigue leyendo:</strong> ${porAnadir.map((u) => `<a href="${u.url}">${u.title}</a>`).join(' · ')}.</p>`;
+      }
+    }
     const validation = validateDraft(html, parsed, scope, rules);
 
     // Completitud: se exige por estructura según la forma (pilar o satélite),

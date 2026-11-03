@@ -51,7 +51,7 @@ function detailBlock(alert: ScoredAlert, index: number): string {
 
   if (alert.demand) {
     lines.push('');
-    if (alert.demand.source === 'DATAFORSEO' && alert.demand.volume !== null) {
+    if (alert.demand.source === 'AHREFS' && alert.demand.volume !== null) {
       lines.push(
         `**Demanda (DataForSEO):** ${alert.demand.volume.toLocaleString('es-MX')} búsquedas/mes para \`${alert.demand.primaryQuery ?? '—'}\``,
       );

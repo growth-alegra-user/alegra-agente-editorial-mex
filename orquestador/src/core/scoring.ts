@@ -43,7 +43,7 @@ export type DemandInfo = {
   /** Volumen mensual de Google Ads. null si no hay dato. */
   volume: number | null;
   primaryQuery: string | null;
-  source: 'DATAFORSEO' | 'GSC_PROXY';
+  source: 'AHREFS' | 'GSC_PROXY';
 };
 
 /** North Star Metric satélite: sesiones y sesiones con interacción. */
@@ -73,7 +73,7 @@ export function deriveCriteria(
   const imp = alert.current.impressions;
   const out: CriterionInput = {};
 
-  if (demand?.source === 'DATAFORSEO' && demand.volume !== null && demand.volume > 0) {
+  if (demand?.source === 'AHREFS' && demand.volume !== null && demand.volume > 0) {
     out.demanda = logScale(demand.volume, DEMAND_CEILING);
   } else {
     out.demanda = logScale(imp, 200_000);

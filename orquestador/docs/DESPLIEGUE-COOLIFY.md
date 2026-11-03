@@ -28,11 +28,15 @@ el ciclo es un trabajo que arranca, produce y muere. Los tres leen y escriben
 
 ```
 LITELLM_BASE_URL            LITELLM_API_KEY        EDITORIAL_MODEL_ALIAS
-GSC_SA_PATH                 DATAFORSEO_LOGIN       DATAFORSEO_PASSWORD
-WP_USER                     WP_APP_PASSWORD        GCHAT_WEBHOOK_URL
-APP_SECRET                  APPROVAL_BASE_URL      APPROVAL_ACTOR
-DATABASE_URL                REDIS_URL              (reservadas; hoy no se usan)
+EDITORIAL_MODEL_ALIAS_ARTICULO                     AHREFS_API_TOKEN
+GSC_SA_PATH                 WP_USER                WP_APP_PASSWORD
+GCHAT_WEBHOOK_URL           APP_SECRET             APPROVAL_BASE_URL
+APPROVAL_ACTOR              DATABASE_URL           REDIS_URL
 ```
+
+Fuentes de datos del agente: **Ahrefs** (volumen, dificultad, SERP) y **Search
+Console** (clics, impresiones, posición). DataForSEO se retiró por completo: no
+hay variables, ni conector, ni host en la lista blanca.
 
 `GSC_SA_PATH` apunta al JSON de la cuenta de servicio: se monta como secreto en
 `/app/secrets/` y **no** se copia dentro de la imagen.

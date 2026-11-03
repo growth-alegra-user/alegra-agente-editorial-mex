@@ -104,9 +104,9 @@ test('la misma página en dos países SÍ son dos ítems', () => {
 });
 
 test('detecta consultas repetidas entre mercados sin fusionar datos', () => {
-  const a = alert({ marketId: 'mx', demand: { volume: 1000, primaryQuery: 'unidad tributaria', source: 'DATAFORSEO' } });
-  const b = alert({ marketId: 've', demand: { volume: 400, primaryQuery: 'unidad tributaria', source: 'DATAFORSEO' } });
-  const c = alert({ marketId: 'pa', demand: { volume: 10, primaryQuery: 'otra cosa', source: 'DATAFORSEO' } });
+  const a = alert({ marketId: 'mx', demand: { volume: 1000, primaryQuery: 'unidad tributaria', source: 'AHREFS' } });
+  const b = alert({ marketId: 've', demand: { volume: 400, primaryQuery: 'unidad tributaria', source: 'AHREFS' } });
+  const c = alert({ marketId: 'pa', demand: { volume: 10, primaryQuery: 'otra cosa', source: 'AHREFS' } });
   const shared = findSharedQueries([run('mx', 'MX', [a]), run('ve', 'VE', [b]), run('pa', 'PA', [c])]);
   assert.equal(shared.length, 1);
   assert.deepEqual(shared[0]!.markets, ['mx', 've']);

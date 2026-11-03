@@ -2,11 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isAllowed, guardedFetch, MutationBlockedError, listRules, OFFICIAL_HOSTS } from '../src/connectors/guard.ts';
 
-test('permite las consultas de lectura de GSC y DataForSEO', () => {
+test('permite las consultas de lectura de GSC y Ahrefs', () => {
   assert.ok(isAllowed('POST', 'https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aalegra.com/searchAnalytics/query').allowed);
-  assert.ok(isAllowed('POST', 'https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live').allowed);
-  assert.ok(isAllowed('POST', 'https://api.dataforseo.com/v3/serp/google/organic/live/advanced').allowed);
+  assert.ok(isAllowed('GET', 'https://api.ahrefs.com/v3/keywords-explorer/overview').allowed);
+  assert.ok(isAllowed('GET', 'https://api.ahrefs.com/v3/serp-overview/serp-overview').allowed);
   assert.ok(isAllowed('POST', 'https://oauth2.googleapis.com/token').allowed);
+});
+
+test('DataForSEO ya no está en la lista: el agente usa Ahrefs y Search Console', () => {
+  assert.equal(isAllowed('POST', 'https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live').allowed, false);
 });
 
 test('WordPress: crear y actualizar contenido sí; nada más', () => {

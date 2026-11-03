@@ -14,7 +14,6 @@ import { classifyUrl } from './core/url-market.ts';
 import { previousWindow, reportingCutoff, windowEndingAt } from './core/periods.ts';
 import { deltaPct } from './core/metrics.ts';
 import { querySearchAnalytics } from './connectors/gsc.ts';
-import { searchVolume, serpOrganic, MAX_WORDS_PER_KEYWORD, type DfsCredentials } from './connectors/dataforseo.ts';
 import { fetchMarketSessions, normalizePagePath } from './connectors/ga4.ts';
 import { fetchInventory, wpConfigFor } from './connectors/wordpress.ts';
 import type { EngagementInfo } from './core/scoring.ts';
@@ -30,12 +29,11 @@ export type RunMarketDeps = {
   now: Date;
   days: number;
   offline: boolean;
-  noDfs: boolean;
+  noDfs?: boolean;
   serpN: number;
   accessToken: string | null;
   /** Token con scope analytics.readonly. null = GA4 no disponible. */
   ga4Token: string | null;
-  creds: DfsCredentials | null;
   /** Presupuesto compartido de la corrida. null = sin límite. */
   budget: Budget | null;
   outDir: string;
@@ -61,7 +59,7 @@ function loadFixtures(marketId: string, which: 'current' | 'previous'): GscRow[]
 }
 
 export async function runMarket(market: Market, deps: RunMarketDeps): Promise<MarketRun> {
-  const { now, days, offline, noDfs, serpN, accessToken, ga4Token, creds, budget, outDir, log } = deps;
+  const { now, days, offline, serpN, accessToken, ga4Token, budget, outDir, log } = deps;
 
   const cutoff = reportingCutoff(now);
   const currentWindow = windowEndingAt(cutoff, days);
@@ -267,164 +265,7 @@ export async function runMarket(market: Market, deps: RunMarketDeps): Promise<Ma
     });
   }
 
-  // ── DataForSEO: volumen + SERP ──────────────────────────────────────────
-  const canSpend = (estimate: number) => budget === null || budget.remaining - estimate > 0;
-
-  if (!offline && !noDfs && creds && accessToken) {
-    if (!canSpend(0.1)) {
-      gaps.push({
-        source: 'DATAFORSEO',
-        scope: `dfs.${market.id}`,
-        reason: 'RATE_LIMITED',
-        detail: 'Presupuesto de la corrida agotado; se omite el enriquecimiento',
-        blocks: ['volumen de búsqueda', 'SERP en vivo', 'criterio AEO'],
-      });
-      log(`  ${market.id}: presupuesto agotado, sin DataForSEO`);
-    } else {
-      try {
-        const pq = await querySearchAnalytics({
-          accessToken,
-          siteUrl: market.gscProperty,
-          window: currentWindow,
-          dimensions: ['page', 'query'],
-          pageContains: market.basePath || '/',
-          rowLimit: 25_000,
-          maxRows: 50_000,
-        });
-
-        const primary = new Map<string, { query: string; impressions: number }>();
-        if (pq.ok) {
-          for (const row of pq.rows) {
-            if (!row.page || !row.query) continue;
-            if (classifyUrl(row.page, [market]).reason !== 'MATCH') continue;
-            const known = primary.get(row.page);
-            if (!known || row.impressions > known.impressions) {
-              primary.set(row.page, { query: row.query, impressions: row.impressions });
-            }
-          }
-        } else {
-          gaps.push({
-            source: 'GSC',
-            scope: `gsc.${market.id}.page_query`,
-            reason: 'API_ERROR',
-            detail: pq.error,
-            blocks: ['consulta principal por página'],
-          });
-        }
-
-        const keywords = [
-          ...new Set(
-            result.alerts
-              .map((a) => primary.get(a.url)?.query)
-              .filter((q): q is string => typeof q === 'string' && q.length > 0),
-          ),
-        ];
-
-        const volume = await searchVolume(keywords, {
-          locationName: market.dfsLocation,
-          languageCode: market.languageCode,
-          creds,
-        });
-        costUsd += volume.cost;
-        if (budget) budget.remaining -= volume.cost;
-
-        if (!volume.ok) {
-          gaps.push({
-            source: 'DATAFORSEO',
-            scope: `dfs.${market.id}.search_volume`,
-            reason: 'API_ERROR',
-            detail: volume.error,
-            blocks: ['volumen de búsqueda'],
-          });
-        }
-        if (volume.skipped.length > 0) {
-          gaps.push({
-            source: 'DATAFORSEO',
-            scope: `dfs.${market.id}.search_volume.skipped`,
-            reason: 'NOT_IMPLEMENTED',
-            detail: `${volume.skipped.length} consultas descartadas por superar ${MAX_WORDS_PER_KEYWORD} palabras (límite del proveedor). Ejemplo: "${volume.skipped[0]}"`,
-            blocks: ['volumen de esas consultas'],
-          });
-        }
-
-        const volumeByKeyword = new Map(volume.rows.map((r) => [r.keyword.toLowerCase(), r.searchVolume]));
-
-        for (const alert of result.alerts) {
-          const p = primary.get(alert.url);
-          if (!p) continue;
-          const vol = volumeByKeyword.get(p.query.toLowerCase()) ?? null;
-          demandByPage.set(alert.url, {
-            volume: vol,
-            primaryQuery: p.query,
-            source: vol !== null && vol > 0 ? 'DATAFORSEO' : 'GSC_PROXY',
-          });
-        }
-
-        // SERP: sólo las primeras N. Cada consulta cuesta, y con 3 ya se ve el patrón.
-        let serpQueries = 0;
-        let serpCost = 0;
-
-        if (serpN > 0) {
-          for (const alert of result.alerts.slice(0, serpN)) {
-            const p = primary.get(alert.url);
-            if (!p) continue;
-            if (!canSpend(0.01)) break;
-
-            const serp = await serpOrganic(p.query, {
-              locationName: market.dfsLocation,
-              languageCode: market.languageCode,
-              creds,
-              depth: 10,
-            });
-            serpCost += serp.cost;
-            if (budget) budget.remaining -= serp.cost;
-            if (!serp.ok) {
-              gaps.push({
-                source: 'DATAFORSEO',
-                scope: `dfs.${market.id}.serp`,
-                reason: 'API_ERROR',
-                detail: serp.error,
-                blocks: ['SERP en vivo', 'criterio AEO'],
-              });
-              break;
-            }
-            serpQueries += 1;
-            const alegra = serp.items.find((i) => i.domain.endsWith('alegra.com'));
-            serpByPage.set(alert.url, {
-              query: p.query,
-              alegraRank: alegra ? alegra.position : null,
-              paaCount: serp.peopleAlsoAsk.length,
-              paaQuestions: serp.peopleAlsoAsk.slice(0, 5),
-              topDomains: [...new Set(serp.items.map((i) => i.domain))].slice(0, 5),
-              costUsd: serp.cost,
-            });
-          }
-        }
-
-        costUsd += serpCost;
-        result.enrichment = {
-          source: 'DATAFORSEO',
-          keywords: keywords.length,
-          withVolume: [...demandByPage.values()].filter((d) => d.source === 'DATAFORSEO').length,
-          costUsd: volume.cost,
-          serpQueries,
-          serpCostUsd: serpCost,
-        };
-
-        log(
-          `  ${market.id}: ${keywords.length} consultas · ${result.enrichment.withVolume} con volumen · SERP ${serpQueries} · $${(volume.cost + serpCost).toFixed(4)}`,
-        );
-      } catch (err) {
-        gaps.push({
-          source: 'DATAFORSEO',
-          scope: `dfs.${market.id}`,
-          reason: 'MISSING_CREDENTIAL',
-          detail: (err as Error).message,
-          blocks: ['volumen de búsqueda'],
-        });
-      }
-    }
-  }
+  // El volumen y el SERP los resuelve Ahrefs en scripts/ciclo.ts.
 
   // Un solo repintado, con todas las fuentes que sí respondieron.
   if (demandByPage.size > 0 || serpByPage.size > 0 || engagementByPage.size > 0) {
