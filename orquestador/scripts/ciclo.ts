@@ -19,6 +19,7 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { readCredentials, searchVolume, serpOrganic } from '../src/connectors/dataforseo.ts';
+import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
@@ -227,10 +228,20 @@ const volumenes = new Map<string, number | null>();
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
 } else {
-  const lote = await searchVolume(candidatas.map((c) => c.query), {
-    locationName: market.dfsLocation, languageCode: market.languageCode, creds,
-  });
-  for (const r of lote.rows) volumenes.set(r.keyword, r.searchVolume);
+  // Ahrefs primero: la cuenta está pagada y da volumen, dificultad y potencial de
+  // tráfico en la misma respuesta. DataForSEO queda como respaldo.
+  const ah = await keywordOverview(candidatas.map((c) => c.query), marketId);
+  if (ah.ok) {
+    for (const r of ah.rows) volumenes.set(r.keyword.toLowerCase(), r.volume);
+    log(`  volumen: Ahrefs · ${ah.rows.length} consulta(s)${ah.units > 0 ? ` · ${ah.units} unidades` : ""}`);
+  } else {
+    log(`  volumen: Ahrefs no respondió (${ah.error}) → se intenta DataForSEO`);
+    const lote = await searchVolume(candidatas.map((c) => c.query), {
+      locationName: market.dfsLocation, languageCode: market.languageCode, creds,
+    });
+    if (!lote.ok) log(`  volumen: DataForSEO tampoco (${(lote.error ?? '').slice(0, 60)}) → se decide sin volumen`);
+    for (const r of lote.rows) volumenes.set(r.keyword.toLowerCase(), r.searchVolume);
+  }
 }
 
 // SERP: se pide solo cuando hace falta. Si el inventario del blog ya responde a
@@ -249,6 +260,11 @@ const serpDe = async (query: string): Promise<{ items: Array<{ url: string; posi
     if (Date.now() - guardado.at < TTL_SERP) return { items: guardado.items, origen: 'caché' };
   } catch { /* sin caché previa */ }
 
+  const ah = await serpTop(query, marketId);
+  if (ah.ok && ah.rows.length > 0) {
+    writeFileSync(archivo, JSON.stringify({ at: Date.now(), items: ah.rows }));
+    return { items: ah.rows, origen: 'Ahrefs' };
+  }
   const serp = await serpOrganic(query, {
     locationName: market.dfsLocation, languageCode: market.languageCode, depth: 10, creds,
   });
@@ -264,8 +280,8 @@ let serpsPagados = 0;
 for (const c of candidatas) {
   const sinSerp = { items: [] as Array<{ url: string; position: number }>, origen: 'sin SERP' };
   const serp = inventarioResponde(c.query) ? sinSerp : await serpDe(c.query);
-  if (serp.origen === 'DataForSEO') serpsPagados += 1;
-  const volumen = volumenes.get(c.query) ?? null;
+  if (serp.origen === 'DataForSEO' || serp.origen === 'Ahrefs') serpsPagados += 1;
+  const volumen = volumenes.get(c.query.toLowerCase()) ?? null;
 
   const cov = checkCoverage({
     query: c.query, marketHost: market.host, marketPath: market.basePath,
@@ -285,7 +301,7 @@ for (const c of candidatas) {
 }
 
 if (!offline) {
-  log(`  llamadas de pago a DataForSEO: 1 de volumen + ${serpsPagados} de SERP (de ${candidatas.length} candidatas)`);
+  log(`  consultas de pago: volumen en 1 llamada + ${serpsPagados} de SERP (de ${candidatas.length} candidatas)`);
 }
 
 // Mezcla editorial 40/40/20 sobre lo ya producido para este mercado.

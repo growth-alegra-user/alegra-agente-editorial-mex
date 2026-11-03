@@ -75,6 +75,13 @@ const RULES: Rule[] = [
     pathPattern: /^\/v3\/(appendix|serp)\/[a-z0-9_/]+$/,
     reason: 'Metadatos y localizaciones de DataForSEO',
   },
+  // Ahrefs — volumen y SERP (solo lectura, GET con token Bearer)
+  {
+    method: 'GET',
+    host: 'api.ahrefs.com',
+    pathPattern: /^\/v3\/(keywords-explorer\/overview|serp-overview\/serp-overview)$/,
+    reason: 'Consulta de solo lectura a Ahrefs (volumen y SERP)',
+  },
   // WordPress — inventario editorial (solo lectura de contenido publicado)
   {
     method: 'GET',
