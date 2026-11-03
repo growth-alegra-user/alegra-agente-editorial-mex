@@ -288,6 +288,27 @@ export async function generateDraft(
       parsed.secondaryKeywords = usadas;
     }
 
+    // Saneado previo: el modelo a veces escribe la sección de FAQ a mano (el
+    // sistema ya la construye desde "faqs") o añade componentes de más. Se
+    // corrige antes de validar en vez de rechazar un artículo que se puede
+    // arreglar solo.
+    const faqManual = parsed.sections.filter((s) => /preguntas frecuentes|faq/i.test(s.h2));
+    if (faqManual.length > 0) {
+      console.log(`  se quita la sección de FAQ escrita a mano: ${faqManual.map((s) => s.h2).join(', ')}`);
+      parsed.sections = parsed.sections.filter((s) => !faqManual.includes(s));
+    }
+    const conComponente = parsed.sections.filter((s) => s.component);
+    if (conComponente.length > rules.maxComponents) {
+      // Se conservan las tarjetas que estructuran (tabla, pasos, tip, cards) y
+      // se descartan primero los extras de menor valor.
+      const valor = (t: string) => (['table', 'steps', 'tip', 'cards'].includes(t) ? 0 : 1);
+      const sobrantes = [...conComponente]
+        .sort((a, b) => valor(b.component!.type) - valor(a.component!.type))
+        .slice(0, conComponente.length - rules.maxComponents);
+      console.log(`  se quitan ${sobrantes.length} componente(s) de más: ${sobrantes.map((s) => s.component!.type).join(', ')}`);
+      for (const s of sobrantes) delete s.component;
+    }
+
     const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
     const validation = validateDraft(html, parsed, scope, rules);
 
