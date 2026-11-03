@@ -196,8 +196,8 @@ export function validateDraft(
   const h3s = headings.filter((h) => h.level === 3);
 
   // --- Título, meta y slug ---
-  if (meta.title.length < 45 || meta.title.length > 65) {
-    errors.push(`title debe tener entre 40 y 65 caracteres (tiene ${meta.title.length})`);
+  if (meta.title.length < 40 || meta.title.length > 70) {
+    errors.push(`title debe tener entre 40 y 70 caracteres (tiene ${meta.title.length})`);
   }
   if (meta.metaDescription.length < 130 || meta.metaDescription.length > 165) {
     errors.push(`metaDescription debe tener entre 130 y 165 caracteres (tiene ${meta.metaDescription.length})`);

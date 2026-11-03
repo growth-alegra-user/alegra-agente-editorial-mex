@@ -12,6 +12,7 @@
 
 import { join } from 'node:path';
 import { mkdirSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { loadEnv, getGscAccessToken, ROOT } from '../src/auth.ts';
 import { getMarket, loadMarkets } from '../src/markets.ts';
 import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
@@ -41,7 +42,7 @@ import {
   loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
   type Job, type State,
 } from '../src/jobs/store.ts';
-import { checkCoverage, decideFromCoverage, type InventoryItem } from '../src/jobs/coverage.ts';
+import { checkCoverage, decideFromCoverage, overlapRatio, type InventoryItem } from '../src/jobs/coverage.ts';
 import type { ScoredAlert } from '../src/pipeline/alertas.ts';
 
 loadEnv();
@@ -126,6 +127,12 @@ const market = getMarket(markets, marketId);
 const cfgLlm: LlmConfig = offline
   ? { baseUrl: 'offline://fixture', apiKey: 'no-usada-en-offline', alias: 'fixture' }
   : llmConfigFromEnv();
+// El artículo (la llamada cara) puede ir con otro alias: uno que razone menos.
+// El brief, que es corto y decide el enfoque, se queda con el modelo bueno.
+const cfgArticulo: LlmConfig = {
+  ...cfgLlm,
+  alias: process.env.EDITORIAL_MODEL_ALIAS_ARTICULO ?? cfgLlm.alias,
+};
 const creds = offline
   ? ({ login: '', password: '' } as ReturnType<typeof readCredentials>)
   : readCredentials();
@@ -213,18 +220,52 @@ type Oportunidad = {
 const catalogo = loadTools(join(ROOT, 'config', 'tools'), marketId);
 
 const oportunidades: Oportunidad[] = [];
+
+// Volumen: UNA sola llamada para todas las candidatas (antes era una por cada
+// una). DataForSEO cobra por petición, no por keyword.
+const volumenes = new Map<string, number | null>();
+if (offline) {
+  for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
+} else {
+  const lote = await searchVolume(candidatas.map((c) => c.query), {
+    locationName: market.dfsLocation, languageCode: market.languageCode, creds,
+  });
+  for (const r of lote.rows) volumenes.set(r.keyword, r.searchVolume);
+}
+
+// SERP: se pide solo cuando hace falta. Si el inventario del blog ya responde a
+// la consulta con solapamiento alto, el SERP no cambia la decisión y se ahorra.
+// Lo pedido se guarda 24 h: reintentar el mismo día no vuelve a costar.
+const CACHE_SERP = join(ROOT, 'data', 'cache', 'serp');
+mkdirSync(CACHE_SERP, { recursive: true });
+const TTL_SERP = 24 * 60 * 60 * 1000;
+
+const serpDe = async (query: string): Promise<{ items: Array<{ url: string; position: number }>; origen: string }> => {
+  if (offline) return { items: (fx!.serp[query] ?? []).map((url, i) => ({ url, position: i + 1 })), origen: 'fixture' };
+
+  const archivo = join(CACHE_SERP, `${marketId}-${createHash('sha1').update(query).digest('hex').slice(0, 16)}.json`);
+  try {
+    const guardado = JSON.parse(readFileSync(archivo, 'utf8')) as { at: number; items: Array<{ url: string; position: number }> };
+    if (Date.now() - guardado.at < TTL_SERP) return { items: guardado.items, origen: 'caché' };
+  } catch { /* sin caché previa */ }
+
+  const serp = await serpOrganic(query, {
+    locationName: market.dfsLocation, languageCode: market.languageCode, depth: 10, creds,
+  });
+  if (serp.ok) writeFileSync(archivo, JSON.stringify({ at: Date.now(), items: serp.items }));
+  return { items: serp.items, origen: 'DataForSEO' };
+};
+
+// ¿Basta el inventario para decidir, sin pedir el SERP?
+const inventarioResponde = (query: string): boolean =>
+  inventario.some((i) => overlapRatio(query, i.title) >= 0.75 || overlapRatio(query, i.slug.replace(/-/g, ' ')) >= 0.75);
+
+let serpsPagados = 0;
 for (const c of candidatas) {
-  const serp = offline
-    ? { items: (fx!.serp[c.query] ?? []).map((url, i) => ({ url, position: i + 1 })) }
-    : await serpOrganic(c.query, {
-        locationName: market.dfsLocation, languageCode: market.languageCode, depth: 10, creds,
-      });
-  const vol = offline
-    ? { rows: [{ searchVolume: fx!.volume[c.query] ?? null }], skipped: [] }
-    : await searchVolume([c.query], {
-        locationName: market.dfsLocation, languageCode: market.languageCode, creds,
-      });
-  const volumen = vol.rows[0]?.searchVolume ?? null;
+  const sinSerp = { items: [] as Array<{ url: string; position: number }>, origen: 'sin SERP' };
+  const serp = inventarioResponde(c.query) ? sinSerp : await serpDe(c.query);
+  if (serp.origen === 'DataForSEO') serpsPagados += 1;
+  const volumen = volumenes.get(c.query) ?? null;
 
   const cov = checkCoverage({
     query: c.query, marketHost: market.host, marketPath: market.basePath,
@@ -241,6 +282,10 @@ for (const c of candidatas) {
     best: cov.best?.url ?? null,
     funnel, mixedTool,
   });
+}
+
+if (!offline) {
+  log(`  llamadas de pago a DataForSEO: 1 de volumen + ${serpsPagados} de SERP (de ${candidatas.length} candidatas)`);
 }
 
 // Mezcla editorial 40/40/20 sobre lo ya producido para este mercado.
@@ -555,7 +600,7 @@ const draft = offline
       latencyMs: 0,
       usage: { promptTokens: 0, completionTokens: 0 },
     }))
-  : await generateDraft(cfgLlm, draftReq);
+  : await generateDraft(cfgArticulo, draftReq);
 
 if (!draft.ok || !draft.html || !draft.content) {
   await fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
