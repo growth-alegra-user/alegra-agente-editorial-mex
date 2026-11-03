@@ -14,8 +14,6 @@
 import { join } from 'node:path';
 import { getMarket, loadMarkets } from './markets.ts';
 import { previousWindow, reportingCutoff, windowEndingAt } from './core/periods.ts';
-import { readCredentials } from './connectors/dataforseo.ts';
-import type { DfsCredentials } from './connectors/dataforseo.ts';
 import { getGa4AccessToken, getGscAccessToken, loadEnv, ROOT } from './auth.ts';
 import { runMarket } from './run-market.ts';
 import { orchestrate, writeConsolidatedReport } from './orchestrator.ts';
@@ -58,7 +56,7 @@ async function main(): Promise<void> {
   if (cmd === 'mercados') {
     for (const m of markets) {
       console.log(
-        `${m.id}  ${m.countryCode}  ${m.host}${m.basePath || '/'}  ${m.locale}  ${m.currency}  ${m.timezone}  GA4=${m.ga4PropertyId ?? '—'}  DFS=${m.dfsLocation}`,
+        `${m.id}  ${m.countryCode}  ${m.host}${m.basePath || '/'}  ${m.locale}  ${m.currency}  ${m.timezone}  GA4=${m.ga4PropertyId ?? '—'}`,
       );
     }
     for (const m of inactive) {
@@ -239,14 +237,6 @@ async function main(): Promise<void> {
     }
   }
 
-  let creds: DfsCredentials | null = null;
-  if (!noDfs && !offline) {
-    try {
-      creds = readCredentials();
-    } catch (err) {
-      console.log(`  DataForSEO no disponible: ${(err as Error).message}`);
-    }
-  }
 
   if (cmd === 'alertas') {
     const market = getMarket(markets, arg('market', 'mx')!);
@@ -257,11 +247,9 @@ async function main(): Promise<void> {
       now,
       days,
       offline,
-      noDfs,
       serpN,
       accessToken,
       ga4Token,
-      creds,
       budget: null,
       outDir: OUT_DIR,
       log: (m) => console.log(m),
@@ -296,7 +284,7 @@ async function main(): Promise<void> {
     budgetUsd,
     outDir: OUT_DIR,
     log: (m) => console.log(m),
-    deps: { accessToken, ga4Token, creds },
+    deps: { accessToken, ga4Token },
   });
 
   const path = writeConsolidatedReport(orch, { current: cur.end, previous: prev.end }, OUT_DIR);

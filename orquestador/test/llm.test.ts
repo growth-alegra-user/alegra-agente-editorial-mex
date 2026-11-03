@@ -69,7 +69,7 @@ test('la evidencia solo incluye IDs de fuentes que respondieron', () => {
 
   const completa = buildEvidence(
     alert({
-      demand: { volume: 1_000_000, primaryQuery: 'constancia', source: 'DATAFORSEO' },
+      demand: { volume: 1_000_000, primaryQuery: 'constancia', source: 'AHREFS' },
       serp: { query: 'constancia', alegraRank: null, paaCount: 2, paaQuestions: ['a', 'b'], topDomains: ['sat.gob.mx'], costUsd: 0.002 },
       engagement: { sessions: 2220, engagedSessions: 1240, engagementRate: 0.56, source: 'GA4' },
     }),

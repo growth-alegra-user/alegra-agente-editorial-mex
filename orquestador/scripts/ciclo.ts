@@ -18,7 +18,6 @@ import { getMarket, loadMarkets } from '../src/markets.ts';
 import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
-import { readCredentials, searchVolume, serpOrganic } from '../src/connectors/dataforseo.ts';
 import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
@@ -134,9 +133,6 @@ const cfgArticulo: LlmConfig = {
   ...cfgLlm,
   alias: process.env.EDITORIAL_MODEL_ALIAS_ARTICULO ?? cfgLlm.alias,
 };
-const creds = offline
-  ? ({ login: '', password: '' } as ReturnType<typeof readCredentials>)
-  : readCredentials();
 
 const log = (m: string): void => console.log(m);
 const sep = (t: string): void => console.log(`\n─ ${t} ${'─'.repeat(Math.max(0, 66 - t.length))}`);
@@ -228,19 +224,15 @@ const volumenes = new Map<string, number | null>();
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
 } else {
-  // Ahrefs primero: la cuenta está pagada y da volumen, dificultad y potencial de
-  // tráfico en la misma respuesta. DataForSEO queda como respaldo.
+  // Solo Ahrefs: una llamada para todas las consultas. Da volumen, dificultad,
+  // potencial de tráfico e intenciones. Si no responde, se decide sin volumen y
+  // el log lo dice: nunca se inventa una cifra.
   const ah = await keywordOverview(candidatas.map((c) => c.query), marketId);
   if (ah.ok) {
     for (const r of ah.rows) volumenes.set(r.keyword.toLowerCase(), r.volume);
-    log(`  volumen: Ahrefs · ${ah.rows.length} consulta(s)${ah.units > 0 ? ` · ${ah.units} unidades` : ""}`);
+    log(`  volumen: Ahrefs · ${ah.rows.length} consulta(s)${ah.units > 0 ? ` · ${ah.units} unidades` : ''}`);
   } else {
-    log(`  volumen: Ahrefs no respondió (${ah.error}) → se intenta DataForSEO`);
-    const lote = await searchVolume(candidatas.map((c) => c.query), {
-      locationName: market.dfsLocation, languageCode: market.languageCode, creds,
-    });
-    if (!lote.ok) log(`  volumen: DataForSEO tampoco (${(lote.error ?? '').slice(0, 60)}) → se decide sin volumen`);
-    for (const r of lote.rows) volumenes.set(r.keyword.toLowerCase(), r.searchVolume);
+    log(`  AVISO: Ahrefs no respondió (${ah.error ?? 'sin detalle'}) → se prioriza sin volumen`);
   }
 }
 
@@ -265,11 +257,9 @@ const serpDe = async (query: string): Promise<{ items: Array<{ url: string; posi
     writeFileSync(archivo, JSON.stringify({ at: Date.now(), items: ah.rows }));
     return { items: ah.rows, origen: 'Ahrefs' };
   }
-  const serp = await serpOrganic(query, {
-    locationName: market.dfsLocation, languageCode: market.languageCode, depth: 10, creds,
-  });
-  if (serp.ok) writeFileSync(archivo, JSON.stringify({ at: Date.now(), items: serp.items }));
-  return { items: serp.items, origen: 'DataForSEO' };
+  // Sin SERP no se inventa posición: el inventario y Search Console siguen dando
+  // la evidencia que hace falta para decidir.
+  return { items: [], origen: 'sin SERP' };
 };
 
 // ¿Basta el inventario para decidir, sin pedir el SERP?
@@ -517,7 +507,7 @@ const alerta = {
     criteria: {}, missingCriteria: [], penalties: [], confidence: 0.5,
   },
   action: elegida.decision === 'INTERVENIR' ? 'INTERVENIR' : 'CREAR_CON_ACTIVO',
-  ...(elegida.volumen !== null ? { demand: { volume: elegida.volumen, primaryQuery: elegida.c.query, source: 'DATAFORSEO' } } : {}),
+  ...(elegida.volumen !== null ? { demand: { volume: elegida.volumen, primaryQuery: elegida.c.query, source: 'AHREFS' } } : {}),
 } as unknown as ScoredAlert;
 
 let briefMd: string;

@@ -77,7 +77,7 @@ export type OrchestratorOptions = {
   budgetUsd: number | null;
   outDir: string;
   log: (msg: string) => void;
-  deps: Pick<RunMarketDeps, 'accessToken' | 'ga4Token' | 'creds'>;
+  deps: Pick<RunMarketDeps, 'accessToken' | 'ga4Token'>;
 };
 
 /** Ejecuta los mercados con concurrencia acotada. */
@@ -102,7 +102,6 @@ export async function orchestrate(opts: OrchestratorOptions): Promise<Orchestrat
           serpN: opts.serpN,
           accessToken: opts.deps.accessToken,
           ga4Token: opts.deps.ga4Token,
-          creds: opts.deps.creds,
           budget,
           outDir: opts.outDir,
           log: opts.log,

@@ -52,7 +52,7 @@ test('la línea de alerta incluye métricas verificables', () => {
     evidence: [],
     score: { band: 'ALTA', score: 89, scoreRaw: 89, maxPossible: 100, coverage: 1, criteria: {}, missingCriteria: [], penalties: [], confidence: 0.7 },
     action: 'INTERVENIR',
-    demand: { volume: 1_000_000, primaryQuery: 'x', source: 'DATAFORSEO' },
+    demand: { volume: 1_000_000, primaryQuery: 'x', source: 'AHREFS' },
   } as unknown as ScoredAlert;
 
   const line = alertLine(a);
