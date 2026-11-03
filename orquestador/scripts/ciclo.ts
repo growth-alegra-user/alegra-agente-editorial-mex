@@ -268,7 +268,33 @@ const yaHechas = new Set(
 );
 const idDe = (o: { decision: string; c: { query: string } }) =>
   jobId(marketId, o.decision === 'INTERVENIR' ? 'intervencion' : 'nuevo', o.c.query);
-const pendientes = conMezcla.filter((o) => !yaHechas.has(idDe(o)) || flag('repetir'));
+
+// Una URL intervenida no se vuelve a tocar en 15 días: hay que dejar que Google
+// reevalúe el cambio. Sin esta espera, cada corrida reescribía la misma entrada
+// y el rendimiento no se podía medir.
+const ENFRIAMIENTO_DIAS = 15;
+const ultimaIntervencion = new Map<string, string>();
+for (const j of Object.values(state.jobs)) {
+  if (j.kind !== 'intervencion' || j.status !== 'hecho') continue;
+  const link = (j.result as { publicacion?: { link?: string } } | undefined)?.publicacion?.link;
+  const clave = link ?? `q:${j.target.toLowerCase()}`;
+  const previo = ultimaIntervencion.get(clave);
+  if (!previo || j.updatedAt > previo) ultimaIntervencion.set(clave, j.updatedAt);
+}
+
+const enEspera = (o: { best: string | null; c: { query: string } }): number | null => {
+  const clave = o.best ?? `q:${o.c.query.toLowerCase()}`;
+  const ultimo = ultimaIntervencion.get(clave);
+  if (!ultimo) return null;
+  const dias = (Date.now() - new Date(ultimo).getTime()) / 86_400_000;
+  return dias < ENFRIAMIENTO_DIAS ? Math.ceil(ENFRIAMIENTO_DIAS - dias) : null;
+};
+
+const pendientes = conMezcla.filter((o) => {
+  if (yaHechas.has(idDe(o)) && !flag('repetir')) return false;
+  if (o.decision === 'INTERVENIR' && !flag('repetir') && enEspera(o) !== null) return false;
+  return true;
+});
 const apartadas = conMezcla.filter((o) => !pendientes.includes(o));
 
 // Modo plan: muestra el ranking y se detiene antes de crear trabajo, investigar
@@ -277,7 +303,8 @@ if (flag('plan')) {
   log('');
   log('RANKING (lo que el motor haría hoy, sin redactar):');
   for (const o of conMezcla) {
-    const marca = yaHechas.has(idDe(o)) ? '· YA HECHO (no se toca)' : '';
+    const espera = o.decision === 'INTERVENIR' ? enEspera(o) : null;
+    const marca = yaHechas.has(idDe(o)) ? '· YA HECHO (no se toca)' : espera !== null ? `· EN ESPERA (${espera} días)` : '';
     log(
       `  ${String(o.prioridadAjustada).padStart(8)} · ${o.decision.padEnd(16)} [${o.funnel}/${o.bucket}] ${o.c.query} ${marca}`,
     );
