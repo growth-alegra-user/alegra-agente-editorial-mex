@@ -256,6 +256,10 @@ export async function generateDraft(
     }
     console.log(`  respuesta en ${Math.round((Date.now() - t0) / 1000)} s`);
     llmCalls.push(res);
+    console.log(
+      `  llamada ${intento}: ${cfg.alias} · entrada ${res.usage?.promptTokens ?? 0} · salida ${res.usage?.completionTokens ?? 0}` +
+        (res.usage?.reasoningTokens ? ` · razonamiento ${res.usage.reasoningTokens}` : ''),
+    );
 
     if (!res.ok) return { ok: false, attempts: intento, error: res.error, llm: llmCalls };
 

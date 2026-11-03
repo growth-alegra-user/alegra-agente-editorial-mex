@@ -522,6 +522,10 @@ if (offline) {
   log('brief: reproducido desde el artefacto guardado (no se llamó al modelo)');
 } else {
   const brief = await generateBrief(cfgLlm, alerta, market);
+if (brief.llm?.usage) {
+  const u = brief.llm.usage;
+  log(`  brief: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens${u.reasoningTokens ? ` (razonamiento ${u.reasoningTokens})` : ''}`);
+}
   if (!brief.ok || !brief.brief) await fallar('brief', new Error(brief.error ?? 'brief inválido'));
 
   const b = brief.brief!;
@@ -572,6 +576,21 @@ saveState(STATE_PATH, state);
 
 // ── 6. CONTENIDO ────────────────────────────────────────────────────────────
 sep('6. Artículo HTML');
+
+// Techo diario: un fallo con reintentos no debe comerse el presupuesto del mes.
+const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 60000);
+const ARCH_TOKENS = join(ROOT, 'data', 'estado', 'tokens-dia.json');
+const hoy = new Date().toISOString().slice(0, 10);
+let gastadoHoy = 0;
+try {
+  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
+  if (t.fecha === hoy) gastadoHoy = t.tokens;
+} catch { /* primer día */ }
+if (!offline && gastadoHoy >= TECHO_DIA) {
+  await fallar('contenido', new Error(`techo de tokens del día alcanzado (${gastadoHoy} de ${TECHO_DIA}). Se reanuda mañana; se sube con EDITORIAL_TOKENS_DIA.`));
+}
+log(`  presupuesto de hoy: ${gastadoHoy} de ${TECHO_DIA} tokens`);
+
 // Herramienta real del mercado: si existe una que encaje, el CTA va ahí y no a
 // una página genérica. Si no existe, el artículo no la promete y se emite una
 // alerta para construirla en Claude.
@@ -942,6 +961,15 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
 }, new Date());
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
+
+// Consumo del día, para el techo presupuestario de la próxima corrida.
+try {
+  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
+  const total = (t.fecha === hoy ? t.tokens : 0) + uso.entrada + uso.salida;
+  writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: total }));
+} catch {
+  writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: uso.entrada + uso.salida }));
+}
 
 log(`trabajo: ${job.status} (paso «${job.step}»)`);
 log(`propuesta: ${dir}`);
