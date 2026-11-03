@@ -11,7 +11,7 @@ import type { ScoredAlert } from '../pipeline/alertas.ts';
 import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
-import { checkCompleteness } from './completeness.ts';
+import { checkCompleteness, classifyShape } from './completeness.ts';
 import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, normalize, stripTags } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
 
@@ -45,7 +45,7 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - 900 a 1200 palabras en total.
 - Entre 2 y 5 componentes visuales EN TODO EL ARTÍCULO. Cuenta cada uno: cards, steps, table, nota, tip, interlink, cta y resumen suman igual.
 - OBLIGATORIO: al menos DOS tarjetas que estructuren el texto, es decir, dos componentes de tipo "table", "steps", "tip" o "cards" en secciones DISTINTAS. Un artículo sin tarjetas se rechaza.
-- OBLIGATORIO: al menos uno de esos componentes debe ser "interlink" apuntando a una de las URLS INTERNAS listadas. Sin enlace interno el artículo se rechaza. Si tienes que elegir, el interlink no se sacrifica.
+- OBLIGATORIO: DOS componentes "interlink" apuntando a dos URLS INTERNAS distintas de la lista. Con uno solo el artículo se rechaza. Si tienes que elegir, los interlinks no se sacrifican.
 - NO escribas una sección de "Preguntas frecuentes": el sistema la construye al final con el campo "faqs". Escribirla a mano duplica la sección y el artículo se rechaza.
 
 COMPONENTES DISPONIBLES (campo "component" de cada sección, máximo 3 en total)
@@ -307,6 +307,28 @@ export async function generateDraft(
         .slice(0, conComponente.length - rules.maxComponents);
       console.log(`  se quitan ${sobrantes.length} componente(s) de más: ${sobrantes.map((s) => s.component!.type).join(', ')}`);
       for (const s of sobrantes) delete s.component;
+    }
+
+    // Enlaces internos: si faltan, se añaden desde la lista que ya se le dio al
+    // modelo. Son URLs reales del mercado, así que el arreglo es determinista y
+    // no inventa nada. Sin esto la corrida fallaba una y otra vez por un enlace.
+    const minimoInterlinks = classifyShape(parsed).shape === 'pilar' ? 3 : 2;
+    const yaUsadas = new Set(
+      parsed.sections
+        .map((s) => (s.component?.type === 'interlink' ? s.component.url : ''))
+        .filter((u) => u.length > 0),
+    );
+    let faltan = minimoInterlinks - yaUsadas.size;
+    const libres = (req.internalUrls ?? []).filter((u) => !yaUsadas.has(u.url));
+    for (const s of parsed.sections) {
+      if (faltan <= 0) break;
+      if (s.component || libres.length === 0) continue;
+      const u = libres.shift()!;
+      s.component = { type: 'interlink', url: u.url, title: u.title };
+      faltan -= 1;
+    }
+    if (faltan < minimoInterlinks - 0 && yaUsadas.size < minimoInterlinks) {
+      console.log(`  enlaces internos: ${yaUsadas.size} del modelo + añadidos desde la lista (mínimo ${minimoInterlinks})`);
     }
 
     const html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
