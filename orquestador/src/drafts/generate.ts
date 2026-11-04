@@ -258,7 +258,9 @@ export async function generateDraft(
         level: (process.env.EDITORIAL_RAZONAMIENTO as 'none' | 'low' | 'high' | undefined) ?? 'low',
         json: true,
         temperature: 0.4,
-        maxTokens: 14000,
+        // El techo cubre razonamiento + artículo. Con 14.000 el modelo agotó el
+        // presupuesto pensando y no escribió nada: se paga y no queda artículo.
+        maxTokens: 24000,
       });
     } finally {
       clearInterval(latido);
@@ -271,6 +273,17 @@ export async function generateDraft(
     );
 
     if (!res.ok) return { ok: false, attempts: intento, error: res.error, llm: llmCalls };
+
+    // Si se agotó el techo, reintentar con el mismo límite vuelve a pagar lo
+    // mismo para nada: se detiene y se avisa.
+    if (res.finishReason === 'length') {
+      return {
+        ok: false,
+        attempts: intento,
+        error: `se agotó el techo de tokens (${res.usage?.completionTokens ?? '?'} de salida, razonamiento ${res.usage?.reasoningTokens ?? '?'}). No se reintenta con el mismo límite: se paga dos veces por nada.`,
+        llm: llmCalls,
+      };
+    }
 
     const hybrid = formatoMd ? parseHybrid(res.text ?? '') : null;
     const parsed = hybrid ? markdownToDraft(hybrid.meta, hybrid.body) : extractJson(res.text);
