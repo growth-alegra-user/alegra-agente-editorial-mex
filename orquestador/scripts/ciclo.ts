@@ -26,6 +26,7 @@ import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { gateCompletitud, matrizCobertura, aeoEstructural, type TipoEditorial } from '../src/jobs/completitud.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
+import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
@@ -518,7 +519,28 @@ if (urlObjetivo) {
       if (urlObjetivo && norm(String(op.best)) === norm(urlObjetivo)) continue;
       const perfil = perfiles.find((p) => norm(p.url) === norm(String(op.best)));
       if (!perfil) continue;
-      const d = evaluarUrl(perfil, now, cfgSel, ultimaIntervencion);
+      // El índice de utilidad antiguo puntúa con criterios que casi siempre dan
+      // cero (negocio, urgencia, AEO, clúster) y deja todo en el borde. Si la
+      // URL puede recuperar suficientes clics al mes, se trabaja igual.
+      const ev = { clics: op.c.clicks, impresiones: op.c.impressions, ctr: op.c.ctr, posicion: op.c.position ?? 0 };
+      const pot = potencialClics(ev);
+      let d = evaluarUrl(perfil, now, cfgSel, ultimaIntervencion);
+      if (!(d.estado === 'UPDATE_CANDIDATE' && d.hipotesis) && pot >= UMBRAL_POTENCIAL && ev.posicion > 0) {
+        d = {
+          estado: 'UPDATE_CANDIDATE',
+          url: perfil.url,
+          motivo: `potencial ≈ ${pot} clics/mes recuperables (CTR ${(ev.ctr * 100).toFixed(2)} % en posición ${ev.posicion})`,
+          hipotesis: {
+            problema: `CTR de ${(ev.ctr * 100).toFixed(2)} % con ${ev.impresiones.toLocaleString('es-MX')} impresiones en posición ${ev.posicion}`,
+            consulta: op.c.query,
+            cambioMinimo: 'title y meta descripción de esta URL',
+            porQue: `la URL ya recibe ${ev.impresiones.toLocaleString('es-MX')} impresiones y deja ${pot} clics/mes sobre la mesa`,
+            noTocar: ['contenido del artículo', 'tablas', 'imágenes', 'enlaces internos'],
+            kpi: `CTR de la URL a 28 días (objetivo ≥ 3 %)`,
+            revisionDias: 15,
+          },
+        } as unknown as typeof d;
+      }
       if (d.estado === 'UPDATE_CANDIDATE' && d.hipotesis) {
         elegida = { ...op, bucket: elegida.bucket, prioridadAjustada: op.prioridad };
         decision = d;
