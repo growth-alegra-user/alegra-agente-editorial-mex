@@ -25,6 +25,8 @@ import { efectoDe } from '../src/pipeline/decidir.ts';
 import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { gateCompletitud, matrizCobertura, aeoEstructural, type TipoEditorial } from '../src/jobs/completitud.ts';
+import { construirPlanEdicion, instruccionesPlan } from '../src/drafts/planEdicion.ts';
+import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
@@ -764,6 +766,31 @@ const draftReq = {
 
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
 // resto del camino (prompt, parseo, render, validación y reintentos) es el real.
+let planTexto: string | undefined;
+let snapAntes: ReturnType<typeof crearSnapshot> | undefined;
+if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url) {
+  const slugObjetivo = new URL(decision.url).pathname.split('/').filter(Boolean).pop() ?? '';
+  const liveAntes = await fetchLivePost(wpCfg, slugObjetivo, market.wpPostTypes);
+  if (liveAntes?.content) {
+    snapAntes = crearSnapshot({
+      postId: liveAntes.id,
+      url: liveAntes.link ?? decision.url,
+      slug: slugObjetivo,
+      title: liveAntes.title ?? '',
+      modifiedGmt: liveAntes.modified ?? '',
+      html: liveAntes.content,
+    });
+    const plan = construirPlanEdicion({
+      activos: snapAntes.activos,
+      brechas: [...(efecto.hipotesis ? [efecto.hipotesis.problema, efecto.hipotesis.cambioMinimo] : [])],
+    });
+    planTexto = instruccionesPlan(plan, snapAntes.activos);
+    log(`plan de edición: ${plan.preserveExactly.length} protegido(s) · ${plan.preserveFunctionally.length} preservable(s) · ${plan.addBlocks.length} a añadir`);
+  } else {
+    await fallar('contenido', new Error('no se pudo leer la entrada viva: sin BEFORE no hay plan de edición'));
+  }
+}
+
 const draft = offline
   ? await generateDraft(cfgLlm, draftReq, async () => ({
       ok: true,
@@ -772,7 +799,7 @@ const draft = offline
       latencyMs: 0,
       usage: { promptTokens: 0, completionTokens: 0 },
     }))
-  : await generateDraft(cfgArticulo, draftReq);
+  : await generateDraft(cfgArticulo, { ...draftReq, ...(planTexto ? { planTexto } : {}) });
 
 if (!draft.ok || !draft.html || !draft.content) {
   await fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
@@ -1127,7 +1154,33 @@ if (offline) {
       };
     }
   }
-  log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
+  // ── 8.b POSTFLIGHT ──────────────────────────────────────────────────────────
+// No se anuncia nada hasta releer la entrada y comprobar que sobrevivió lo
+// que el plan protegía.
+if (pub?.ok && snapAntes && wpCfg && pub.postId) {
+  const releida = await fetchLivePost(wpCfg, slug, market.wpPostTypes);
+  if (!releida?.content) {
+    log('POSTFLIGHT_FAILED: no se pudo releer la entrada publicada');
+  } else {
+    const pf = verificarPostflight({
+      antes: { html: snapAntes.html, slug: snapAntes.slug, title: snapAntes.title },
+      propuesta: { html: htmlPublicacion, slug: snapAntes.slug, title: contenido.title },
+      publicado: { html: releida.content, slug: releida.slug ?? slug, title: releida.title ?? '' },
+    });
+    log(`postflight: ${pf.ok ? 'POSTFLIGHT_PASS' : pf.codigo} · ${pf.errores.length} problema(s)`);
+    for (const e of pf.errores.slice(0, 5)) log(`   ✖ ${e}`);
+    if (!pf.ok) {
+      try {
+        writeFileSync(join(dir, 'postflight.json'), JSON.stringify({ pf, snapshot: { ...snapAntes, html: undefined } }, null, 2));
+      } catch {
+        /* la evidencia no cambia el resultado */
+      }
+      pub = { ...pub, ok: false, error: `postflight ${pf.codigo}: ${pf.errores[0] ?? ''}` };
+    }
+  }
+}
+
+log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
 
   // Rank Math por su ruta propia: la de WordPress ignora estos campos.
   if (pub.ok && pub.postId) {

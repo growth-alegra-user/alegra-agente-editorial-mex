@@ -114,6 +114,8 @@ export type DraftRequest = {
   officialSourceNames?: string[];
   /** URL real de descargables del mercado, para el botón del lead magnet. */
   leadMagnetUrl?: string;
+  /** Plan de edición obligatorio cuando es una optimización. */
+  planTexto?: string;
   leadMagnetTitle?: string;
   leadMagnetDescription?: string;
   /**
@@ -237,6 +239,10 @@ export async function generateDraft(
   // salida baja a la tercera parte y un corte a medias no pierde lo escrito.
   const formatoMd = (process.env.EDITORIAL_FORMATO ?? '').toLowerCase() === 'md';
   let user = buildUserPrompt(req);
+  if (req.planTexto && req.planTexto.trim().length > 0) {
+    user = `${user}
+${req.planTexto}`;
+  }
   if (formatoMd) user = `${user}\n${INSTRUCCIONES_MD}`;
   let ultimoError = '';
 
