@@ -74,10 +74,12 @@ test('si la primera consulta está sana, baja a la siguiente', () => {
     evidencia: { clics: 4, impresiones: 14917, ctr: 0.0003, posicion: 9.5 },
   });
   const r = elegirDelMercado([sano, siguiente]);
+  // Se ordena por clics recuperables: «certifica» tiene 14.917 impresiones con
+  // CTR 0,03 %, así que va primero y la constancia sana ni se toca.
   assert.equal(r.decision.query, 'certifica');
   assert.equal(r.decision.accion, 'OPTIMIZAR_MINIMAL');
-  assert.equal(r.descartadas.length, 1);
-  assert.equal(r.descartadas[0]?.query, 'constancia de situacion fiscal');
+  assert.ok(r.decision.potencialClics > 200);
+  assert.equal(r.descartadas.some((d) => d.query === 'constancia de situacion fiscal' && d.accion !== 'NO_ACTION'), false);
 });
 
 test('si todo el mercado está sano, el día se cierra en NO_ACTION con motivo', () => {
@@ -85,6 +87,14 @@ test('si todo el mercado está sano, el día se cierra en NO_ACTION con motivo',
   assert.equal(r.decision.accion, 'NO_ACTION');
   assert.match(r.decision.motivo, /sanas o sin datos/);
   assert.equal(r.descartadas.length, 2);
+});
+
+test('el potencial de clics manda en el orden del mercado', () => {
+  const mucho = c({ query: 'mucho', evidencia: { clics: 4, impresiones: 20000, ctr: 0.0002, posicion: 8 } });
+  const poco = c({ query: 'poco', evidencia: { clics: 100, impresiones: 1000, ctr: 0.1, posicion: 5 } });
+  const r = elegirDelMercado([poco, mucho]);
+  assert.equal(r.decision.query, 'mucho');
+  assert.ok(r.decision.potencialClics > 300);
 });
 
 test('la zona intocable es explícita', () => {

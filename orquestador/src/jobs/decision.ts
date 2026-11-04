@@ -27,6 +27,15 @@ export type Candidata = {
   errorFactual?: { fuente: string; dato: string; motivo: string };
 };
 
+/**
+ * Clics recuperables al mes si la URL rinde lo esperado para su posición.
+ * Es el número que usan los agentes de SAD/IE en sus avisos
+ * («potencial ≈ 570 clics/mes») y el mejor criterio para ordenar el trabajo.
+ */
+export function potencialClics(e: Evidencia): number {
+  return Math.max(0, Math.round(e.impresiones * ctrEsperado(e.posicion) - e.clics));
+}
+
 export type Decision = {
   query: string;
   url: string | null;
@@ -34,6 +43,8 @@ export type Decision = {
   alcance: 'MINIMAL' | 'SECTION' | 'STRUCTURAL' | null;
   motivo: string;
   evidencia: Evidencia | null;
+  /** Clics/mes que se pueden recuperar con esta intervención (0 si no aplica). */
+  potencialClics: number;
 };
 
 /** CTR que deberíamos esperar según la posición (acordado con el equipo). */
@@ -60,6 +71,7 @@ export function decidir(c: Candidata): Decision {
       ...base,
       accion: 'OPTIMIZAR_MINIMAL',
       alcance: 'MINIMAL',
+      potencialClics: c.evidencia ? potencialClics(c.evidencia) : 0,
       motivo: `error factual con fuente oficial (${c.errorFactual.fuente}): ${c.errorFactual.dato}`,
     };
   }
@@ -69,16 +81,17 @@ export function decidir(c: Candidata): Decision {
       ...base,
       accion: 'RESOLVER_CANIBALIZACION',
       alcance: null,
+      potencialClics: c.evidencia ? potencialClics(c.evidencia) : 0,
       motivo: 'otra URL propia compite por esta consulta: se resuelve antes de escribir',
     };
   }
 
   if (!c.url) {
-    return { ...base, accion: 'CREAR', alcance: null, motivo: 'ninguna URL propia cubre la consulta y no hay canibalización' };
+    return { ...base, accion: 'CREAR', alcance: null, potencialClics: 0, motivo: 'ninguna URL propia cubre la consulta y no hay canibalización' };
   }
 
   if (!c.evidencia) {
-    return { ...base, accion: 'NO_ACTION', alcance: null, motivo: 'la URL existe pero no hay datos page+query: no se reescribe a ciegas' };
+    return { ...base, accion: 'NO_ACTION', alcance: null, potencialClics: 0, motivo: 'la URL existe pero no hay datos page+query: no se reescribe a ciegas' };
   }
 
   const { posicion, ctr } = c.evidencia;
@@ -90,6 +103,7 @@ export function decidir(c: Candidata): Decision {
         ...base,
         accion: 'NO_ACTION',
         alcance: null,
+        potencialClics: 0,
         motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % (esperado ${(esperado * 100).toFixed(1)} %): está ganando, no se toca`,
       };
     }
@@ -97,18 +111,20 @@ export function decidir(c: Candidata): Decision {
       ...base,
       accion: 'OPTIMIZAR_MINIMAL',
       alcance: 'MINIMAL',
+      potencialClics: potencialClics(c.evidencia),
       motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % muy por debajo del ${(esperado * 100).toFixed(1)} % esperado: solo title y meta`,
     };
   }
 
   if (posicion <= 10) {
     if (ctr >= esperado) {
-      return { ...base, accion: 'NO_ACTION', alcance: null, motivo: `posición ${posicion} con CTR sano: no se toca` };
+      return { ...base, accion: 'NO_ACTION', alcance: null, potencialClics: 0, motivo: `posición ${posicion} con CTR sano: no se toca` };
     }
     return {
       ...base,
       accion: 'OPTIMIZAR_MINIMAL',
       alcance: 'MINIMAL',
+      potencialClics: potencialClics(c.evidencia),
       motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % bajo el ${(esperado * 100).toFixed(1)} % esperado: title, meta y primer párrafo`,
     };
   }
@@ -118,6 +134,7 @@ export function decidir(c: Candidata): Decision {
       ...base,
       accion: 'OPTIMIZAR_SECTION',
       alcance: 'SECTION',
+      potencialClics: potencialClics(c.evidencia),
       motivo: `posición ${posicion}: falta cubrir una subintención concreta`,
     };
   }
@@ -126,6 +143,7 @@ export function decidir(c: Candidata): Decision {
     ...base,
     accion: 'OPTIMIZAR_STRUCTURAL',
     alcance: 'STRUCTURAL',
+    potencialClics: potencialClics(c.evidencia),
     motivo: `posición ${posicion}: el contenido no compite, se rehace con plan explícito`,
   };
 }
@@ -137,7 +155,11 @@ export function decidir(c: Candidata): Decision {
  */
 export function elegirDelMercado(candidatas: Candidata[]): { decision: Decision; descartadas: Decision[] } {
   const descartadas: Decision[] = [];
-  for (const c of candidatas) {
+  // Primero el que más clics puede recuperar, no el que más impresiones tiene.
+  const ordenadas = [...candidatas].sort(
+    (a, b) => (b.evidencia ? potencialClics(b.evidencia) : 0) - (a.evidencia ? potencialClics(a.evidencia) : 0),
+  );
+  for (const c of ordenadas) {
     const d = decidir(c);
     if (d.accion !== 'NO_ACTION') return { decision: d, descartadas };
     descartadas.push(d);
@@ -149,6 +171,7 @@ export function elegirDelMercado(candidatas: Candidata[]): { decision: Decision;
       url: ultima?.url ?? null,
       accion: 'NO_ACTION',
       alcance: null,
+      potencialClics: 0,
       motivo:
         candidatas.length === 0
           ? 'el mercado no devolvió candidatas'
