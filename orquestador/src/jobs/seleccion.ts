@@ -109,9 +109,12 @@ export type ConfigSeleccion = {
 
 export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
   cooldownDias: 15,
-  umbralIntervencion: 75,
-  umbralAuditoria: 60,
-  umbralMantener: 40,
+  // Calibrados sobre lo que la escala puede alcanzar hoy sin señales de negocio
+  // ni AEO (máximo realista 65). Un umbral por encima del máximo no filtra:
+  // paraliza.
+  umbralIntervencion: 60,
+  umbralAuditoria: 45,
+  umbralMantener: 30,
   impresionesMinimas: 500,
 };
 
@@ -399,8 +402,8 @@ export function ordenarDecisiones(decisiones: Decision[], perfiles: Map<string, 
     const p = d.url ? perfiles.get(d.url) : undefined;
     if (p?.obsolescencia) return 1;
     if (p && esCaida(p.consultas)) return 2;
-    if ((p?.leads ?? 0) > 0) return 4;
-    if (p?.aeo) return 5;
+    if ((p?.leads ?? 0) > 0) return 3;
+    if (p?.aeo) return 4;
     return 3;
   };
 

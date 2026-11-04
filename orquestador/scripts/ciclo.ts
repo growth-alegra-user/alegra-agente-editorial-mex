@@ -468,7 +468,31 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
   }
 }
 
-const decision = elegirTrabajoDelDia(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+let decision = elegirTrabajoDelDia(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+
+// Si no hay nada que intervenir, se mira si falta una pieza: una consulta con
+// demanda real y sin URL propia es el único motivo para escribir contenido nuevo.
+if (decision.estado !== 'UPDATE_CANDIDATE') {
+  const hueco = oportunidades
+    .filter((o) => o.decision === 'CREAR_CON_ACTIVO' && (o.volumen ?? 0) >= 500)
+    .sort((a, b) => b.prioridad - a.prioridad)[0];
+  if (hueco) {
+    decision = {
+      estado: 'CREATE_CANDIDATE',
+      motivo: `hueco real: «${hueco.c.query}» con ${(hueco.volumen ?? 0).toLocaleString('es-MX')} búsquedas/mes y ninguna URL propia que la cubra`,
+      hipotesis: {
+        problema: `no existe una pieza que responda a «${hueco.c.query}»`,
+        consulta: hueco.c.query,
+        cambioMinimo: `crear un artículo que responda a «${hueco.c.query}» con la keyword en título, H1 y primer párrafo`,
+        porQue: `${(hueco.volumen ?? 0).toLocaleString('es-MX')} búsquedas mensuales sin respuesta propia en el blog`,
+        noTocar: ['URL de las entradas existentes'],
+        kpi: 'impresiones y clics de la URL nueva a 90 días',
+        revisionDias: 90,
+      },
+    };
+  }
+}
+
 const efecto = efectoDe(decision);
 log('');
 log(`ESTADO: ${efecto.estado}`);
