@@ -47,6 +47,12 @@ export type Decision = {
   potencialClics: number;
 };
 
+/**
+ * Mínimo de clics recuperables al mes para gastar tokens. Por debajo no se
+ * toca: el trabajo cuesta más de lo que devuelve.
+ */
+export const UMBRAL_POTENCIAL = 100;
+
 /** CTR que deberíamos esperar según la posición (acordado con el equipo). */
 export function ctrEsperado(posicion: number): number {
   if (posicion <= 3) return 0.03;
@@ -96,6 +102,7 @@ export function decidir(c: Candidata): Decision {
 
   const { posicion, ctr } = c.evidencia;
   const esperado = ctrEsperado(posicion);
+  const recuperables = potencialClics(c.evidencia);
 
   if (posicion <= 3) {
     if (ctr >= esperado) {
@@ -111,8 +118,11 @@ export function decidir(c: Candidata): Decision {
       ...base,
       accion: 'OPTIMIZAR_MINIMAL',
       alcance: 'MINIMAL',
-      potencialClics: potencialClics(c.evidencia),
-      motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % muy por debajo del ${(esperado * 100).toFixed(1)} % esperado: solo title y meta`,
+      potencialClics: recuperables,
+      motivo:
+        recuperables < UMBRAL_POTENCIAL
+          ? `posición ${posicion} con CTR bajo, pero solo ${recuperables} clics recuperables al mes (< ${UMBRAL_POTENCIAL}): no compensa`
+          : `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % muy por debajo del ${(esperado * 100).toFixed(1)} % esperado: solo title y meta`,
     };
   }
 
@@ -124,7 +134,7 @@ export function decidir(c: Candidata): Decision {
       ...base,
       accion: 'OPTIMIZAR_MINIMAL',
       alcance: 'MINIMAL',
-      potencialClics: potencialClics(c.evidencia),
+      potencialClics: recuperables,
       motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % bajo el ${(esperado * 100).toFixed(1)} % esperado: title, meta y primer párrafo`,
     };
   }
@@ -161,7 +171,10 @@ export function elegirDelMercado(candidatas: Candidata[]): { decision: Decision;
   );
   for (const c of ordenadas) {
     const d = decidir(c);
-    if (d.accion !== 'NO_ACTION') return { decision: d, descartadas };
+    // No basta con que «haya algo que hacer»: tiene que compensar los tokens.
+    if (d.accion === 'CREAR' || (d.accion !== 'NO_ACTION' && d.potencialClics >= UMBRAL_POTENCIAL)) {
+      return { decision: d, descartadas };
+    }
     descartadas.push(d);
   }
   const ultima = candidatas[0];
@@ -184,5 +197,16 @@ export function elegirDelMercado(candidatas: Candidata[]): { decision: Decision;
 
 /** ¿Esta decisión autoriza gastar tokens? */
 export function autorizaTrabajo(d: Decision): boolean {
-  return d.accion !== 'NO_ACTION' && d.accion !== 'RESOLVER_CANIBALIZACION';
+  if (d.accion === 'NO_ACTION' || d.accion === 'RESOLVER_CANIBALIZACION') return false;
+  if (d.accion === 'CREAR') return true;
+  return d.potencialClics >= UMBRAL_POTENCIAL;
+}
+
+/** Explica por qué una decisión no autoriza trabajo (para el aviso). */
+export function porQueNo(d: Decision): string {
+  if (d.accion === 'CREAR') return 'autorizado';
+  if (d.potencialClics < UMBRAL_POTENCIAL) {
+    return `solo ${d.potencialClics} clics recuperables al mes (< ${UMBRAL_POTENCIAL})`;
+  }
+  return d.motivo;
 }
