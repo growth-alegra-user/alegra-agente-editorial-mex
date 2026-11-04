@@ -1,0 +1,124 @@
+/**
+ * Autorreparación: cuando una validación falla, el agente no se detiene.
+ * Pide una corrección quirúrgica de lo que falta, no un artículo nuevo.
+ */
+
+export type Falta = { id: string; nivel: string; descripcion?: string };
+export type Intento = { n: number; error: string[]; tokens?: number };
+
+export type OpcionesReparacion = {
+  /** Fallos bloqueantes del primer intento. */
+  faltantes: Falta[];
+  /** Otros errores (SEO, forma) que también deben corregirse. */
+  errores?: string[];
+  /** Activos que el plan prohíbe tocar. */
+  protegidos?: string[];
+  maxIntentos?: number;
+  /** Presupuesto restante; si aprieta, se usa el generador barato. */
+  presupuestoRestante?: number;
+  costePorIntento?: number;
+};
+
+const NIVEL: Record<string, string> = {
+  MUST_COVER: 'OBLIGATORIO',
+  SHOULD_COVER: 'recomendado',
+  CONDITIONAL: 'si aplica',
+};
+
+/**
+ * Instrucción que recibe el modelo en el segundo intento. Es deliberadamente
+ * corta: describe sólo lo que falta y prohíbe reescribir lo que ya funciona.
+ */
+export function instruccionReparacion(o: OpcionesReparacion): string {
+  const faltan = o.faltantes.map((f) => `- ${f.id} (${NIVEL[f.nivel] ?? f.nivel})${f.descripcion ? `: ${f.descripcion}` : ''}`);
+  const errores = (o.errores ?? []).map((e) => `- ${e}`);
+  const protegidos = o.protegidos ?? [];
+  return [
+    'CORRECCIÓN PUNTUAL — el artículo ya está escrito y NO se reescribe.',
+    '',
+    'Falta cubrir:',
+    ...faltan,
+    ...(errores.length > 0 ? ['', 'Corrige también:', ...errores] : []),
+    '',
+    'Cómo hacerlo:',
+    '- Añade o ajusta únicamente las secciones necesarias para cubrir lo que falta.',
+    '- Conserva el resto del artículo tal como está: títulos, tablas, listas, ejemplos y enlaces.',
+    '- Cada dato nuevo debe apoyarse en una fuente oficial del mercado y decir su vigencia.',
+    ...(protegidos.length > 0 ? ['', 'No toques estos bloques:', ...protegidos.map((p) => `- ${p}`)] : []),
+    '',
+    'Devuelve el artículo completo con la corrección integrada, sin comentarios.',
+  ].join('\n');
+}
+
+/** ¿Queda presupuesto para otro intento? */
+export function puedeReintentar(o: OpcionesReparacion, intentosHechos: number): boolean {
+  const max = o.maxIntentos ?? 3;
+  if (intentosHechos >= max) return false;
+  if (o.presupuestoRestante === undefined) return true;
+  return o.presupuestoRestante >= (o.costePorIntento ?? 0);
+}
+
+/** Generador barato cuando el presupuesto aprieta. */
+export function generadorPara(o: OpcionesReparacion, intentosHechos: number): 'principal' | 'barato' {
+  const max = o.maxIntentos ?? 3;
+  // El último intento siempre va con el modelo barato: corregir es más fácil
+  // que escribir, y así el artículo nunca se queda a medias por créditos.
+  if (intentosHechos >= max - 1) return 'barato';
+  if (o.presupuestoRestante !== undefined && o.costePorIntento !== undefined) {
+    return o.presupuestoRestante < o.costePorIntento * 2 ? 'barato' : 'principal';
+  }
+  return 'principal';
+}
+
+export type ResultadoReparacion<T> = {
+  ok: boolean;
+  valor: T;
+  intentos: Intento[];
+  agotado: boolean;
+  motivo: string;
+};
+
+/**
+ * Bucle: generar → validar → si falla, corregir sólo lo que falta → repetir.
+ * Nunca lanza: devuelve el mejor resultado y si se agotaron los intentos.
+ */
+export async function repararHastaAprobar<T>(e: {
+  generar: (instruccion: string, intento: number, modelo: 'principal' | 'barato') => Promise<T>;
+  validar: (valor: T) => Promise<{ ok: boolean; faltantes?: Falta[]; errores?: string[] }>;
+  iniciales: OpcionesReparacion;
+}): Promise<ResultadoReparacion<T>> {
+  const o = e.iniciales;
+  const intentos: Intento[] = [];
+  let instruccion = '';
+  let ultimo: T | undefined;
+  let faltantes = o.faltantes;
+  let errores = o.errores ?? [];
+
+  for (let n = 1; n <= (o.maxIntentos ?? 3); n += 1) {
+    const modelo = generadorPara(o, n - 1);
+    ultimo = await e.generar(instruccion, n, modelo);
+    const v = await e.validar(ultimo);
+    intentos.push({
+      n,
+      error: [...(v.faltantes ?? []).map((f) => f.id), ...(v.errores ?? [])],
+    });
+    if (v.ok) {
+      return { ok: true, valor: ultimo, intentos, agotado: false, motivo: `aprobado en el intento ${n}` };
+    }
+    faltantes = v.faltantes ?? faltantes;
+    errores = v.errores ?? errores;
+    if (!puedeReintentar({ ...o, faltantes, errores }, n)) {
+      const fallos = (v.faltantes ?? []).map((f) => f.id).concat(v.errores ?? []);
+      return { ok: false, valor: ultimo, intentos, agotado: true, motivo: `no pasó tras ${n} intento(s): ${fallos.join(', ')}` };
+    }
+    instruccion = instruccionReparacion({ ...o, faltantes, errores });
+  }
+
+  return {
+    ok: false,
+    valor: ultimo as T,
+    intentos,
+    agotado: true,
+    motivo: `no pasó tras ${intentos.length} intento(s): ${intentos.at(-1)?.error.join(', ') ?? ''}`,
+  };
+}

@@ -531,7 +531,13 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
 
 // Modo continuo: el trabajo no se detiene si el estricto no encuentra nada.
 if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
-  const continuo = elegirContinuo(perfiles, now, cfgSel, ultimaIntervencion);
+  // El modo continuo también debe respetar el objetivo fijado por la consulta
+  // ganadora: antes elegía la mejor página de todo el mercado y deshacía la
+  // decisión del embudo (consulta «constancia fiscal», URL «comprobante de pago»).
+  const continuo = elegirContinuo(
+    urlObjetivo && perfilesObjetivo.length > 0 ? perfilesObjetivo : perfiles,
+    now, cfgSel, ultimaIntervencion,
+  );
   if (continuo) decision = continuo;
 }
 
