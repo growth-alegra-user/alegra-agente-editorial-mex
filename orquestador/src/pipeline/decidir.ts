@@ -40,9 +40,11 @@ export function efectoDe(d: Decision): Efecto {
         ...base(d),
         puedeBrief: true,
         puedeArticulo: true,
-        puedePublicar: true,
+        // El selector decide la siguiente etapa, no autoriza publicar:
+        // la publicación sigue dependiendo de la validación y del modo del ciclo.
+        puedePublicar: false,
         tokensEstimados: TOKENS_BRIEF + TOKENS_ARTICULO,
-        accion: 'brief de intervención → artículo → publicación en la URL existente (slug intacto)',
+        accion: 'brief de intervención → artículo → validación (la publicación no la autoriza el selector)',
         datosFaltantes: [],
       };
 
@@ -51,9 +53,20 @@ export function efectoDe(d: Decision): Efecto {
         ...base(d),
         puedeBrief: true,
         puedeArticulo: true,
-        puedePublicar: true,
+        puedePublicar: false,
         tokensEstimados: TOKENS_BRIEF + TOKENS_ARTICULO,
-        accion: 'brief de contenido nuevo → artículo → publicación con URL nueva',
+        accion: 'brief de contenido nuevo → artículo → validación (la publicación no la autoriza el selector)',
+        datosFaltantes: [],
+      };
+
+    case 'TOOL_AUDIT_REQUIRED':
+      return {
+        ...base(d),
+        puedeBrief: false,
+        puedeArticulo: false,
+        puedePublicar: false,
+        tokensEstimados: 0,
+        accion: 'herramienta o calculadora: se audita en un flujo aparte, nunca en el de artículos',
         datosFaltantes: [],
       };
 

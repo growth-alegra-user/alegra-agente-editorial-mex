@@ -19,7 +19,7 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
-import { elegirTrabajoDelDia, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
+import { elegirTrabajoDelDia, evaluarUrl, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
@@ -451,11 +451,22 @@ const perfiles = marcarCanibalizacion(
     marketId,
     basePath: market.basePath || '/',
     host: market.host,
-    inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}) })),
+    inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}), ...(i.type ? { type: i.type } : {}) })),
   }),
 );
 const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
+log(`filas GSC page+query · actual ${paginaActual.rows.length} · previa ${paginaPrevia.rows.length}`);
 log(`páginas con datos de página+consulta: ${perfiles.length} · con canibalización pendiente: ${conCanibalizacion}`);
+
+if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
+  const orden = perfiles
+    .map((p) => ({ p, d: evaluarUrl(p, now, CONFIG_POR_DEFECTO, ultimaIntervencion) }))
+    .sort((a, b) => (b.d.puntuacion?.total ?? 0) - (a.d.puntuacion?.total ?? 0))
+    .slice(0, 6);
+  for (const x of orden) {
+    log(`  · ${x.d.estado} ${x.d.puntuacion?.total ?? 0}/100 ${x.p.url} (${x.p.tipo ?? '?'}) ${x.d.motivo.slice(0, 70)}`);
+  }
+}
 
 const decision = elegirTrabajoDelDia(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
 const efecto = efectoDe(decision);

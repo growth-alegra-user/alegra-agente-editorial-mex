@@ -11,8 +11,11 @@
  * inventario e intervenciones previas.
  */
 
+import type { TipoContenido } from './tipoContenido.ts';
+
 export type EstadoSeleccion =
   | 'CREATE_CANDIDATE'
+  | 'TOOL_AUDIT_REQUIRED'
   | 'UPDATE_CANDIDATE'
   | 'AUDIT_REQUIRED'
   | 'MAINTAIN'
@@ -37,8 +40,22 @@ export type ConsultaPagina = {
   branded?: boolean;
 };
 
+/** Excepción por exactitud: solo con fuente oficial y dato concreto. */
+export type OverrideExactitud = {
+  tipo: 'VERIFIED_ACCURACY_RISK';
+  fuenteOficial: string;
+  datoIncorrecto: string;
+  cambioRequerido: string;
+  confianza: 'alta' | 'media';
+  aprobacionNecesaria: boolean;
+};
+
 export type PerfilUrl = {
   url: string;
+  /** Tipo de contenido clasificado sin modelo. */
+  tipo?: TipoContenido;
+  /** Override por error normativo o factual confirmado. */
+  override?: OverrideExactitud;
   market: string;
   programa: 'IE' | 'SAD';
   intencion: Intencion;
@@ -109,6 +126,12 @@ export function ctrEsperado(posicion: number): number {
   return 0.005;
 }
 
+/** Un override solo vale con fuente oficial y dato concreto. */
+export function overrideValido(perfil: PerfilUrl): boolean {
+  const o = perfil.override;
+  return Boolean(o && o.tipo === 'VERIFIED_ACCURACY_RISK' && o.fuenteOficial.trim().length > 0 && o.datoIncorrecto.trim().length > 0);
+}
+
 const diasDesde = (iso: string, hoy: Date): number =>
   Math.floor((hoy.getTime() - new Date(iso).getTime()) / 86_400_000);
 
@@ -176,8 +199,10 @@ export function puntuar(perfil: PerfilUrl, cfg: ConfigSeleccion = CONFIG_POR_DEF
     perfil.intencion === 'empresarial' ? 20 : perfil.intencion === 'normativa' ? 12 : perfil.intencion === 'mixta' ? 10 : 0;
   desglose['negocio'] = (perfil.leads ?? 0) > 0 ? 15 : (perfil.sesionesInteraccion ?? 0) > 0 ? 8 : 0;
   desglose['demanda'] = total.impressions >= 20_000 ? 15 : total.impressions >= 5_000 ? 10 : total.impressions >= 500 ? 5 : 0;
-  desglose['urgencia'] = perfil.obsolescencia ? 10 : 0;
+  const urgencia = perfil.obsolescencia || overrideValido(perfil) ? 10 : 0;
+  desglose['urgencia'] = urgencia;
   if (perfil.obsolescencia) senales.push('obsolescencia verificable');
+  if (overrideValido(perfil)) senales.push('error de exactitud con fuente oficial');
   desglose['producto'] = perfil.productoAlegra ? 10 : 0;
   desglose['aeo'] = perfil.aeo && (perfil.aeo.preguntaSinCitar || perfil.aeo.citaCompetidor) ? 5 : 0;
   desglose['cluster'] = perfil.cluster ? 5 : 0;
@@ -198,56 +223,41 @@ export function puntuar(perfil: PerfilUrl, cfg: ConfigSeleccion = CONFIG_POR_DEF
 /** Hipótesis obligatoria. Sin ella no se redacta: se devuelve null. */
 export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CONFIG_POR_DEFECTO): Hipotesis | null {
   const objetivo = consultaObjetivo(perfil.consultas);
-  const caida = esCaida(perfil.consultas);
 
-  if (perfil.obsolescencia) {
+  // Única excepción que puede ir por debajo del umbral: error de exactitud con
+  // fuente oficial y dato concreto. Una caída de métricas no es un error factual.
+  const o = perfil.override;
+  if (o && overrideValido(perfil)) {
     return {
-      problema: `dato desactualizado: ${perfil.obsolescencia}`,
+      problema: `dato incorrecto o vencido: ${o.datoIncorrecto}`,
       consulta: objetivo?.query ?? '',
-      cambioMinimo: 'actualizar la cifra, fecha o proceso afectado y su fuente oficial',
-      porQue: 'un dato vencido resta confianza y puede inducir a error al empresario',
-      noTocar: ['URL', 'slug', 'estructura de H2'],
-      kpi: 'clics e impresiones de la URL a 28 días',
+      cambioMinimo: o.cambioRequerido,
+      porQue: `la fuente oficial (${o.fuenteOficial}) contradice lo publicado y hay riesgo para el lector`,
+      noTocar: ['URL', 'slug', 'resto del contenido'],
+      kpi: 'exactitud del dato y clics de la URL a 28 días',
       revisionDias: 15,
     };
   }
 
-  if (caida) {
-    return {
-      problema: `caída de ${Math.abs(Math.round(caida.clics * 100))} % en clics y ${Math.abs(Math.round(caida.impresiones * 100))} % en impresiones`,
-      consulta: objetivo?.query ?? '',
-      cambioMinimo: 'reforzar la respuesta a la consulta principal y el enlazado interno hacia la URL',
-      porQue: 'la página perdió posición y las consultas siguen teniendo demanda',
-      noTocar: ['URL', 'slug'],
-      kpi: 'clics de la URL a 28 días frente al periodo previo',
-      revisionDias: 15,
-    };
-  }
+  // Si la página está cayendo, no se prescribe un cambio de title a ciegas:
+  // hay que revisar página y SERP. Eso es auditoría, no redacción.
+  if (esCaida(perfil.consultas)) return null;
 
   if (objetivo && esQuickWin(objetivo, cfg.impresionesMinimas)) {
+    const esperado = ctrEsperado(objetivo.position);
     return {
-      problema: `CTR ${(objetivo.ctr * 100).toFixed(2)} % frente a ${(ctrEsperado(objetivo.position) * 100).toFixed(1)} % esperado en posición ${objetivo.position.toFixed(1)}`,
+      problema: `CTR ${(objetivo.ctr * 100).toFixed(2)} % en «${objetivo.query}» con ${objetivo.impressions.toLocaleString('es-MX')} impresiones y posición ${objetivo.position.toFixed(1)}`,
       consulta: objetivo.query,
-      cambioMinimo: 'reescribir title y meta descripción hacia la consulta, sin cambiar la URL',
-      porQue: `${objetivo.impressions.toLocaleString('es-MX')} impresiones ya existen: el problema es la promesa, no el contenido`,
-      noTocar: ['URL', 'slug', 'H2 existentes'],
-      kpi: 'CTR de la URL a 28 días',
+      cambioMinimo: `reescribir el title y la meta descripción de esta URL para la consulta «${objetivo.query}»`,
+      porQue: `la posición ${objetivo.position.toFixed(1)} ya está ganada: las impresiones no se convierten por la promesa del resultado, no por falta de contenido`,
+      noTocar: ['URL', 'slug', 'cuerpo del artículo'],
+      kpi: `CTR de la URL para «${objetivo.query}» a 28 días (objetivo ≥ ${(esperado * 100).toFixed(1)} %)`,
       revisionDias: 15,
     };
   }
 
-  if ((perfil.leads ?? 0) > 0) {
-    return {
-      problema: 'la URL genera leads y no tiene una llamada a la acción verificada',
-      consulta: objetivo?.query ?? '',
-      cambioMinimo: 'añadir el activo de conversión que exista en el catálogo',
-      porQue: 'ya convierte sin ofrecer el siguiente paso',
-      noTocar: ['URL', 'slug'],
-      kpi: 'leads atribuidos a la URL a 28 días',
-      revisionDias: 30,
-    };
-  }
-
+  // Una caída de clics o impresiones no dice por sí sola qué cambiar: hace falta
+  // revisar la página y la SERP. Eso es AUDIT_REQUIRED, no redacción.
   return null;
 }
 
@@ -260,6 +270,18 @@ export function evaluarUrl(
 ): Decision {
   if (perfil.programa !== 'IE') {
     return { estado: 'NO_ACTION', url: perfil.url, motivo: 'el programa no admite intervención editorial' };
+  }
+
+  // El ciclo de redacción solo procesa artículos.
+  const tipo = perfil.tipo ?? 'UNKNOWN';
+  if (tipo === 'TOOL' || tipo === 'CALCULATOR') {
+    return { estado: 'TOOL_AUDIT_REQUIRED', url: perfil.url, motivo: `${tipo.toLowerCase()}: fuera del ciclo de artículos, se audita aparte` };
+  }
+  if (tipo === 'CATEGORY_ARCHIVE' || tipo === 'HOME' || tipo === 'MEDIA') {
+    return { estado: 'NO_ACTION', url: perfil.url, motivo: `${tipo.toLowerCase()}: no es contenido editorial` };
+  }
+  if (tipo === 'LANDING_PAGE' || tipo === 'UNKNOWN') {
+    return { estado: 'NEEDS_HUMAN_REVIEW', url: perfil.url, motivo: `${tipo.toLowerCase()}: requiere revisión antes de redactar` };
   }
   if (perfil.consultas.length === 0) {
     return { estado: 'NEEDS_DATA', url: perfil.url, motivo: 'sin datos de página y consulta en GSC' };
@@ -305,12 +327,9 @@ export function evaluarUrl(
   const objetivo = consultaObjetivo(perfil.consultas);
   const quick = objetivo ? esQuickWin(objetivo, cfg.impresionesMinimas) : false;
 
-  if (hipotesis && (perfil.obsolescencia || caida)) {
-    return { estado: 'UPDATE_CANDIDATE', url: perfil.url, puntuacion, hipotesis, motivo: perfil.obsolescencia ? 'dato desactualizado verificable' : 'caída material con demanda viva' };
-  }
-  if (hipotesis && quick && puntuacion.total >= cfg.umbralMantener) {
-    return { estado: 'AUDIT_REQUIRED', url: perfil.url, puntuacion, hipotesis, motivo: `brecha de CTR en posición ${objetivo?.position.toFixed(1)}: auditoría antes de tocar` };
-  }
+  const conOverride = Boolean(hipotesis && overrideValido(perfil));
+  void caida;
+  void quick;
 
   if (puntuacion.total < cfg.umbralMantener) {
     return {
@@ -321,6 +340,16 @@ export function evaluarUrl(
     };
   }
   if (!hipotesis) {
+    // Una caída material abre el caso, no lo autoriza: hay que mirar página y
+    // SERP antes de decidir qué cambiar.
+    if (caida && puntuacion.total >= cfg.umbralMantener) {
+      return {
+        estado: 'AUDIT_REQUIRED',
+        url: perfil.url,
+        puntuacion,
+        motivo: 'caída material: hace falta revisar la página y la SERP antes de intervenir',
+      };
+    }
     return {
       estado: puntuacion.total >= cfg.umbralAuditoria ? 'AUDIT_REQUIRED' : 'MAINTAIN',
       url: perfil.url,
@@ -328,7 +357,7 @@ export function evaluarUrl(
       motivo: 'sin hipótesis verificable: no se redacta por redactar',
     };
   }
-  if (puntuacion.total >= cfg.umbralIntervencion) {
+  if (puntuacion.total >= cfg.umbralIntervencion || (conOverride && puntuacion.total >= cfg.umbralMantener)) {
     return {
       estado: 'UPDATE_CANDIDATE',
       url: perfil.url,
@@ -359,7 +388,11 @@ export function evaluarUrl(
 export function ordenarDecisiones(decisiones: Decision[], perfiles: Map<string, PerfilUrl>): Decision[] {
   const peso = (d: Decision): number => {
     if (d.estado !== 'UPDATE_CANDIDATE') {
-      if (d.estado === 'AUDIT_REQUIRED') return 6;
+      if (d.estado === 'AUDIT_REQUIRED') {
+        const p = d.url ? perfiles.get(d.url) : undefined;
+        // Una caída material pesa más que una brecha de CTR dentro de auditoría.
+        return p && esCaida(p.consultas) ? 5 : 6;
+      }
       if (d.estado === 'CREATE_CANDIDATE') return 7;
       return 8;
     }
@@ -400,6 +433,9 @@ export function elegirTrabajoDelDia(
 
   const auditoria = ordenadas.find((d) => d.estado === 'AUDIT_REQUIRED');
   if (auditoria) return auditoria;
+
+  const herramienta = ordenadas.find((d) => d.estado === 'TOOL_AUDIT_REQUIRED');
+  if (herramienta) return herramienta;
 
   const sinDatos = ordenadas.find((d) => d.estado === 'NEEDS_DATA');
   if (sinDatos) return sinDatos;

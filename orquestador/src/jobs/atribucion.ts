@@ -7,6 +7,7 @@
 
 import { normalizarUrl } from '../core/urls.ts';
 import type { ConsultaPagina, Intencion, PerfilUrl } from './seleccion.ts';
+import { clasificarTipoContenido } from './tipoContenido.ts';
 
 export type FilaGsc = {
   page: string;
@@ -47,7 +48,7 @@ export type EntradaAtribucion = {
   basePath: string;
   host: string;
   /** Entradas del inventario: url + fecha de modificación. */
-  inventario: Array<{ url: string; modified?: string }>;
+  inventario: Array<{ url: string; modified?: string; type?: string }>;
 };
 
 /** Agrupa page+query en perfiles por página canónica del mercado. */
@@ -79,6 +80,11 @@ export function construirPerfiles(e: EntradaAtribucion): PerfilUrl[] {
     const texto = `${consultas[0]?.query ?? ''} ${url.replace(/^https?:\/\/[^/]+\//, '')}`;
     return {
       url,
+      tipo: clasificarTipoContenido({
+        url,
+        ...(entrada?.type ? { wpType: entrada.type } : {}),
+        basePath: e.basePath,
+      }),
       market: e.marketId,
       programa: 'IE' as const,
       intencion: clasificarIntencion(texto),
@@ -94,18 +100,23 @@ export function construirPerfiles(e: EntradaAtribucion): PerfilUrl[] {
  * de la misma consulta. No se resuelve aquí: se marca para auditoría.
  */
 export function marcarCanibalizacion(perfiles: PerfilUrl[]): PerfilUrl[] {
-  const porConsulta = new Map<string, PerfilUrl[]>();
+  const porConsulta = new Map<string, Array<{ perfil: PerfilUrl; c: ConsultaPagina }>>();
   for (const p of perfiles) {
     for (const c of p.consultas) {
-      if (c.impressions < 200 || c.clicks < 5) continue;
-      porConsulta.set(c.query, [...(porConsulta.get(c.query) ?? []), p]);
+      // Solo compiten de verdad las páginas que aparecen en el top 20 y se
+      // llevan clics: compartir una consulta en la cola no es canibalizar.
+      if (c.position > 20 || c.clicks < 5) continue;
+      porConsulta.set(c.query, [...(porConsulta.get(c.query) ?? []), { perfil: p, c }]);
     }
   }
   const marcadas = new Map<string, PerfilUrl>();
   for (const [, lista] of porConsulta) {
-    const unicas = [...new Map(lista.map((p) => [p.url, p])).values()];
+    const unicas = [...new Map(lista.map((x) => [x.perfil.url, x])).values()];
     if (unicas.length < 2) continue;
-    for (const p of unicas) marcadas.set(p.url, { ...p, canibalizacion: 'PENDIENTE' });
+    const clicsTotales = unicas.reduce((a, x) => a + x.c.clicks, 0);
+    const reparten = unicas.filter((x) => x.c.clicks / Math.max(clicsTotales, 1) >= 0.1);
+    if (reparten.length < 2) continue;
+    for (const x of reparten) marcadas.set(x.perfil.url, { ...x.perfil, canibalizacion: 'PENDIENTE' });
   }
   return perfiles.map((p) => marcadas.get(p.url) ?? p);
 }
