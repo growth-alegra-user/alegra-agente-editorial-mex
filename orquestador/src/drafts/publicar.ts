@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
 import { guardedFetch } from '../connectors/guard.ts';
+import { assertDestinoEscribible } from '../core/programas.ts';
 import type { WpConfig } from '../connectors/wordpress.ts';
 
 const auth = (cfg: WpConfig): Record<string, string> => ({
@@ -87,6 +88,9 @@ function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, u
 }
 
 async function enviar(cfg: WpConfig, url: string, body: Record<string, unknown>): Promise<Response> {
+  // Punto exacto previo al request: el destino tiene que ser del programa IE.
+  // Si alguien apunta cfg.baseUrl a Siempre al Día, esto lanza antes de enviar.
+  assertDestinoEscribible(url);
   return guardedFetch(url, {
     method: 'POST',
     headers: { ...auth(cfg), 'Content-Type': 'application/json' },

@@ -17,6 +17,97 @@ export type Rule = {
   reason: string;
 };
 
+// ── Siempre al Día: solo lectura, para siempre ──────────────────────────────
+//
+// El bloqueo vive aquí, en la capa que ejecuta los requests, no en la lógica
+// editorial. No depende de que existan credenciales: aunque alguien configure
+// un usuario de WordPress de SAD, no hay forma de escribir.
+
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const SAD_DOMAIN = 'siemprealdia.co';
+
+/** Rutas de SAD que ni siquiera se leen: endpoints autenticados de WordPress. */
+const RUTA_SAD_PROHIBIDA = /(^|\/)(wp-json|wp-admin|wp-login\.php|xmlrpc\.php|wp-content\/uploads)/i;
+
+export class SadWriteBlockedError extends Error {
+  constructor(method: string, url: string, motivo: string) {
+    super(`escritura bloqueada en Siempre al Día (${method} ${url}): ${motivo}`);
+    this.name = 'SadWriteBlockedError';
+  }
+}
+
+export type Destino = { protocolo: string; host: string; puerto: string; ruta: string };
+
+/**
+ * Normaliza el destino antes de validarlo: decodifica la URL (hasta dos veces),
+ * pone el host en minúsculas, resuelve el puerto y quita la barra final.
+ */
+export function normalizarDestino(entrada: string): Destino | null {
+  let texto = entrada.trim();
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const decodificado = decodeURIComponent(texto);
+      if (decodificado === texto) break;
+      texto = decodificado;
+    } catch {
+      break;
+    }
+  }
+  let u: URL;
+  try {
+    u = new URL(texto);
+  } catch {
+    return null;
+  }
+  const puerto = u.port === '' ? (u.protocol === 'https:' ? '443' : '80') : u.port;
+  const ruta = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname;
+  return {
+    protocolo: u.protocol.toLowerCase(),
+    host: u.hostname.toLowerCase().replace(/\.$/, ''),
+    puerto,
+    ruta,
+  };
+}
+
+/** ¿El host es Siempre al Día o cualquiera de sus subdominios? */
+export function esHostSAD(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/\.$/, '');
+  return h === SAD_DOMAIN || h.endsWith(`.${SAD_DOMAIN}`);
+}
+
+export function esDestinoSAD(url: string): boolean {
+  const d = normalizarDestino(url);
+  return d !== null && esHostSAD(d.host);
+}
+
+/** Registro de auditoría: lecturas de SAD e intentos de escritura bloqueados. */
+export function registrarAuditoriaSAD(evento: Record<string, unknown>): void {
+  try {
+    const dir = join(process.env.EDITORIAL_DATA_DIR ?? 'data', 'auditoria');
+    mkdirSync(dir, { recursive: true });
+    const archivo = join(dir, `sad-${new Date().toISOString().slice(0, 10)}.jsonl`);
+    appendFileSync(archivo, `${JSON.stringify({ fecha: new Date().toISOString(), ...evento })}\n`);
+  } catch {
+    // Si la auditoría falla, el bloqueo sigue vigente: nunca se relaja por esto.
+  }
+}
+
+/**
+ * Guarda de SAD por método y ruta. Devuelve el motivo del bloqueo, o null si es
+ * una lectura pública permitida.
+ */
+export function motivoBloqueoSAD(method: string, url: string): string | null {
+  const destino = normalizarDestino(url);
+  if (!destino || !esHostSAD(destino.host)) return null;
+  const verbo = method.toUpperCase();
+  if (verbo !== 'GET') return `método ${verbo} prohibido en un programa REFERENCE_ONLY`;
+  if (RUTA_SAD_PROHIBIDA.test(destino.ruta)) return 'endpoint autenticado de WordPress: no se lee ni se escribe';
+  return null;
+}
+
+
 /** Dominios oficiales autorizados para verificar fuentes. Solo lectura (GET). */
 export const OFFICIAL_HOSTS = [
   'gob.mx',
@@ -175,6 +266,14 @@ export function isAllowed(method: string, url: string): { allowed: boolean; rule
   }
   if (parsed.protocol !== 'https:') return { allowed: false };
 
+  // Lectura pública de Siempre al Día: solo GET y nunca endpoints autenticados.
+  if (method.toUpperCase() === 'GET' && esHostSAD(parsed.hostname) && motivoBloqueoSAD('GET', url) === null) {
+    return {
+      allowed: true,
+      rule: { method: 'GET', host: parsed.hostname, pathPattern: /.*/, reason: 'lectura pública de referencia (SAD)' },
+    };
+  }
+
   const rule = RULES.find(
     (r) => r.method === method.toUpperCase() && r.host === parsed.hostname && r.pathPattern.test(parsed.pathname),
   );
@@ -184,6 +283,8 @@ export function isAllowed(method: string, url: string): { allowed: boolean; rule
 /**
  * Envoltorio único de fetch para todos los conectores.
  * Cualquier verbo/host/ruta fuera de la allowlist lanza antes de tocar la red.
+ * La regla de Siempre al Día se evalúa aquí, en la capa que ejecuta el request,
+ * antes de la allowlist y sin mirar credenciales.
  */
 export async function guardedFetch(
   url: string,
@@ -191,11 +292,38 @@ export async function guardedFetch(
   blocked?: Array<{ method: string; url: string }>,
 ): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase();
+
+  // 1. Siempre al Día: REFERENCE_ONLY. Nada que no sea una lectura pública sale.
+  const motivoSAD = motivoBloqueoSAD(method, url);
+  if (motivoSAD !== null) {
+    registrarAuditoriaSAD({ tipo: 'WRITE_BLOCKED', host: normalizarDestino(url)?.host, metodo: method, url, motivo: motivoSAD, origen: 'guardedFetch' });
+    blocked?.push({ method, url });
+    throw new SadWriteBlockedError(method, url, motivoSAD);
+  }
+
   if (!isAllowed(method, url).allowed) {
     blocked?.push({ method, url });
     throw new MutationBlockedError(method, url);
   }
-  return fetch(url, init);
+
+  // 2. Redirecciones: en métodos que escriben no se sigue ninguna; si apunta a
+  //    SAD, se bloquea. Se inspecciona el destino final antes de ejecutarlo.
+  const conRedireccion = method === 'GET' ? init : { ...init, redirect: 'manual' as const };
+  const res = await fetch(url, conRedireccion);
+
+  if (method !== 'GET' && res.status >= 300 && res.status < 400) {
+    const destino = res.headers.get('location');
+    if (destino) {
+      const absoluto = new URL(destino, url).toString();
+      if (esDestinoSAD(absoluto) || motivoBloqueoSAD(method, absoluto) !== null) {
+        registrarAuditoriaSAD({ tipo: 'WRITE_BLOCKED', host: normalizarDestino(absoluto)?.host, metodo: method, url: absoluto, motivo: 'redirección hacia Siempre al Día', origen: 'redirect' });
+        blocked?.push({ method, url: absoluto });
+        throw new SadWriteBlockedError(method, absoluto, 'redirección hacia Siempre al Día');
+      }
+    }
+  }
+
+  return res;
 }
 
 export function listRules(): Rule[] {
