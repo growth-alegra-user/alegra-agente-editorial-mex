@@ -202,7 +202,9 @@ const gsc = offline
       });
     })();
 
-type C = { query: string; impressions: number; clicks: number; ctr: number };
+// position es la posición media de la consulta en el mercado: sin ella no se
+// puede decidir si una URL ya rinde lo esperado para su puesto.
+type C = { query: string; impressions: number; clicks: number; ctr: number; position: number };
 
 // Temas propuestos a mano (--tema="...") para producir contenido NUEVO: no
 // vienen de Search Console porque todavía no existe una página que los rankee.
@@ -214,7 +216,7 @@ const temasNuevos = process.argv.slice(2)
 
 const desdeGsc: C[] = (gsc.rows ?? [])
   .filter((r) => (!r.country || r.country === pais) && typeof r.query === 'string' && r.query !== '')
-  .map((r) => ({ query: r.query as string, impressions: r.impressions, clicks: r.clicks, ctr: r.ctr ?? 0 }))
+  .map((r) => ({ query: r.query as string, impressions: r.impressions, clicks: r.clicks, ctr: r.ctr ?? 0, position: r.position ?? 0 }))
   .filter((r) => r.impressions >= 500 && !/alegra/i.test(r.query))
   .sort((a, b) => b.impressions - a.impressions)
   .slice(0, maxConsultas);
@@ -223,7 +225,7 @@ const yaEnGsc = new Set(desdeGsc.map((c) => c.query.toLowerCase()));
 const candidatas: C[] = [
   ...temasNuevos
     .filter((t) => !yaEnGsc.has(t.toLowerCase()))
-    .map((query) => ({ query, impressions: 0, clicks: 0, ctr: 0 })),
+    .map((query) => ({ query, impressions: 0, clicks: 0, ctr: 0, position: 0 })),
   ...desdeGsc,
 ];
 
@@ -691,7 +693,7 @@ const alerta = {
   marketId,
   // Sin barra entre basePath y slug la URL salía pegada (/panamafactura-...).
   url: elegida.best ?? `${baseUrl}${elegida.c.query.replace(/\s+/g, '-')}/`,
-  current: { clicks: elegida.c.clicks, impressions: elegida.c.impressions, ctr: elegida.c.ctr, position: 0 },
+  current: { clicks: elegida.c.clicks, impressions: elegida.c.impressions, ctr: elegida.c.ctr, position: elegida.c.position ?? 0 },
   previous: null,
   severity: 'AMARILLO',
   detector: 'ciclo',
