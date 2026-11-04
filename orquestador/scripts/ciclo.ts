@@ -506,24 +506,30 @@ if (urlObjetivo) {
     decision = evaluarUrl(perfilesObjetivo[0]!, now, cfgSel, ultimaIntervencion);
   }
   log(`  objetivo fijado por la consulta ganadora: ${urlObjetivo}`);
-  // Si la consulta ganadora no deja una hipótesis verificable, el día no se
-  // cierra en blanco: se evalúa el resto del mercado antes de rendirse.
+  // Si la consulta ganadora no deja trabajo, se baja a la SIGUIENTE consulta
+  // del mercado cambiando el trabajo completo (no solo la URL): brief, fuentes
+  // y plan tienen que hablar de la nueva consulta.
   if (!['UPDATE_CANDIDATE', 'CREATE_CANDIDATE'].includes(decision.estado)) {
-    log(`  «${elegida.c.query}» no da hipótesis verificable (${decision.estado}); se evalúa el resto del mercado`);
-    // Solo vale una alternativa que hable de la MISMA consulta. Si no, el brief
-    // sería de «constancia fiscal» y el artículo se escribiría sobre
-    // «comprobante de pago»: otra vez consulta de A con URL de B.
-    const resto = perfiles.filter((p) => norm(p.url) !== norm(urlObjetivo));
-    const alternativa = elegirTrabajoDelDia(resto, now, cfgSel, ultimaIntervencion);
-    const mismaConsulta =
-      alternativa.hipotesis !== undefined &&
-      norm(String(alternativa.hipotesis.consulta ?? '')) === norm(elegida.c.query);
-    if (alternativa.estado === 'UPDATE_CANDIDATE' && alternativa.hipotesis && mismaConsulta) {
-      decision = alternativa;
-      log(`  alternativa (misma consulta): ${alternativa.url}`);
-    } else {
-      log(`  sin alternativa para «${elegida.c.query}»: ${alternativa.estado}`);
-      decision = { estado: 'NO_ACTION', url: urlObjetivo, motivo: `la consulta ganadora no deja hipótesis verificable (${alternativa.estado}) y ninguna otra URL responde a la misma consulta` };
+    log(`  «${elegida.c.query}» está sana o sin datos (${decision.estado}); se baja a la siguiente consulta`);
+    const orden = [...oportunidades].sort((a, b) => b.prioridad - a.prioridad);
+    let cambiada = false;
+    for (const op of orden) {
+      if (op.decision !== 'INTERVENIR' || !op.best) continue;
+      if (urlObjetivo && norm(String(op.best)) === norm(urlObjetivo)) continue;
+      const perfil = perfiles.find((p) => norm(p.url) === norm(String(op.best)));
+      if (!perfil) continue;
+      const d = evaluarUrl(perfil, now, cfgSel, ultimaIntervencion);
+      if (d.estado === 'UPDATE_CANDIDATE' && d.hipotesis) {
+        elegida = { ...op, bucket: elegida.bucket, prioridadAjustada: op.prioridad };
+        decision = d;
+        cambiada = true;
+        log(`  alternativa: «${op.c.query}» → ${perfil.url}`);
+        break;
+      }
+    }
+    if (!cambiada) {
+      log('  ninguna otra consulta del mercado tiene hipótesis verificable');
+      decision = { estado: 'NO_ACTION', url: urlObjetivo, motivo: 'la consulta ganadora está sana y ninguna otra del mercado deja hipótesis verificable' };
     }
   }
 }
