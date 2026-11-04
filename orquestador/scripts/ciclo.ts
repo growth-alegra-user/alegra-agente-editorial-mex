@@ -529,9 +529,9 @@ if (urlObjetivo) {
         d = {
           estado: 'UPDATE_CANDIDATE',
           url: perfil.url,
-          motivo: `potencial ≈ ${pot} clics/mes recuperables (CTR ${(ev.ctr * 100).toFixed(2)} % en posición ${ev.posicion})`,
+          motivo: `potencial ≈ ${pot} clics/mes recuperables (CTR ${(ev.ctr * 100).toFixed(2)} % en posición ${ev.posicion.toFixed(1)})`,
           hipotesis: {
-            problema: `CTR de ${(ev.ctr * 100).toFixed(2)} % con ${ev.impresiones.toLocaleString('es-MX')} impresiones en posición ${ev.posicion}`,
+            problema: `CTR de ${(ev.ctr * 100).toFixed(2)} % con ${ev.impresiones.toLocaleString('es-MX')} impresiones en posición ${ev.posicion.toFixed(1)}`,
             consulta: op.c.query,
             cambioMinimo: 'title y meta descripción de esta URL',
             porQue: `la URL ya recibe ${ev.impresiones.toLocaleString('es-MX')} impresiones y deja ${pot} clics/mes sobre la mesa`,
@@ -1031,11 +1031,22 @@ if (puntaje.fallidos.length > 0) {
   log(`   falla: ${puntaje.fallidos.map((f) => `${f.id} (${f.detalle})`).join(' · ')}`);
 }
 // ── 6.c COMPLETITUD (separada del SEO) ──────────────────────────────────────
-const tipoEditorial: TipoEditorial = elegida.funnel === 'BOFU'
-  ? 'PROCEDURE_GUIDE'
-  : /impuesto|declaraci|fiscal|sat|dgi|seniat/i.test(contenido.primaryKeyword)
-    ? 'TAX_OR_COMPLIANCE_GUIDE'
-    : 'CONCEPT_GUIDE';
+// El tipo de contenido decide qué se le exige. Una comparación («alegra vs
+// contalink») no necesita fuente del SAT: necesita tabla, criterios y las
+// fuentes de cada producto. Clasificarla mal la condena a fallar siempre.
+const kwTipo = `${contenido.primaryKeyword} ${elegida.c.query} ${slug}`;
+const tipoEditorial: TipoEditorial =
+  /vs|versus|comparativ|comparaci|alternativa|mejor (software|programa|app)/i.test(kwTipo)
+    ? 'COMPARISON'
+    : /calendario|fecha l[ií]mite|plazo|vencimiento|cu[aá]ndo se paga/i.test(kwTipo)
+      ? 'CALENDAR_OR_DEADLINE'
+      : /calculadora|simulador|c[oó]mo calcular/i.test(kwTipo)
+        ? 'CALCULATION_GUIDE'
+        : /impuesto|declaraci|fiscal|sat|dgi|seniat|tributari/i.test(kwTipo)
+          ? 'TAX_OR_COMPLIANCE_GUIDE'
+          : /paso a paso|procedimiento|c[oó]mo (hacer|tramitar|solicitar)/i.test(kwTipo)
+            ? 'PROCEDURE_GUIDE'
+            : 'CONCEPT_GUIDE';
 const matriz = matrizCobertura(tipoEditorial, marketId);
 const comp2 = gateCompletitud(htmlLocal, matriz);
 const aeo = aeoEstructural(htmlLocal);
