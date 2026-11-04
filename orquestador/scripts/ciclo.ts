@@ -485,7 +485,26 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
   }
 }
 
-let decision = elegirTrabajoDelDia(perfiles, now, cfgSel, ultimaIntervencion);
+// Una sola fuente de verdad: si el embudo eligió una consulta, la intervención
+// va sobre SU url. Antes el selector puntuaba todas las páginas y devolvía otra
+// distinta: la consulta era «constancia fiscal» y se reescribía «comprobante de
+// pago». La consulta y la URL nunca pueden venir de sitios diferentes.
+const urlObjetivo = elegida.decision === 'INTERVENIR' ? elegida.best : undefined;
+const norm = (u: string): string => u.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
+const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === norm(urlObjetivo)) : [];
+let decision = elegirTrabajoDelDia(
+  urlObjetivo ? (perfilesObjetivo.length > 0 ? perfilesObjetivo : []) : perfiles,
+  now, cfgSel, ultimaIntervencion,
+);
+if (urlObjetivo) {
+  if (perfilesObjetivo.length === 0) {
+    decision = { estado: 'NEEDS_DATA', url: urlObjetivo, motivo: `la consulta ganadora «${elegida.c.query}» apunta a una URL sin datos page+query en GSC: no se reescribe a ciegas` };
+  } else if (decision.url && norm(decision.url) !== norm(urlObjetivo)) {
+    log(`  AVISO: el selector propuso ${decision.url} y se descarta: la consulta ganadora vive en ${urlObjetivo}`);
+    decision = evaluarUrl(perfilesObjetivo[0]!, now, cfgSel, ultimaIntervencion);
+  }
+  log(`  objetivo fijado por la consulta ganadora: ${urlObjetivo}`);
+}
 
 // Si no hay nada que intervenir, se mira si falta una pieza: una consulta con
 // demanda real y sin URL propia es el único motivo para escribir contenido nuevo.
@@ -512,7 +531,13 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
 
 // Modo continuo: el trabajo no se detiene si el estricto no encuentra nada.
 if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
-  const continuo = elegirContinuo(perfiles, now, cfgSel, ultimaIntervencion);
+  // El modo continuo también debe respetar el objetivo fijado por la consulta
+  // ganadora: antes elegía la mejor página de todo el mercado y deshacía la
+  // decisión del embudo (consulta «constancia fiscal», URL «comprobante de pago»).
+  const continuo = elegirContinuo(
+    urlObjetivo && perfilesObjetivo.length > 0 ? perfilesObjetivo : perfiles,
+    now, cfgSel, ultimaIntervencion,
+  );
   if (continuo) decision = continuo;
 }
 
