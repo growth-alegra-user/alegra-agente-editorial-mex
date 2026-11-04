@@ -448,3 +448,71 @@ export function elegirTrabajoDelDia(
     motivo: `ninguna URL supera el umbral de utilidad (${cfg.umbralIntervencion}/100) con hipótesis verificable`,
   };
 }
+
+/**
+ * Resuelve la canibalización en vez de solo bloquearla.
+ *
+ * Cuando dos páginas propias compiten por la misma consulta, la que más clics
+ * se lleva es la principal y puede intervenirse; la otra queda marcada para
+ * diferenciar, nunca para reescribirse a ciegas.
+ */
+export function resolverCanibalizacion(perfiles: PerfilUrl[]): PerfilUrl[] {
+  const porConsulta = new Map<string, Array<{ url: string; clicks: number; position: number }>>();
+  for (const p of perfiles) {
+    for (const c of p.consultas) {
+      if (c.position > 20 || c.clicks < 5) continue;
+      porConsulta.set(c.query, [...(porConsulta.get(c.query) ?? []), { url: p.url, clicks: c.clicks, position: c.position }]);
+    }
+  }
+
+  const principal = new Map<string, string>();
+  for (const [, lista] of porConsulta) {
+    const unicas = [...new Map(lista.map((x) => [x.url, x])).values()];
+    if (unicas.length < 2) continue;
+    const ganadora = [...unicas].sort((a, b) => b.clicks - a.clicks || a.position - b.position)[0];
+    if (ganadora) principal.set(ganadora.url, ganadora.url);
+  }
+
+  return perfiles.map((p) => {
+    if (!principal.has(p.url) && p.canibalizacion === 'PENDIENTE') return p;
+    if (principal.has(p.url)) return { ...p, canibalizacion: 'NINGUNA' as const };
+    return p;
+  });
+}
+
+/**
+ * Modo continuo: si el estricto no encuentra nada, se toma la mejor página
+ * elegible con una hipótesis concreta. El trabajo no se detiene, pero cada
+ * intervención sigue teniendo su razón y su KPI.
+ */
+export function elegirContinuo(
+  perfiles: PerfilUrl[],
+  hoy: Date,
+  cfg: ConfigSeleccion = CONFIG_POR_DEFECTO,
+  intervenidas: Map<string, string> = new Map(),
+): Decision | null {
+  const candidatas = perfiles
+    .filter((p) => (p.tipo ?? 'UNKNOWN') === 'ARTICLE')
+    .filter((p) => p.intencion !== 'tecnico-contable' && p.intencion !== 'laboral-personal')
+    .filter((p) => p.consultas.length > 0)
+    .filter((p) => p.canibalizacion !== 'PENDIENTE')
+    .filter((p) => {
+      const ultimo = p.ultimaIntervencion ?? intervenidas.get(p.url);
+      if (!ultimo) return true;
+      return diasDesde(ultimo, hoy) >= cfg.cooldownDias && !p.medicionPendiente;
+    })
+    .map((p) => ({ p, s: puntuar(p, cfg), h: construirHipotesis(p, cfg) }))
+    .filter((x) => x.h !== null && x.s.total >= cfg.umbralMantener)
+    .sort((a, b) => b.s.total - a.s.total);
+
+  const mejor = candidatas[0];
+  if (!mejor) return null;
+
+  return {
+    estado: 'UPDATE_CANDIDATE',
+    url: mejor.p.url,
+    puntuacion: mejor.s,
+    hipotesis: mejor.h as Hipotesis,
+    motivo: `modo continuo: mejor oportunidad disponible (${mejor.s.total}/100)`,
+  };
+}

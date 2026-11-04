@@ -19,7 +19,7 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
-import { elegirTrabajoDelDia, evaluarUrl, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
+import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
@@ -440,7 +440,7 @@ const paginaPrevia = offline
       });
     })();
 
-const perfiles = marcarCanibalizacion(
+const perfiles = resolverCanibalizacion(marcarCanibalizacion(
   construirPerfiles({
     actual: paginaActual.rows
       .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
@@ -452,7 +452,7 @@ const perfiles = marcarCanibalizacion(
     basePath: market.basePath || '/',
     host: market.host,
     inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}), ...(i.type ? { type: i.type } : {}) })),
-  }),
+  })),
 );
 const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
 log(`filas GSC page+query · actual ${paginaActual.rows.length} · previa ${paginaPrevia.rows.length}`);
@@ -491,6 +491,12 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
       },
     };
   }
+}
+
+// Modo continuo: el trabajo no se detiene si el estricto no encuentra nada.
+if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
+  const continuo = elegirContinuo(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+  if (continuo) decision = continuo;
 }
 
 const efecto = efectoDe(decision);
