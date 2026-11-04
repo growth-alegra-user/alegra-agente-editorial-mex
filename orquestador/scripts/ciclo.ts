@@ -43,7 +43,8 @@ import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
-import { subirMedia, crearEntrada, actualizarEntrada, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
+import { subirMedia, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
+import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
 import { slugExists } from '../src/drafts/wp-draft.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -1066,7 +1067,7 @@ if (offline) {
     'empresario',
     ...(contenido.secondaryKeywords ?? []).slice(0, 2),
   ];
-  const etiquetas = await asegurarEtiquetas(wpCfg, nombresEtiquetas);
+  const etiquetas: number[] = await asegurarEtiquetas(wpCfg, nombresEtiquetas);
   log(`etiquetas: ${etiquetas.length} · ${nombresEtiquetas.join(', ')}`);
 
   if (kind === 'nuevo') {
@@ -1078,23 +1079,32 @@ if (offline) {
       log(`publicación omitida: ${pub.error}`);
       await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada con el slug «${slug}»:\n${existente}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
     } else {
-    const r = await crearEntrada(wpCfg, {
-      titulo: contenido.title,
-      html: htmlPublicacion,
-      extracto: contenido.metaDescription,
+    const r = await escribirPublicacion({
+      wpCfg,
       slug,
-      ...(media.ok && media.id ? { mediaId: media.id } : {}),
-      metaTitulo: contenido.title,
-      metaDescripcion: contenido.metaDescription,
-      estado: flag('borrador') ? 'draft' : 'publish',
-      categorias: categoriaPara(marketId, elegida.c.query),
-      etiquetas,
+      postTypes: market.wpPostTypes ?? ['posts'],
+      modo: 'nuevo',
+      html: htmlPublicacion,
+      titulo: contenido.title,
+      meta: { title: contenido.title, description: contenido.metaDescription },
+      campos: {
+        titulo: contenido.title,
+        extracto: contenido.metaDescription,
+        slug,
+        ...(media.ok && media.id ? { mediaId: media.id } : {}),
+        metaTitulo: contenido.title,
+        metaDescripcion: contenido.metaDescription,
+        estado: flag('borrador') ? 'draft' : 'publish',
+        categorias: categoriaPara(marketId, elegida.c.query),
+        etiquetas,
+      },
+      ...(planActual ? { plan: planActual } : {}),
+      notificar: avisar,
     });
     pub = {
       ok: r.ok, modo: 'nuevo',
       ...(r.postId ? { postId: r.postId } : {}),
       ...(r.link ? { link: r.link } : {}),
-      ...(r.estado ? { estado: r.estado } : {}),
       ...(r.error ? { error: r.error } : {}),
     };
     }
@@ -1149,54 +1159,44 @@ if (offline) {
           new Error(`regresión editorial: ${[...new Set(gate.bloqueos.map((b) => b.codigo))].join(', ')}. No se escribió nada; el borrador y el diff quedan en ${dir}.`),
         );
       }
-      const r = await actualizarEntrada(wpCfg, live.id, {
-        titulo: contenido.title,
+      const r = await escribirPublicacion({
+        wpCfg,
+        slug,
+        postTypes: market.wpPostTypes ?? ['posts'],
+        modo: 'intervencion',
+        live: {
+          postId: live.id,
+          url: live.link ?? '',
+          slug,
+          status: live.status ?? 'publish',
+          title: live.title ?? '',
+          html: live.content ?? '',
+          modifiedGmt: live.modified ?? '',
+        },
         html: htmlPublicacion,
-        extracto: contenido.metaDescription,
-        ...(media.ok && media.id ? { mediaId: media.id } : {}),
-        metaTitulo: contenido.title,
-        metaDescripcion: contenido.metaDescription,
-        categorias: categoriaPara(marketId, elegida.c.query),
-        etiquetas,
+        titulo: contenido.title,
+        meta: { title: contenido.title, description: contenido.metaDescription },
+        campos: {
+          titulo: contenido.title,
+          extracto: contenido.metaDescription,
+          ...(media.ok && media.id ? { mediaId: media.id } : {}),
+          metaTitulo: contenido.title,
+          metaDescripcion: contenido.metaDescription,
+          categorias: categoriaPara(marketId, elegida.c.query),
+          etiquetas,
+        },
+        ...(planActual ? { plan: planActual } : {}),
+        notificar: avisar,
       });
-      // La URL es intocable: si WordPress devolviera otro slug, se avisa.
-      const slugCambiado = Boolean(r.slug && r.slug !== slug);
       pub = {
-        ok: r.ok && !slugCambiado, modo: 'intervencion',
+        ok: r.ok, modo: 'intervencion',
         ...(r.postId ? { postId: r.postId } : {}),
         ...(r.link ? { link: r.link } : {}),
-        ...(r.estado ? { estado: r.estado } : {}),
+        ...(r.estado === 'POSTFLIGHT_PASS' ? { estado: 'publish' as const } : {}),
         ...(r.error ? { error: r.error } : {}),
-        ...(slugCambiado ? { error: `ALERTA: el slug cambió a «${r.slug}»`, slugCambiado: true } : {}),
       };
     }
   }
-  // ── 8.b POSTFLIGHT ──────────────────────────────────────────────────────────
-// No se anuncia nada hasta releer la entrada y comprobar que sobrevivió lo
-// que el plan protegía.
-if (pub?.ok && snapAntes && wpCfg && pub.postId) {
-  const releida = await fetchLivePost(wpCfg, slug, market.wpPostTypes);
-  if (!releida?.content) {
-    log('POSTFLIGHT_FAILED: no se pudo releer la entrada publicada');
-  } else {
-    const pf = verificarPostflight({
-      antes: { html: snapAntes.html, slug: snapAntes.slug, title: snapAntes.title },
-      propuesta: { html: htmlPublicacion, slug: snapAntes.slug, title: contenido.title },
-      publicado: { html: releida.content, slug: releida.slug ?? slug, title: releida.title ?? '' },
-    });
-    log(`postflight: ${pf.ok ? 'POSTFLIGHT_PASS' : pf.codigo} · ${pf.errores.length} problema(s)`);
-    for (const e of pf.errores.slice(0, 5)) log(`   ✖ ${e}`);
-    if (!pf.ok) {
-      try {
-        writeFileSync(join(dir, 'postflight.json'), JSON.stringify({ pf, snapshot: { ...snapAntes, html: undefined } }, null, 2));
-      } catch {
-        /* la evidencia no cambia el resultado */
-      }
-      pub = { ...pub, ok: false, error: `postflight ${pf.codigo}: ${pf.errores[0] ?? ''}` };
-    }
-  }
-}
-
 log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
 
   // Rank Math por su ruta propia: la de WordPress ignora estos campos.
