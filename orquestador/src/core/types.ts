@@ -24,7 +24,7 @@ export type Market = {
   wpSiteKey: string | null;
   /** Tipos de contenido de WordPress que forman el inventario del mercado. */
   wpPostTypes?: string[];
-  /** Nombre de ubicación tal como lo espera DataForSEO (p. ej. "Mexico"). */
+  /** Nombre de ubicación tal como lo espera Ahrefs (p. ej. "Mexico"). */
   dfsLocation: string;
   tone: { person: string; register: string };
   officialSources: string[];

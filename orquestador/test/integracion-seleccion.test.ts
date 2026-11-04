@@ -25,13 +25,14 @@ const fila = (page: string, query: string, p: Partial<{ clicks: number; impressi
   position: p.position ?? 8,
 });
 
-const perfilesDe = (actual: ReturnType<typeof fila>[], previa: ReturnType<typeof fila>[] = [], inventario: Array<{ url: string; modified?: string }> = []) =>
+const perfilesDe = (actual: ReturnType<typeof fila>[], previa: ReturnType<typeof fila>[] = [], inventario: Array<{ url: string; modified?: string; type?: string }> = []) =>
   construirPerfiles({ actual, previa, marketId: 'mx', basePath: BASE, host: HOST, inventario });
 
 const perfil = (p: Partial<PerfilUrl> = {}): PerfilUrl => ({
   url: 'https://blog.alegra.com/mexico/certifica',
   market: 'mx',
   programa: 'IE',
+  tipo: 'ARTICLE',
   intencion: 'empresarial',
   consultas: [{ query: 'certifica', clicks: 5, impressions: 800, ctr: 0.006, position: 9 }],
   productoAlegra: true,
@@ -76,7 +77,7 @@ test('5. la canibalización bloquea la generación', () => {
   );
   const a = perfiles.find((p) => p.url.endsWith('/a'));
   assert.equal(a?.canibalizacion, 'PENDIENTE');
-  const decision = evaluarUrl(a!, HOY);
+  const decision = evaluarUrl({ ...a!, tipo: 'ARTICLE' }, HOY);
   assert.equal(decision.estado, 'AUDIT_REQUIRED');
   assert.equal(efectoDe(decision).puedeArticulo, false);
 });
@@ -120,7 +121,19 @@ test('12. la medición pendiente bloquea la repetición', () => {
 });
 
 test('13. UPDATE_CANDIDATE solo autoriza el brief de su intervención', () => {
-  const d = evaluarUrl(perfil({ obsolescencia: 'la unidad tributaria cambió' }), HOY);
+  const d = evaluarUrl(
+    perfil({
+      override: {
+        tipo: 'VERIFIED_ACCURACY_RISK',
+        fuenteOficial: 'https://www.sat.gob.mx/x',
+        datoIncorrecto: 'la unidad tributaria cambió',
+        cambioRequerido: 'actualizar el valor',
+        confianza: 'alta',
+        aprobacionNecesaria: true,
+      },
+    }),
+    HOY,
+  );
   assert.equal(d.estado, 'UPDATE_CANDIDATE');
   const e = efectoDe(d);
   assert.equal(e.puedeBrief, true);
@@ -171,6 +184,22 @@ test('18. el selector decide antes de cualquier llamada al modelo', () => {
   assert.equal(e.tokensEstimados, 0);
   assert.equal(e.puedeBrief, false);
 
-  const conAccion = efectoDe(elegirTrabajoDelDia([perfil({ obsolescencia: 'dato vencido' })], HOY));
+  const conAccion = efectoDe(
+    elegirTrabajoDelDia(
+      [
+        perfil({
+          override: {
+            tipo: 'VERIFIED_ACCURACY_RISK',
+            fuenteOficial: 'https://www.sat.gob.mx/x',
+            datoIncorrecto: 'dato vencido',
+            cambioRequerido: 'actualizarlo',
+            confianza: 'alta',
+            aprobacionNecesaria: true,
+          },
+        }),
+      ],
+      HOY,
+    ),
+  );
   assert.ok(conAccion.tokensEstimados > 0);
 });
