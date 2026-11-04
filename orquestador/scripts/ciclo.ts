@@ -612,7 +612,7 @@ const draftReq = {
   // Sin herramienta verificada no hay activo que ofrecer: se omite el botón en
   // vez de mandar a una página genérica de herramientas que puede no existir.
   // La alerta de construcción ya quedó escrita para el equipo.
-  ...(herramienta ? { leadMagnetUrl: herramienta.url } : {}),
+  ...(herramienta ? { leadMagnetUrl: herramienta.url, leadMagnetTitle: herramienta.name } : {}),
 };
 
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el

@@ -265,7 +265,7 @@ export async function generateBrief(
     level: 'low',
     json: true,
     temperature: 0.2,
-    maxTokens: 4000,
+    maxTokens: 9000,
   });
 
   if (!llm.ok) return { ok: false, rejectedClaims: [], evidence, llm, error: llm.error };

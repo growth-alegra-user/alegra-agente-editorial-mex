@@ -12,6 +12,7 @@ import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness, classifyShape } from './completeness.ts';
+import { INSTRUCCIONES_MD, markdownToDraft, parseHybrid } from './markdown.ts';
 import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, countKeyword } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
 
@@ -111,6 +112,8 @@ export type DraftRequest = {
   officialSourceNames?: string[];
   /** URL real de descargables del mercado, para el botón del lead magnet. */
   leadMagnetUrl?: string;
+  leadMagnetTitle?: string;
+  leadMagnetDescription?: string;
   /**
    * Artículo publicado que se va a intervenir. Si viene, el borrador debe
    * mejorarlo: conservar sus datos concretos y no encoger.
@@ -228,7 +231,11 @@ export async function generateDraft(
   const scope: MarketScope = { ...marketScope(req.market), expectedSlug: slugOfUrl(req.alert.url) };
   const llmCalls: LlmResponse[] = [];
 
+  // Con EDITORIAL_FORMATO=md el modelo entrega Markdown con marcadores: la
+  // salida baja a la tercera parte y un corte a medias no pierde lo escrito.
+  const formatoMd = (process.env.EDITORIAL_FORMATO ?? '').toLowerCase() === 'md';
   let user = buildUserPrompt(req);
+  if (formatoMd) user = `${user}\n${INSTRUCCIONES_MD}`;
   let ultimoError = '';
 
   for (let intento = 1; intento <= MAX_INTENTOS_REDACCION; intento += 1) {
@@ -263,7 +270,8 @@ export async function generateDraft(
 
     if (!res.ok) return { ok: false, attempts: intento, error: res.error, llm: llmCalls };
 
-    const parsed = extractJson(res.text);
+    const hybrid = formatoMd ? parseHybrid(res.text ?? '') : null;
+    const parsed = hybrid ? markdownToDraft(hybrid.meta, hybrid.body) : extractJson(res.text);
     if (!isDraftContent(parsed)) {
       // Sin esto, «no devolvió la estructura esperada» no dice nada: puede ser
       // JSON cortado por el límite de tokens, markdown alrededor, o un campo
@@ -340,6 +348,18 @@ export async function generateDraft(
     }
     if (faltan < minimoInterlinks - 0 && yaUsadas.size < minimoInterlinks) {
       console.log(`  enlaces internos: ${yaUsadas.size} del modelo + añadidos desde la lista (mínimo ${minimoInterlinks})`);
+    }
+
+    // El activo de conversión no se inventa: la herramienta existe en el catálogo
+    // del mercado. Si el modelo lo omitió, se completa con los datos reales.
+    if (req.leadMagnetUrl && !parsed.leadMagnet) {
+      console.log('  lead magnet: el modelo lo omitió; se completa con la herramienta del catálogo');
+      parsed.leadMagnet = {
+        title: req.leadMagnetTitle ?? 'Herramienta de Alegra',
+        description: req.leadMagnetDescription ?? 'Descárgala y aplícala en tu empresa.',
+        bullets: [],
+        ctaText: 'Descargar la herramienta',
+      };
     }
 
     let html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
