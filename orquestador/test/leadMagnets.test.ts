@@ -97,3 +97,21 @@ test('el aviso de reutilización lleva la URL verificada', () => {
   const aviso = bloqueAviso(d);
   assert.match(aviso, /https:\/\/blog\.alegra\.com\/panama/);
 });
+
+test('un catálogo sin configurar no se interpreta como «no hay herramientas»', () => {
+  const d = decidirLeadMagnet({ catalogo: [], market: 'pa', intencion: 'validar', keyword: 'validar factura', catalogoEstado: 'NOT_CONFIGURED' });
+  assert.equal(d.estado, 'NEEDS_DATA');
+  assert.match(d.motivo, /no está configurado/);
+});
+
+test('un catálogo inaccesible tampoco decide', () => {
+  const d = decidirLeadMagnet({ catalogo: [], market: 've', intencion: 'islr', keyword: 'calendario islr', catalogoEstado: 'UNAVAILABLE' });
+  assert.equal(d.estado, 'NEEDS_DATA');
+});
+
+test('catálogo vacío verificado sí permite recomendar o descartar', () => {
+  const r = decidirLeadMagnet({ catalogo: [], market: 've', intencion: 'islr', keyword: 'calendario islr', catalogoEstado: 'EMPTY_VERIFIED' });
+  assert.equal(r.estado, 'NEW_LEAD_MAGNET_RECOMMENDATION');
+  const n = decidirLeadMagnet({ catalogo: [], market: 've', intencion: 'que es islr', keyword: 'que es islr', catalogoEstado: 'EMPTY_VERIFIED', intencionAccionable: false });
+  assert.equal(n.estado, 'NO_LEAD_MAGNET_NEEDED');
+});

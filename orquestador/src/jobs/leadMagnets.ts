@@ -6,7 +6,10 @@
  * producirla a mano en Claude. Todo determinista: sin modelo.
  */
 
+export type EstadoCatalogo = 'EMPTY_VERIFIED' | 'UNAVAILABLE' | 'NOT_CONFIGURED';
+
 export type EstadoLeadMagnet =
+  | 'NEEDS_DATA'
   | 'EXISTING_LEAD_MAGNET_REUSE'
   | 'NEW_LEAD_MAGNET_RECOMMENDATION'
   | 'NO_LEAD_MAGNET_NEEDED'
@@ -131,6 +134,8 @@ export function decidirLeadMagnet(e: {
   intencionAccionable?: boolean;
   /** El artículo ya trae una herramienta o prevalidador propio. */
   yaTieneHerramienta?: boolean;
+  /** Estado real del catálogo: vacío verificado, inaccesible o sin configurar. */
+  catalogoEstado?: EstadoCatalogo;
   today?: Date;
 }): DecisionLeadMagnet {
   const hoy = (e.today ?? new Date()).toISOString().slice(0, 10);
@@ -163,6 +168,17 @@ export function decidirLeadMagnet(e: {
 
   if (e.yaTieneHerramienta) {
     return { estado: 'NO_LEAD_MAGNET_NEEDED', motivo: 'el artículo ya incluye un activo interactivo: se preserva, no se recomienda otro' };
+  }
+
+  // Un catálogo que no se pudo leer no significa «no hay herramientas».
+  if (e.catalogoEstado && e.catalogoEstado !== 'EMPTY_VERIFIED') {
+    return {
+      estado: 'NEEDS_DATA',
+      motivo:
+        e.catalogoEstado === 'NOT_CONFIGURED'
+          ? 'el catálogo de herramientas del mercado no está configurado: no se puede decidir'
+          : 'no se pudo consultar el catálogo de herramientas del mercado',
+    };
   }
 
   if (e.intencionAccionable === false) {
@@ -225,5 +241,6 @@ export function bloqueAviso(d: DecisionLeadMagnet): string {
   if (d.estado === 'NEW_LEAD_MAGNET_RECOMMENDATION' && d.recomendacion) {
     return ['🎁 LEAD MAGNET: recomendación (pendiente de producción manual en Claude)', `· ${d.recomendacion.type}: ${d.recomendacion.proposedTitle}`, `· ${d.recomendacion.recommendationId}`, '· No se enlaza: todavía no existe'].join('\n');
   }
+  if (d.estado === 'NEEDS_DATA') return `🎁 LEAD MAGNET: sin decisión (${d.motivo})`;
   return `🎁 LEAD MAGNET: no aplica (${d.motivo})`;
 }

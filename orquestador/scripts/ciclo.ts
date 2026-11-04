@@ -25,7 +25,7 @@ import { efectoDe } from '../src/pipeline/decidir.ts';
 import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { gateCompletitud, matrizCobertura, aeoEstructural, type TipoEditorial } from '../src/jobs/completitud.ts';
-import { construirPlanEdicion, instruccionesPlan } from '../src/drafts/planEdicion.ts';
+import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
@@ -767,6 +767,7 @@ const draftReq = {
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
 // resto del camino (prompt, parseo, render, validación y reintentos) es el real.
 let planTexto: string | undefined;
+let planActual: PlanEdicion | undefined;
 let snapAntes: ReturnType<typeof crearSnapshot> | undefined;
 if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url) {
   const slugObjetivo = new URL(decision.url).pathname.split('/').filter(Boolean).pop() ?? '';
@@ -784,6 +785,7 @@ if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url)
       activos: snapAntes.activos,
       brechas: [...(efecto.hipotesis ? [efecto.hipotesis.problema, efecto.hipotesis.cambioMinimo] : [])],
     });
+    planActual = plan;
     planTexto = instruccionesPlan(plan, snapAntes.activos);
     log(`plan de edición: ${plan.preserveExactly.length} protegido(s) · ${plan.preserveFunctionally.length} preservable(s) · ${plan.addBlocks.length} a añadir`);
   } else {
@@ -1118,6 +1120,21 @@ if (offline) {
         modifiedGmt: live.modified ?? '',
         html: live.content ?? '',
       });
+      // 1) ¿La propuesta respetó el plan? Sin plan válido no se escribe.
+      if (planActual) {
+        const violaciones = validarPlanCumplido(planActual, snap.activos, inventarioActivos(htmlPublicacion));
+        if (violaciones.length > 0) {
+          try {
+            writeFileSync(join(dir, 'plan-incumplido.json'), JSON.stringify({ violaciones, plan: planActual }, null, 2));
+          } catch {
+            /* la evidencia no cambia el bloqueo */
+          }
+          for (const v of violaciones.slice(0, 6)) log(`   ✖ ${v.codigo} · ${v.detalle}`);
+          await fallar('publicación', new Error(`PLAN_VIOLATION: ${violaciones.length} bloque(s) fuera del plan. No se escribió nada.`));
+        }
+        log(`plan cumplido: ${planActual.preserveExactly.length} protegido(s) intacto(s)`);
+      }
+
       const gate = gateRegresion(snap.activos, inventarioActivos(htmlPublicacion));
       log(`preservación: ${gate.conservados} activo(s) conservado(s) · ${gate.eliminados} eliminado(s)`);
       if (gate.bloqueado) {

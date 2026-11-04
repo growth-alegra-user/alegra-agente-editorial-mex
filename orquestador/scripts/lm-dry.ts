@@ -1,10 +1,11 @@
+import { existsSync } from 'node:fs';
 import { loadEnv } from '../src/auth.ts';
 import { loadTools } from '../src/drafts/tools.ts';
 import { decidirLeadMagnet, bloqueAviso, type Herramienta } from '../src/jobs/leadMagnets.ts';
 loadEnv();
 
 const casos = [
-  { market: 'mx', keyword: 'declaracion mensual sat', intencion: 'presentar la declaracion mensual', yaTiene: false },
+  { market: 'mx', keyword: 'declaracion mensual sat', intencion: 'presentar la declaracion mensual', yaTiene: true },
   { market: 'pa', keyword: 'validar factura electronica panama', intencion: 'validar una factura', yaTiene: true },
   { market: 've', keyword: 'declaracion de impuesto sobre la renta', intencion: 'declarar islr', yaTiene: false },
 ];
@@ -18,7 +19,15 @@ for (const c of casos) {
     applicableCountries: [c.market], description: String(t['what'] ?? ''), inputs: [], outputs: [],
     ...(t['verifiedAt'] ? { lastVerifiedAt: String(t['verifiedAt']) } : {}),
   }));
-  const d = decidirLeadMagnet({ catalogo, market: c.market, intencion: c.intencion, keyword: c.keyword, yaTieneHerramienta: c.yaTiene });
+  const configurado = existsSync(`config/tools/${c.market}.json`);
+  const d = decidirLeadMagnet({
+    catalogo,
+    market: c.market,
+    intencion: c.intencion,
+    keyword: c.keyword,
+    yaTieneHerramienta: c.yaTiene,
+    catalogoEstado: !configurado ? 'NOT_CONFIGURED' : catalogo.length === 0 ? 'EMPTY_VERIFIED' : 'EMPTY_VERIFIED',
+  });
   console.log(`\n${c.market.toUpperCase()} · ${c.keyword} · catálogo ${catalogo.length}`);
   console.log(bloqueAviso(d));
 }
