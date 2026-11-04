@@ -22,6 +22,7 @@ import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
 import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
+import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
@@ -903,6 +904,28 @@ log(
 );
 log(`validación: ${validacion.ok ? 'PASA' : 'NO PASA'} · ${validacion.errors.length} error(es) · ${validacion.warnings.length} aviso(s)`);
 if (!validacion.ok) for (const e of validacion.errors) log(`   ✖ ${e}`);
+
+// ── 6.b PUNTUACIÓN TIPO RANK MATH ───────────────────────────────────────────
+// Rank Math no expone su nota por la API, así que se replica su análisis sobre
+// el HTML final y se exige el mínimo antes de publicar.
+const MINIMO_SEO = Number(process.env.EDITORIAL_MINIMO_SEO ?? 76);
+const puntaje = puntuarSeo({
+  html: htmlLocal,
+  title: contenido.title,
+  metaDescription: contenido.metaDescription,
+  slug: contenido.slug,
+  primaryKeyword: contenido.primaryKeyword,
+  secondaryKeywords: contenido.secondaryKeywords ?? [],
+  palabras: validacion.metrics.words,
+  tieneImagen: true,
+});
+log(`Rank Math (paridad): ${puntaje.total}/100 · mínimo ${MINIMO_SEO} · ${esAprobado(puntaje, MINIMO_SEO) ? 'OK' : 'INSUFICIENTE'}`);
+if (puntaje.fallidos.length > 0) {
+  log(`   falla: ${puntaje.fallidos.map((f) => `${f.id} (${f.detalle})`).join(' · ')}`);
+}
+if (!esAprobado(puntaje, MINIMO_SEO)) {
+  await fallar('contenido', new Error(`puntuación SEO ${puntaje.total}/100 por debajo del mínimo ${MINIMO_SEO}. Falla: ${puntaje.fallidos.map((f) => f.id).join(', ')}`));
+}
 
 // ── 7. INFOGRAFÍA ───────────────────────────────────────────────────────────
 sep('7. Infografía');
