@@ -101,3 +101,20 @@ test('la zona intocable es explícita', () => {
   assert.equal(esIntocable({ clics: 300, impresiones: 10000, ctr: 0.03, posicion: 1 }), true);
   assert.equal(esIntocable({ clics: 10, impresiones: 10000, ctr: 0.001, posicion: 1 }), false);
 });
+
+test('umbral: 100 clics recuperables al mes', () => {
+  // 20.000 impresiones, 4 clics, posición 8 → 400 recuperables: entra
+  const alto = decidir(c({ evidencia: { clics: 4, impresiones: 20000, ctr: 0.0002, posicion: 8 } }));
+  assert.ok(alto.potencialClics >= 100);
+  assert.equal(autorizaTrabajo(alto), true);
+
+  // 5.000 impresiones, 90 clics, posición 9 → 10 recuperables: no compensa
+  const bajo = decidir(c({ evidencia: { clics: 90, impresiones: 5000, ctr: 0.018, posicion: 9 } }));
+  assert.ok(bajo.potencialClics < 100);
+  assert.equal(autorizaTrabajo(bajo), false);
+});
+
+test('el mercado no elige trabajo que no compensa', () => {
+  const r = elegirDelMercado([c({ query: 'migaja', evidencia: { clics: 90, impresiones: 5000, ctr: 0.018, posicion: 9 } })]);
+  assert.equal(r.decision.accion, 'NO_ACTION');
+});
