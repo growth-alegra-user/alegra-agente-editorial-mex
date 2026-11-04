@@ -69,5 +69,15 @@
   "wpPostTypes": [
     "posts",
     "glosario"
-  ]
+  ],
+  "editorial": {
+    "impresionesMinimas": 500,
+    "volumenMinimoAhrefs": 500,
+    "usarVolumenAhrefs": false,
+    "umbralIntervencion": 60,
+    "umbralAuditoria": 45,
+    "umbralMantener": 30,
+    "cooldownDias": 15,
+    "cadencia": "diaria"
+  }
 }

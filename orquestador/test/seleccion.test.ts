@@ -39,7 +39,7 @@ test('1. una URL antigua sin demanda termina en NO_ACTION', () => {
     HOY,
   );
   assert.equal(r.estado, 'NO_ACTION');
-  assert.match(r.motivo, /por debajo del mínimo/);
+  assert.match(r.motivo, /evidencia insuficiente|por debajo del mínimo/);
 });
 
 test('2. una URL antigua con impresiones irrelevantes no se optimiza', () => {

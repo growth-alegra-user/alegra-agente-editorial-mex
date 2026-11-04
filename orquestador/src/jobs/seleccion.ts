@@ -71,6 +71,8 @@ export type PerfilUrl = {
   modified?: string;
   aeo?: { preguntaSinCitar: boolean; citaCompetidor: boolean };
   otroPais?: boolean;
+  /** Mayor volumen de Ahrefs entre sus consultas, si se conoce. */
+  volumenMax?: number;
 };
 
 export type Hipotesis = {
@@ -105,6 +107,9 @@ export type ConfigSeleccion = {
   umbralAuditoria: number;
   umbralMantener: number;
   impresionesMinimas: number;
+  /** Volumen mínimo de Ahrefs para admitir el caso sin tráfico en GSC (VE). */
+  volumenMinimoAhrefs?: number;
+  usarVolumenAhrefs?: boolean;
 };
 
 export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
@@ -116,6 +121,8 @@ export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
   umbralAuditoria: 45,
   umbralMantener: 30,
   impresionesMinimas: 500,
+  volumenMinimoAhrefs: 500,
+  usarVolumenAhrefs: false,
 };
 
 /** CTR esperado por posición: contexto, nunca un 1,04 % aislado. */
@@ -154,6 +161,16 @@ export function consultaObjetivo(consultas: ConsultaPagina[]): ConsultaPagina | 
 /** Quick win: posición 4-15, demanda real y CTR por debajo de lo esperado. */
 export function esQuickWin(c: ConsultaPagina, impresionesMinimas: number): boolean {
   return c.position >= 4 && c.position <= 15 && c.impressions >= impresionesMinimas && c.ctr < ctrEsperado(c.position) * 0.7;
+}
+
+/**
+ * ¿Hay evidencia suficiente para intervenir? En mercados pequeños (VE) el
+ * tráfico de GSC no llega al mínimo, así que se admite el volumen de Ahrefs.
+ */
+export function evidenciaSuficiente(perfil: PerfilUrl, cfg: ConfigSeleccion): boolean {
+  if (perfil.consultas.some((c) => c.impressions >= cfg.impresionesMinimas)) return true;
+  if (!cfg.usarVolumenAhrefs) return false;
+  return (perfil.volumenMax ?? 0) >= (cfg.volumenMinimoAhrefs ?? 500);
 }
 
 /** Caída material contra el periodo anterior. */
@@ -259,6 +276,19 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
     };
   }
 
+  // Mercados con poco tráfico: el volumen de Ahrefs es la evidencia disponible.
+  if (cfg.usarVolumenAhrefs && (perfil.volumenMax ?? 0) >= (cfg.volumenMinimoAhrefs ?? 500) && objetivo) {
+    return {
+      problema: `«${objetivo.query}» tiene ${(perfil.volumenMax ?? 0).toLocaleString('es-MX')} búsquedas/mes y la URL está en posición ${objetivo.position.toFixed(1)} con CTR ${(objetivo.ctr * 100).toFixed(2)} %`,
+      consulta: objetivo.query,
+      cambioMinimo: `reescribir el title y la meta descripción para «${objetivo.query}» y reforzar esa consulta en el primer párrafo`,
+      porQue: `hay demanda comprobada en el mercado y la página no la está captando`,
+      noTocar: ['URL', 'slug', 'resto del cuerpo'],
+      kpi: `clics de la URL para «${objetivo.query}» a 28 días`,
+      revisionDias: 15,
+    };
+  }
+
   // Una caída de clics o impresiones no dice por sí sola qué cambiar: hace falta
   // revisar la página y la SERP. Eso es AUDIT_REQUIRED, no redacción.
   return null;
@@ -288,6 +318,13 @@ export function evaluarUrl(
   }
   if (perfil.consultas.length === 0) {
     return { estado: 'NEEDS_DATA', url: perfil.url, motivo: 'sin datos de página y consulta en GSC' };
+  }
+  if (!evidenciaSuficiente(perfil, cfg)) {
+    return {
+      estado: 'NO_ACTION',
+      url: perfil.url,
+      motivo: `evidencia insuficiente: ni ${cfg.impresionesMinimas} impresiones en GSC${cfg.usarVolumenAhrefs ? ` ni ${cfg.volumenMinimoAhrefs ?? 500} búsquedas/mes en Ahrefs` : ''}`,
+    };
   }
 
   const ultimo = perfil.ultimaIntervencion ?? intervenidas.get(perfil.url);

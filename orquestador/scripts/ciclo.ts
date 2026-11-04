@@ -454,13 +454,24 @@ const perfiles = resolverCanibalizacion(marcarCanibalizacion(
     inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}), ...(i.type ? { type: i.type } : {}) })),
   })),
 );
+// Configuración editorial del mercado: umbrales, mínimo de evidencia y si se
+// admite el volumen de Ahrefs cuando GSC no llega (Venezuela).
+const editorial = (market as unknown as { editorial?: Partial<typeof CONFIG_POR_DEFECTO> }).editorial ?? {};
+const cfgSel = { ...CONFIG_POR_DEFECTO, ...editorial };
+for (const p of perfiles) {
+  const vols = p.consultas.map((c) => volumenes.get(c.query.toLowerCase()) ?? 0);
+  const maximo = vols.reduce((a, b) => Math.max(a, b), 0);
+  if (maximo > 0) p.volumenMax = maximo;
+}
+log(`política editorial: intervenir ≥${cfgSel.umbralIntervencion} · evidencia ${cfgSel.impresionesMinimas} imp${cfgSel.usarVolumenAhrefs ? ` o ${cfgSel.volumenMinimoAhrefs} búsquedas/mes` : ''}`);
+
 const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
 log(`filas GSC page+query · actual ${paginaActual.rows.length} · previa ${paginaPrevia.rows.length}`);
 log(`páginas con datos de página+consulta: ${perfiles.length} · con canibalización pendiente: ${conCanibalizacion}`);
 
 if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
   const orden = perfiles
-    .map((p) => ({ p, d: evaluarUrl(p, now, CONFIG_POR_DEFECTO, ultimaIntervencion) }))
+    .map((p) => ({ p, d: evaluarUrl(p, now, cfgSel, ultimaIntervencion) }))
     .sort((a, b) => (b.d.puntuacion?.total ?? 0) - (a.d.puntuacion?.total ?? 0))
     .slice(0, 6);
   for (const x of orden) {
@@ -468,7 +479,7 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
   }
 }
 
-let decision = elegirTrabajoDelDia(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+let decision = elegirTrabajoDelDia(perfiles, now, cfgSel, ultimaIntervencion);
 
 // Si no hay nada que intervenir, se mira si falta una pieza: una consulta con
 // demanda real y sin URL propia es el único motivo para escribir contenido nuevo.
@@ -495,7 +506,7 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
 
 // Modo continuo: el trabajo no se detiene si el estricto no encuentra nada.
 if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
-  const continuo = elegirContinuo(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+  const continuo = elegirContinuo(perfiles, now, cfgSel, ultimaIntervencion);
   if (continuo) decision = continuo;
 }
 
