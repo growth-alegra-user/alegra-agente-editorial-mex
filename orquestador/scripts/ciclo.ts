@@ -504,6 +504,19 @@ if (urlObjetivo) {
     decision = evaluarUrl(perfilesObjetivo[0]!, now, cfgSel, ultimaIntervencion);
   }
   log(`  objetivo fijado por la consulta ganadora: ${urlObjetivo}`);
+  // Si la consulta ganadora no deja una hipótesis verificable, el día no se
+  // cierra en blanco: se evalúa el resto del mercado antes de rendirse.
+  if (!['UPDATE_CANDIDATE', 'CREATE_CANDIDATE'].includes(decision.estado)) {
+    log(`  «${elegida.c.query}» no da hipótesis verificable (${decision.estado}); se evalúa el resto del mercado`);
+    const resto = perfiles.filter((p) => norm(p.url) !== norm(urlObjetivo));
+    const alternativa = elegirTrabajoDelDia(resto, now, cfgSel, ultimaIntervencion);
+    if (alternativa.estado === 'UPDATE_CANDIDATE' && alternativa.hipotesis) {
+      decision = alternativa;
+      log(`  alternativa: ${alternativa.url}`);
+    } else {
+      log(`  sin alternativa accionable: ${alternativa.estado}`);
+    }
+  }
 }
 
 // Si no hay nada que intervenir, se mira si falta una pieza: una consulta con
