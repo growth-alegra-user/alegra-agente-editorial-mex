@@ -508,13 +508,20 @@ if (urlObjetivo) {
   // cierra en blanco: se evalúa el resto del mercado antes de rendirse.
   if (!['UPDATE_CANDIDATE', 'CREATE_CANDIDATE'].includes(decision.estado)) {
     log(`  «${elegida.c.query}» no da hipótesis verificable (${decision.estado}); se evalúa el resto del mercado`);
+    // Solo vale una alternativa que hable de la MISMA consulta. Si no, el brief
+    // sería de «constancia fiscal» y el artículo se escribiría sobre
+    // «comprobante de pago»: otra vez consulta de A con URL de B.
     const resto = perfiles.filter((p) => norm(p.url) !== norm(urlObjetivo));
     const alternativa = elegirTrabajoDelDia(resto, now, cfgSel, ultimaIntervencion);
-    if (alternativa.estado === 'UPDATE_CANDIDATE' && alternativa.hipotesis) {
+    const mismaConsulta =
+      alternativa.hipotesis !== undefined &&
+      norm(String(alternativa.hipotesis.consulta ?? '')) === norm(elegida.c.query);
+    if (alternativa.estado === 'UPDATE_CANDIDATE' && alternativa.hipotesis && mismaConsulta) {
       decision = alternativa;
-      log(`  alternativa: ${alternativa.url}`);
+      log(`  alternativa (misma consulta): ${alternativa.url}`);
     } else {
-      log(`  sin alternativa accionable: ${alternativa.estado}`);
+      log(`  sin alternativa para «${elegida.c.query}»: ${alternativa.estado}`);
+      decision = { estado: 'NO_ACTION', url: urlObjetivo, motivo: `la consulta ganadora no deja hipótesis verificable (${alternativa.estado}) y ninguna otra URL responde a la misma consulta` };
     }
   }
 }
