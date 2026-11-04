@@ -261,9 +261,6 @@ export function evaluarUrl(
   if (perfil.programa !== 'IE') {
     return { estado: 'NO_ACTION', url: perfil.url, motivo: 'el programa no admite intervención editorial' };
   }
-  if (perfil.intencion === 'ambigua') {
-    return { estado: 'NEEDS_HUMAN_REVIEW', url: perfil.url, motivo: 'intención ambigua: no se decide sin revisión' };
-  }
   if (perfil.consultas.length === 0) {
     return { estado: 'NEEDS_DATA', url: perfil.url, motivo: 'sin datos de página y consulta en GSC' };
   }
@@ -293,6 +290,10 @@ export function evaluarUrl(
       url: perfil.url,
       motivo: 'canibalización sin resolver: no se interviene hasta aclararla',
     };
+  }
+
+  if (perfil.intencion === 'ambigua') {
+    return { estado: 'NEEDS_HUMAN_REVIEW', url: perfil.url, motivo: 'intención ambigua: no se decide sin revisión' };
   }
 
   const puntuacion = puntuar(perfil, cfg);
