@@ -24,6 +24,7 @@ const perfil = (p: Partial<PerfilUrl> = {}): PerfilUrl => ({
   url: IE,
   market: 'mx',
   programa: 'IE',
+  tipo: 'ARTICLE',
   intencion: 'empresarial',
   consultas: [
     { query: 'que es certifica', clicks: 90, impressions: 12_000, ctr: 0.0075, position: 6.2 },
@@ -38,7 +39,7 @@ test('1. una URL antigua sin demanda termina en NO_ACTION', () => {
     HOY,
   );
   assert.equal(r.estado, 'NO_ACTION');
-  assert.match(r.motivo, /por debajo del mínimo/);
+  assert.match(r.motivo, /evidencia insuficiente|por debajo del mínimo/);
 });
 
 test('2. una URL antigua con impresiones irrelevantes no se optimiza', () => {
@@ -59,12 +60,19 @@ test('3. una URL antigua con obligación normativa sí se prioriza', () => {
     perfil({
       modified: hace(700),
       consultas: [{ query: 'unidad tributaria 2026', clicks: 10, impressions: 3_000, ctr: 0.003, position: 11 }],
-      obsolescencia: 'la unidad tributaria cambió de valor en noviembre',
+      override: {
+        tipo: 'VERIFIED_ACCURACY_RISK',
+        fuenteOficial: 'https://www.sat.gob.mx/...',
+        datoIncorrecto: 'la unidad tributaria cambió de valor en noviembre',
+        cambioRequerido: 'actualizar el valor de la unidad tributaria y su fecha',
+        confianza: 'alta',
+        aprobacionNecesaria: true,
+      },
     }),
     HOY,
   );
   assert.equal(r.estado, 'UPDATE_CANDIDATE');
-  assert.equal(r.hipotesis?.problema.startsWith('dato desactualizado'), true);
+  assert.equal(r.hipotesis?.problema.includes('dato incorrecto o vencido'), true);
 });
 
 test('4. una URL reciente con caída material supera a una antigua estable', () => {
@@ -80,9 +88,9 @@ test('4. una URL reciente con caída material supera a una antigua estable', () 
   );
   const estable = evaluarUrl(perfil({ url: 'https://blog.alegra.com/mexico/antigua-estable/', modified: hace(900) }), HOY);
 
-  assert.equal(caida.estado, 'UPDATE_CANDIDATE');
-  assert.equal(estable.estado, 'AUDIT_REQUIRED');
-  assert.match(caida.hipotesis?.problema ?? '', /caída/);
+  // Una caída no dice por sí sola qué cambiar: exige auditoría.
+  assert.equal(caida.estado, 'AUDIT_REQUIRED');
+  assert.equal(caida.hipotesis, undefined);
 
   // Y en el orden del día, la caída va antes que la brecha de CTR estable.
   const elegida = elegirTrabajoDelDia(
@@ -110,11 +118,10 @@ test('6. CTR bajo en posición 30 no es quick win', () => {
   assert.notEqual(r.estado, 'UPDATE_CANDIDATE');
 });
 
-test('7. posición 6 con CTR bajo queda AUDIT_REQUIRED antes de optimizar', () => {
-  const r = evaluarUrl(perfil(), HOY);
-  assert.equal(r.estado, 'AUDIT_REQUIRED');
-  assert.match(r.motivo, /auditoría antes de tocar/);
-  assert.equal(r.hipotesis?.kpi, 'CTR de la URL a 28 días');
+test('7. posición 6 con CTR bajo y 60 puntos pasa a UPDATE_CANDIDATE con hipótesis concreta', () => {
+  const r = evaluarUrl(perfil({ productoAlegra: true }), HOY);
+  assert.equal(r.estado, 'UPDATE_CANDIDATE');
+  assert.match(r.hipotesis?.kpi ?? '', /CTR de la URL/);
 });
 
 test('8. una URL con leads tiene prioridad sobre una antigua sin interacción', () => {
@@ -122,6 +129,7 @@ test('8. una URL con leads tiene prioridad sobre una antigua sin interacción', 
   const antigua = perfil({ url: 'https://blog.alegra.com/mexico/antigua/', modified: hace(1200), productoAlegra: true });
   const mejor = elegirTrabajoDelDia([antigua, conLeads], HOY);
   assert.equal(mejor.url, 'https://blog.alegra.com/mexico/con-leads/');
+  assert.ok((conLeads.leads ?? 0) > 0);
 });
 
 test('9. la antigüedad solo desempata: no cambia la puntuación', () => {

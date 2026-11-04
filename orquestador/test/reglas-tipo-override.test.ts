@@ -80,7 +80,8 @@ test('4. un error normativo confirmado puede activar el override', () => {
 test('5. el override sin fuente oficial se rechaza', () => {
   const sinFuente = { ...override, fuenteOficial: '  ' };
   const r = evaluarUrl(perfil({ override: sinFuente }), HOY);
-  assert.notEqual(r.estado, 'UPDATE_CANDIDATE');
+  assert.equal((r.hipotesis?.problema ?? '').includes('dato incorrecto'), false, 'sin fuente no hay override');
+  assert.equal((r.motivo ?? '').includes('exactitud'), false);
   const h = construirHipotesis(perfil({ override: sinFuente }));
   assert.equal((h?.problema ?? '').includes('dato incorrecto'), false, 'sin fuente no hay override');
 });

@@ -19,7 +19,7 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
-import { elegirTrabajoDelDia, evaluarUrl, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
+import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
@@ -440,7 +440,7 @@ const paginaPrevia = offline
       });
     })();
 
-const perfiles = marcarCanibalizacion(
+const perfiles = resolverCanibalizacion(marcarCanibalizacion(
   construirPerfiles({
     actual: paginaActual.rows
       .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
@@ -452,15 +452,26 @@ const perfiles = marcarCanibalizacion(
     basePath: market.basePath || '/',
     host: market.host,
     inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}), ...(i.type ? { type: i.type } : {}) })),
-  }),
+  })),
 );
+// Configuración editorial del mercado: umbrales, mínimo de evidencia y si se
+// admite el volumen de Ahrefs cuando GSC no llega (Venezuela).
+const editorial = (market as unknown as { editorial?: Partial<typeof CONFIG_POR_DEFECTO> }).editorial ?? {};
+const cfgSel = { ...CONFIG_POR_DEFECTO, ...editorial };
+for (const p of perfiles) {
+  const vols = p.consultas.map((c) => volumenes.get(c.query.toLowerCase()) ?? 0);
+  const maximo = vols.reduce((a, b) => Math.max(a, b), 0);
+  if (maximo > 0) p.volumenMax = maximo;
+}
+log(`política editorial: intervenir ≥${cfgSel.umbralIntervencion} · evidencia ${cfgSel.impresionesMinimas} imp${cfgSel.usarVolumenAhrefs ? ` o ${cfgSel.volumenMinimoAhrefs} búsquedas/mes` : ''}`);
+
 const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
 log(`filas GSC page+query · actual ${paginaActual.rows.length} · previa ${paginaPrevia.rows.length}`);
 log(`páginas con datos de página+consulta: ${perfiles.length} · con canibalización pendiente: ${conCanibalizacion}`);
 
 if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
   const orden = perfiles
-    .map((p) => ({ p, d: evaluarUrl(p, now, CONFIG_POR_DEFECTO, ultimaIntervencion) }))
+    .map((p) => ({ p, d: evaluarUrl(p, now, cfgSel, ultimaIntervencion) }))
     .sort((a, b) => (b.d.puntuacion?.total ?? 0) - (a.d.puntuacion?.total ?? 0))
     .slice(0, 6);
   for (const x of orden) {
@@ -468,7 +479,37 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
   }
 }
 
-const decision = elegirTrabajoDelDia(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+let decision = elegirTrabajoDelDia(perfiles, now, cfgSel, ultimaIntervencion);
+
+// Si no hay nada que intervenir, se mira si falta una pieza: una consulta con
+// demanda real y sin URL propia es el único motivo para escribir contenido nuevo.
+if (decision.estado !== 'UPDATE_CANDIDATE') {
+  const hueco = oportunidades
+    .filter((o) => o.decision === 'CREAR_CON_ACTIVO' && (o.volumen ?? 0) >= 500)
+    .sort((a, b) => b.prioridad - a.prioridad)[0];
+  if (hueco) {
+    decision = {
+      estado: 'CREATE_CANDIDATE',
+      motivo: `hueco real: «${hueco.c.query}» con ${(hueco.volumen ?? 0).toLocaleString('es-MX')} búsquedas/mes y ninguna URL propia que la cubra`,
+      hipotesis: {
+        problema: `no existe una pieza que responda a «${hueco.c.query}»`,
+        consulta: hueco.c.query,
+        cambioMinimo: `crear un artículo que responda a «${hueco.c.query}» con la keyword en título, H1 y primer párrafo`,
+        porQue: `${(hueco.volumen ?? 0).toLocaleString('es-MX')} búsquedas mensuales sin respuesta propia en el blog`,
+        noTocar: ['URL de las entradas existentes'],
+        kpi: 'impresiones y clics de la URL nueva a 90 días',
+        revisionDias: 90,
+      },
+    };
+  }
+}
+
+// Modo continuo: el trabajo no se detiene si el estricto no encuentra nada.
+if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
+  const continuo = elegirContinuo(perfiles, now, cfgSel, ultimaIntervencion);
+  if (continuo) decision = continuo;
+}
+
 const efecto = efectoDe(decision);
 log('');
 log(`ESTADO: ${efecto.estado}`);

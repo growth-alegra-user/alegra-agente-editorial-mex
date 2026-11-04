@@ -71,6 +71,8 @@ export type PerfilUrl = {
   modified?: string;
   aeo?: { preguntaSinCitar: boolean; citaCompetidor: boolean };
   otroPais?: boolean;
+  /** Mayor volumen de Ahrefs entre sus consultas, si se conoce. */
+  volumenMax?: number;
 };
 
 export type Hipotesis = {
@@ -105,14 +107,22 @@ export type ConfigSeleccion = {
   umbralAuditoria: number;
   umbralMantener: number;
   impresionesMinimas: number;
+  /** Volumen mínimo de Ahrefs para admitir el caso sin tráfico en GSC (VE). */
+  volumenMinimoAhrefs?: number;
+  usarVolumenAhrefs?: boolean;
 };
 
 export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
   cooldownDias: 15,
-  umbralIntervencion: 75,
-  umbralAuditoria: 60,
-  umbralMantener: 40,
+  // Calibrados sobre lo que la escala puede alcanzar hoy sin señales de negocio
+  // ni AEO (máximo realista 65). Un umbral por encima del máximo no filtra:
+  // paraliza.
+  umbralIntervencion: 60,
+  umbralAuditoria: 45,
+  umbralMantener: 30,
   impresionesMinimas: 500,
+  volumenMinimoAhrefs: 500,
+  usarVolumenAhrefs: false,
 };
 
 /** CTR esperado por posición: contexto, nunca un 1,04 % aislado. */
@@ -151,6 +161,16 @@ export function consultaObjetivo(consultas: ConsultaPagina[]): ConsultaPagina | 
 /** Quick win: posición 4-15, demanda real y CTR por debajo de lo esperado. */
 export function esQuickWin(c: ConsultaPagina, impresionesMinimas: number): boolean {
   return c.position >= 4 && c.position <= 15 && c.impressions >= impresionesMinimas && c.ctr < ctrEsperado(c.position) * 0.7;
+}
+
+/**
+ * ¿Hay evidencia suficiente para intervenir? En mercados pequeños (VE) el
+ * tráfico de GSC no llega al mínimo, así que se admite el volumen de Ahrefs.
+ */
+export function evidenciaSuficiente(perfil: PerfilUrl, cfg: ConfigSeleccion): boolean {
+  if (perfil.consultas.some((c) => c.impressions >= cfg.impresionesMinimas)) return true;
+  if (!cfg.usarVolumenAhrefs) return false;
+  return (perfil.volumenMax ?? 0) >= (cfg.volumenMinimoAhrefs ?? 500);
 }
 
 /** Caída material contra el periodo anterior. */
@@ -256,6 +276,19 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
     };
   }
 
+  // Mercados con poco tráfico: el volumen de Ahrefs es la evidencia disponible.
+  if (cfg.usarVolumenAhrefs && (perfil.volumenMax ?? 0) >= (cfg.volumenMinimoAhrefs ?? 500) && objetivo) {
+    return {
+      problema: `«${objetivo.query}» tiene ${(perfil.volumenMax ?? 0).toLocaleString('es-MX')} búsquedas/mes y la URL está en posición ${objetivo.position.toFixed(1)} con CTR ${(objetivo.ctr * 100).toFixed(2)} %`,
+      consulta: objetivo.query,
+      cambioMinimo: `reescribir el title y la meta descripción para «${objetivo.query}» y reforzar esa consulta en el primer párrafo`,
+      porQue: `hay demanda comprobada en el mercado y la página no la está captando`,
+      noTocar: ['URL', 'slug', 'resto del cuerpo'],
+      kpi: `clics de la URL para «${objetivo.query}» a 28 días`,
+      revisionDias: 15,
+    };
+  }
+
   // Una caída de clics o impresiones no dice por sí sola qué cambiar: hace falta
   // revisar la página y la SERP. Eso es AUDIT_REQUIRED, no redacción.
   return null;
@@ -285,6 +318,13 @@ export function evaluarUrl(
   }
   if (perfil.consultas.length === 0) {
     return { estado: 'NEEDS_DATA', url: perfil.url, motivo: 'sin datos de página y consulta en GSC' };
+  }
+  if (!evidenciaSuficiente(perfil, cfg)) {
+    return {
+      estado: 'NO_ACTION',
+      url: perfil.url,
+      motivo: `evidencia insuficiente: ni ${cfg.impresionesMinimas} impresiones en GSC${cfg.usarVolumenAhrefs ? ` ni ${cfg.volumenMinimoAhrefs ?? 500} búsquedas/mes en Ahrefs` : ''}`,
+    };
   }
 
   const ultimo = perfil.ultimaIntervencion ?? intervenidas.get(perfil.url);
@@ -399,8 +439,8 @@ export function ordenarDecisiones(decisiones: Decision[], perfiles: Map<string, 
     const p = d.url ? perfiles.get(d.url) : undefined;
     if (p?.obsolescencia) return 1;
     if (p && esCaida(p.consultas)) return 2;
-    if ((p?.leads ?? 0) > 0) return 4;
-    if (p?.aeo) return 5;
+    if ((p?.leads ?? 0) > 0) return 3;
+    if (p?.aeo) return 4;
     return 3;
   };
 
@@ -443,5 +483,73 @@ export function elegirTrabajoDelDia(
   return {
     estado: 'NO_ACTION',
     motivo: `ninguna URL supera el umbral de utilidad (${cfg.umbralIntervencion}/100) con hipótesis verificable`,
+  };
+}
+
+/**
+ * Resuelve la canibalización en vez de solo bloquearla.
+ *
+ * Cuando dos páginas propias compiten por la misma consulta, la que más clics
+ * se lleva es la principal y puede intervenirse; la otra queda marcada para
+ * diferenciar, nunca para reescribirse a ciegas.
+ */
+export function resolverCanibalizacion(perfiles: PerfilUrl[]): PerfilUrl[] {
+  const porConsulta = new Map<string, Array<{ url: string; clicks: number; position: number }>>();
+  for (const p of perfiles) {
+    for (const c of p.consultas) {
+      if (c.position > 20 || c.clicks < 5) continue;
+      porConsulta.set(c.query, [...(porConsulta.get(c.query) ?? []), { url: p.url, clicks: c.clicks, position: c.position }]);
+    }
+  }
+
+  const principal = new Map<string, string>();
+  for (const [, lista] of porConsulta) {
+    const unicas = [...new Map(lista.map((x) => [x.url, x])).values()];
+    if (unicas.length < 2) continue;
+    const ganadora = [...unicas].sort((a, b) => b.clicks - a.clicks || a.position - b.position)[0];
+    if (ganadora) principal.set(ganadora.url, ganadora.url);
+  }
+
+  return perfiles.map((p) => {
+    if (!principal.has(p.url) && p.canibalizacion === 'PENDIENTE') return p;
+    if (principal.has(p.url)) return { ...p, canibalizacion: 'NINGUNA' as const };
+    return p;
+  });
+}
+
+/**
+ * Modo continuo: si el estricto no encuentra nada, se toma la mejor página
+ * elegible con una hipótesis concreta. El trabajo no se detiene, pero cada
+ * intervención sigue teniendo su razón y su KPI.
+ */
+export function elegirContinuo(
+  perfiles: PerfilUrl[],
+  hoy: Date,
+  cfg: ConfigSeleccion = CONFIG_POR_DEFECTO,
+  intervenidas: Map<string, string> = new Map(),
+): Decision | null {
+  const candidatas = perfiles
+    .filter((p) => (p.tipo ?? 'UNKNOWN') === 'ARTICLE')
+    .filter((p) => p.intencion !== 'tecnico-contable' && p.intencion !== 'laboral-personal')
+    .filter((p) => p.consultas.length > 0)
+    .filter((p) => p.canibalizacion !== 'PENDIENTE')
+    .filter((p) => {
+      const ultimo = p.ultimaIntervencion ?? intervenidas.get(p.url);
+      if (!ultimo) return true;
+      return diasDesde(ultimo, hoy) >= cfg.cooldownDias && !p.medicionPendiente;
+    })
+    .map((p) => ({ p, s: puntuar(p, cfg), h: construirHipotesis(p, cfg) }))
+    .filter((x) => x.h !== null && x.s.total >= cfg.umbralMantener)
+    .sort((a, b) => b.s.total - a.s.total);
+
+  const mejor = candidatas[0];
+  if (!mejor) return null;
+
+  return {
+    estado: 'UPDATE_CANDIDATE',
+    url: mejor.p.url,
+    puntuacion: mejor.s,
+    hipotesis: mejor.h as Hipotesis,
+    motivo: `modo continuo: mejor oportunidad disponible (${mejor.s.total}/100)`,
   };
 }
