@@ -19,6 +19,9 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
+import { elegirTrabajoDelDia, evaluarUrl, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
+import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
+import { efectoDe } from '../src/pipeline/decidir.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
@@ -89,7 +92,7 @@ function categoriaPara(marketId: string, tema: string): number[] {
 const offline = flag('offline');
 
 /**
- * Modo sin coste: usa un fixture guardado en vez de llamar a DataForSEO o al
+ * Modo sin coste: usa un fixture guardado en vez de llamar a Ahrefs, Search Console o al
  * modelo. Sirve para probar la cadena completa sin gastar unidades ni tokens.
  */
 type CicloFixture = {
@@ -135,11 +138,26 @@ const cfgArticulo: LlmConfig = {
 };
 
 const log = (m: string): void => console.log(m);
+
+// Aviso al chat. Nunca puede tumbar una corrida: si el webhook falla, se
+// registra en consola y el trabajo sigue su curso.
+const WEBHOOK = process.env.GCHAT_WEBHOOK_URL ?? '';
+async function avisar(texto: string): Promise<void> {
+  if (!WEBHOOK || offline) return;
+  try {
+    await postText(WEBHOOK, texto);
+    log('aviso enviado al chat');
+  } catch (err) {
+    log(`no se pudo avisar al chat: ${(err as Error).message}`);
+  }
+}
+
+
 const sep = (t: string): void => console.log(`\n─ ${t} ${'─'.repeat(Math.max(0, 66 - t.length))}`);
 
 log(`CICLO · ${market.countryCode} · ${new Date().toISOString()}`);
 log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: ${offline ? 'desactivadas (offline)' : flag('borrador') ? 'solo contenido nuevo, en borrador' : 'activas (publica al validar)'}`);
-if (offline) log(`modo OFFLINE: sin DataForSEO ni modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
+if (offline) log(`modo OFFLINE: sin Ahrefs, sin Search Console y sin modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
 
 // ── 1. DETECCIÓN ────────────────────────────────────────────────────────────
 sep('1. Detección');
@@ -155,7 +173,11 @@ const inv = offline
   ? { total: fx!.inventory.length, articles: fx!.inventory as never, authMode: 'fixture' as const }
   : await fetchInventory(wpCfg!, { types: market.wpPostTypes, perPage: 100, maxPages: 10 });
 const inventario: InventoryItem[] = inv.articles.map((a) => ({
-  url: a.url, slug: a.slug, title: a.slug.replace(/-/g, ' '), ...(a.type ? { type: a.type } : {}),
+  url: a.url,
+  slug: a.slug,
+  title: a.slug.replace(/-/g, ' '),
+  ...(a.type ? { type: a.type } : {}),
+  ...(a.modified ? { modified: a.modified } : {}),
 }));
 log(`inventario: ${inv.total} entradas`);
 
@@ -178,7 +200,7 @@ type C = { query: string; impressions: number; clicks: number; ctr: number };
 
 // Temas propuestos a mano (--tema="...") para producir contenido NUEVO: no
 // vienen de Search Console porque todavía no existe una página que los rankee.
-// Su demanda se comprueba después con DataForSEO y su cobertura con el SERP.
+// Su demanda se comprueba después con Ahrefs y su cobertura con el inventario.
 const temasNuevos = process.argv.slice(2)
   .filter((a) => a.startsWith('--tema='))
   .map((a) => a.slice('--tema='.length).trim())
@@ -219,7 +241,7 @@ const catalogo = loadTools(join(ROOT, 'config', 'tools'), marketId);
 const oportunidades: Oportunidad[] = [];
 
 // Volumen: UNA sola llamada para todas las candidatas (antes era una por cada
-// una). DataForSEO cobra por petición, no por keyword.
+// una). Ahrefs cobra por petición, no por keyword.
 const volumenes = new Map<string, number | null>();
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
@@ -270,7 +292,7 @@ let serpsPagados = 0;
 for (const c of candidatas) {
   const sinSerp = { items: [] as Array<{ url: string; position: number }>, origen: 'sin SERP' };
   const serp = inventarioResponde(c.query) ? sinSerp : await serpDe(c.query);
-  if (serp.origen === 'DataForSEO' || serp.origen === 'Ahrefs') serpsPagados += 1;
+  if (serp.origen === 'Ahrefs') serpsPagados += 1;
   const volumen = volumenes.get(c.query.toLowerCase()) ?? null;
 
   const cov = checkCoverage({
@@ -379,7 +401,7 @@ for (const o of conMezcla) {
 
 const crear = pendientes.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
 const intervenir = pendientes.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
-const elegida = forzar
+let elegida = forzar
   ? pendientes.find((o) => o.c.query.includes(forzar))
   : (crear[0] ?? intervenir[0]);
 
@@ -392,6 +414,100 @@ if (!elegida) {
 
 log(`\nELEGIDA: «${elegida.c.query}» → ${elegida.decision} (prioridad ${elegida.prioridadAjustada})`);
 log(`motivo: ${elegida.motivo}`);
+
+// ── 2.b UTILIDAD Y CANIBALIZACIÓN (bloque 3) ───────────────────────────────
+sep('2.b Utilidad y canibalización');
+
+const paginaActual = offline
+  ? { rows: [] as never[] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window,
+        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
+        rowLimit: 25000, maxRows: 25000,
+      });
+    })();
+const paginaPrevia = offline
+  ? { rows: [] as never[] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window: anterior,
+        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
+        rowLimit: 25000, maxRows: 25000,
+      });
+    })();
+
+const perfiles = marcarCanibalizacion(
+  construirPerfiles({
+    actual: paginaActual.rows
+      .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
+      .map((r) => ({ page: r.page as string, query: r.query as string, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })),
+    previa: paginaPrevia.rows
+      .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
+      .map((r) => ({ page: r.page as string, query: r.query as string, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })),
+    marketId,
+    basePath: market.basePath || '/',
+    host: market.host,
+    inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}), ...(i.type ? { type: i.type } : {}) })),
+  }),
+);
+const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
+log(`filas GSC page+query · actual ${paginaActual.rows.length} · previa ${paginaPrevia.rows.length}`);
+log(`páginas con datos de página+consulta: ${perfiles.length} · con canibalización pendiente: ${conCanibalizacion}`);
+
+if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
+  const orden = perfiles
+    .map((p) => ({ p, d: evaluarUrl(p, now, CONFIG_POR_DEFECTO, ultimaIntervencion) }))
+    .sort((a, b) => (b.d.puntuacion?.total ?? 0) - (a.d.puntuacion?.total ?? 0))
+    .slice(0, 6);
+  for (const x of orden) {
+    log(`  · ${x.d.estado} ${x.d.puntuacion?.total ?? 0}/100 ${x.p.url} (${x.p.tipo ?? '?'}) ${x.d.motivo.slice(0, 70)}`);
+  }
+}
+
+const decision = elegirTrabajoDelDia(perfiles, now, CONFIG_POR_DEFECTO, ultimaIntervencion);
+const efecto = efectoDe(decision);
+log('');
+log(`ESTADO: ${efecto.estado}`);
+log(`motivo: ${efecto.motivo}`);
+if (efecto.puntuacion) {
+  const d = Object.entries(efecto.puntuacion.desglose).map(([k, v]) => `${k}=${v}`).join(' ');
+  const p = Object.entries(efecto.puntuacion.penalizaciones).map(([k, v]) => `${k}=${v}`).join(' ');
+  log(`puntuación: ${efecto.puntuacion.total}/100 · ${d}${p ? ` · penalizaciones: ${p}` : ''}`);
+}
+if (efecto.url) log(`URL: ${efecto.url}`);
+if (efecto.hipotesis) {
+  log(`hipótesis: ${efecto.hipotesis.problema}`);
+  log(`  cambio: ${efecto.hipotesis.cambioMinimo}`);
+  log(`  KPI: ${efecto.hipotesis.kpi} · revisión ${efecto.hipotesis.revisionDias} días`);
+}
+log(`acción: ${efecto.accion}`);
+log(`tokens estimados: ${efecto.tokensEstimados}`);
+
+if (flag('dry-run') || !efecto.puedeArticulo) {
+  if (!efecto.puedeArticulo) {
+    log('');
+    log('Sin generación: el estado no autoriza brief ni artículo. Cero tokens consumidos.');
+    await avisar(
+      [
+        `⏸️ ${marketId.toUpperCase()} · ${efecto.estado}`,
+        '',
+        efecto.motivo,
+        ...(efecto.url ? [`URL: ${efecto.url}`] : []),
+        `Tokens: 0 · ${efecto.accion}`,
+      ].join(String.fromCharCode(10)),
+    );
+  }
+  saveState(STATE_PATH, state);
+  process.exit(0);
+}
+
+if (decision.estado === 'UPDATE_CANDIDATE' && decision.url) {
+  elegida = { ...elegida, best: decision.url, motivo: decision.motivo };
+}
 
 // ── 3. TRABAJO Y ESTADO ─────────────────────────────────────────────────────
 sep('3. Estado del trabajo');
@@ -439,19 +555,6 @@ const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido
   ].join('\n'));
   process.exit(1);
 };
-
-// Aviso al chat. Nunca puede tumbar una corrida: si el webhook falla, se
-// registra en consola y el trabajo sigue su curso.
-const WEBHOOK = process.env.GCHAT_WEBHOOK_URL ?? '';
-async function avisar(texto: string): Promise<void> {
-  if (!WEBHOOK || offline) return;
-  try {
-    await postText(WEBHOOK, texto);
-    log('aviso enviado al chat');
-  } catch (err) {
-    log(`no se pudo avisar al chat: ${(err as Error).message}`);
-  }
-}
 
 // ── 4. INVESTIGACIÓN OFICIAL ────────────────────────────────────────────────
 sep('4. Fuentes oficiales');
@@ -522,6 +625,10 @@ if (offline) {
   log('brief: reproducido desde el artefacto guardado (no se llamó al modelo)');
 } else {
   const brief = await generateBrief(cfgLlm, alerta, market);
+if (brief.llm?.usage) {
+  const u = brief.llm.usage;
+  log(`  brief: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens${u.reasoningTokens ? ` (razonamiento ${u.reasoningTokens})` : ''}`);
+}
   if (!brief.ok || !brief.brief) await fallar('brief', new Error(brief.error ?? 'brief inválido'));
 
   const b = brief.brief!;
@@ -572,6 +679,21 @@ saveState(STATE_PATH, state);
 
 // ── 6. CONTENIDO ────────────────────────────────────────────────────────────
 sep('6. Artículo HTML');
+
+// Techo diario: un fallo con reintentos no debe comerse el presupuesto del mes.
+const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 60000);
+const ARCH_TOKENS = join(ROOT, 'data', 'estado', 'tokens-dia.json');
+const hoy = new Date().toISOString().slice(0, 10);
+let gastadoHoy = 0;
+try {
+  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
+  if (t.fecha === hoy) gastadoHoy = t.tokens;
+} catch { /* primer día */ }
+if (!offline && gastadoHoy >= TECHO_DIA) {
+  await fallar('contenido', new Error(`techo de tokens del día alcanzado (${gastadoHoy} de ${TECHO_DIA}). Se reanuda mañana; se sube con EDITORIAL_TOKENS_DIA.`));
+}
+log(`  presupuesto de hoy: ${gastadoHoy} de ${TECHO_DIA} tokens`);
+
 // Herramienta real del mercado: si existe una que encaje, el CTA va ahí y no a
 // una página genérica. Si no existe, el artículo no la promete y se emite una
 // alerta para construirla en Claude.
@@ -593,7 +715,7 @@ const draftReq = {
   // Sin herramienta verificada no hay activo que ofrecer: se omite el botón en
   // vez de mandar a una página genérica de herramientas que puede no existir.
   // La alerta de construcción ya quedó escrita para el equipo.
-  ...(herramienta ? { leadMagnetUrl: herramienta.url } : {}),
+  ...(herramienta ? { leadMagnetUrl: herramienta.url, leadMagnetTitle: herramienta.name } : {}),
 };
 
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
@@ -942,6 +1064,15 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
 }, new Date());
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
+
+// Consumo del día, para el techo presupuestario de la próxima corrida.
+try {
+  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
+  const total = (t.fecha === hoy ? t.tokens : 0) + uso.entrada + uso.salida;
+  writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: total }));
+} catch {
+  writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: uso.entrada + uso.salida }));
+}
 
 log(`trabajo: ${job.status} (paso «${job.step}»)`);
 log(`propuesta: ${dir}`);
