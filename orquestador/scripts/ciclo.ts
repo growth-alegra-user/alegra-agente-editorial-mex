@@ -23,6 +23,8 @@ import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
 import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
+import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
+import { gateCompletitud, matrizCobertura, aeoEstructural, type TipoEditorial } from '../src/jobs/completitud.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
@@ -923,6 +925,21 @@ log(`Rank Math (paridad): ${puntaje.total}/100 · mínimo ${MINIMO_SEO} · ${esA
 if (puntaje.fallidos.length > 0) {
   log(`   falla: ${puntaje.fallidos.map((f) => `${f.id} (${f.detalle})`).join(' · ')}`);
 }
+// ── 6.c COMPLETITUD (separada del SEO) ──────────────────────────────────────
+const tipoEditorial: TipoEditorial = elegida.funnel === 'BOFU'
+  ? 'PROCEDURE_GUIDE'
+  : /impuesto|declaraci|fiscal|sat|dgi|seniat/i.test(contenido.primaryKeyword)
+    ? 'TAX_OR_COMPLIANCE_GUIDE'
+    : 'CONCEPT_GUIDE';
+const matriz = matrizCobertura(tipoEditorial, marketId);
+const comp2 = gateCompletitud(htmlLocal, matriz);
+const aeo = aeoEstructural(htmlLocal);
+log(`completitud (${tipoEditorial}): ${comp2.estado} · AEO estructural ${aeo.aeoStructural}/100 · motores ${aeo.engineMonitoring}`);
+if (comp2.faltantes.length > 0) log(`   falta: ${comp2.faltantes.map((f) => `${f.id}${f.nivel === 'MUST_COVER' ? '*' : ''}`).join(' · ')}`);
+if (!comp2.aprobado) {
+  await fallar('contenido', new Error(`completitud ${comp2.estado}: falta ${comp2.faltantes.filter((f) => f.nivel === 'MUST_COVER').map((f) => f.id).join(', ')}`));
+}
+
 if (!esAprobado(puntaje, MINIMO_SEO)) {
   await fallar('contenido', new Error(`puntuación SEO ${puntaje.total}/100 por debajo del mínimo ${MINIMO_SEO}. Falla: ${puntaje.fallidos.map((f) => f.id).join(', ')}`));
 }
@@ -1063,6 +1080,31 @@ if (offline) {
       // Respaldo antes de tocar nada: si algo sale mal, se puede volver.
       const guardado = saveBackup(backupDir(join(ROOT, 'data', 'backups'), slug), live);
       log(`respaldo guardado: ${guardado.html}`);
+
+      // Contrato de preservación: si la propuesta pierde una tabla, una
+      // herramienta, una fuente oficial o un bloque desconocido, no se escribe.
+      const snap = crearSnapshot({
+        postId: live.id,
+        url: live.link ?? '',
+        slug,
+        title: live.title ?? '',
+        modifiedGmt: live.modified ?? '',
+        html: live.content ?? '',
+      });
+      const gate = gateRegresion(snap.activos, inventarioActivos(htmlPublicacion));
+      log(`preservación: ${gate.conservados} activo(s) conservado(s) · ${gate.eliminados} eliminado(s)`);
+      if (gate.bloqueado) {
+        try {
+          writeFileSync(join(dir, 'regresion.json'), JSON.stringify({ gate, activosAntes: snap.activos }, null, 2));
+        } catch {
+          /* el bloqueo no depende de poder guardar el informe */
+        }
+        for (const b of gate.bloqueos.slice(0, 8)) log(`   ✖ ${b.codigo} · ${b.tipo} · ${b.detalle}`);
+        await fallar(
+          'publicación',
+          new Error(`regresión editorial: ${[...new Set(gate.bloqueos.map((b) => b.codigo))].join(', ')}. No se escribió nada; el borrador y el diff quedan en ${dir}.`),
+        );
+      }
       const r = await actualizarEntrada(wpCfg, live.id, {
         titulo: contenido.title,
         html: htmlPublicacion,
