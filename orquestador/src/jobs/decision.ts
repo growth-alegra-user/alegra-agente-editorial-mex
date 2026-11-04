@@ -1,0 +1,165 @@
+/**
+ * M1 — Decisión por consulta.
+ *
+ * Una sola decisión manda: la consulta y SU url. Si la primera consulta del
+ * mercado ya está sana, no se toca: se baja a la siguiente hasta encontrar algo
+ * que de verdad necesite trabajo. Nada de esto escribe en WordPress.
+ */
+
+export type Evidencia = { clics: number; impresiones: number; ctr: number; posicion: number };
+
+export type Accion =
+  | 'OPTIMIZAR_MINIMAL'
+  | 'OPTIMIZAR_SECTION'
+  | 'OPTIMIZAR_STRUCTURAL'
+  | 'CREAR'
+  | 'RESOLVER_CANIBALIZACION'
+  | 'NO_ACTION';
+
+export type Candidata = {
+  query: string;
+  /** URL propia que posiciona por la consulta, si existe. */
+  url: string | null;
+  evidencia: Evidencia | null;
+  /** Otra URL nuestra compite por la misma consulta. */
+  canibaliza?: boolean;
+  /** Error normativo o factual con fuente: única vía para tocar la zona intocable. */
+  errorFactual?: { fuente: string; dato: string; motivo: string };
+};
+
+export type Decision = {
+  query: string;
+  url: string | null;
+  accion: Accion;
+  alcance: 'MINIMAL' | 'SECTION' | 'STRUCTURAL' | null;
+  motivo: string;
+  evidencia: Evidencia | null;
+};
+
+/** CTR que deberíamos esperar según la posición (acordado con el equipo). */
+export function ctrEsperado(posicion: number): number {
+  if (posicion <= 3) return 0.03;
+  if (posicion <= 10) return 0.02;
+  if (posicion <= 20) return 0.01;
+  return 0.005;
+}
+
+/** ¿La URL está en la zona donde no se toca? */
+export function esIntocable(e: Evidencia): boolean {
+  return e.posicion <= 3 && e.ctr >= ctrEsperado(e.posicion);
+}
+
+/**
+ * Decide una consulta. Regla de oro: si ya posiciona bien, NO se optimiza.
+ */
+export function decidir(c: Candidata): Decision {
+  const base = { query: c.query, url: c.url, evidencia: c.evidencia };
+
+  if (c.errorFactual) {
+    return {
+      ...base,
+      accion: 'OPTIMIZAR_MINIMAL',
+      alcance: 'MINIMAL',
+      motivo: `error factual con fuente oficial (${c.errorFactual.fuente}): ${c.errorFactual.dato}`,
+    };
+  }
+
+  if (c.canibaliza) {
+    return {
+      ...base,
+      accion: 'RESOLVER_CANIBALIZACION',
+      alcance: null,
+      motivo: 'otra URL propia compite por esta consulta: se resuelve antes de escribir',
+    };
+  }
+
+  if (!c.url) {
+    return { ...base, accion: 'CREAR', alcance: null, motivo: 'ninguna URL propia cubre la consulta y no hay canibalización' };
+  }
+
+  if (!c.evidencia) {
+    return { ...base, accion: 'NO_ACTION', alcance: null, motivo: 'la URL existe pero no hay datos page+query: no se reescribe a ciegas' };
+  }
+
+  const { posicion, ctr } = c.evidencia;
+  const esperado = ctrEsperado(posicion);
+
+  if (posicion <= 3) {
+    if (ctr >= esperado) {
+      return {
+        ...base,
+        accion: 'NO_ACTION',
+        alcance: null,
+        motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % (esperado ${(esperado * 100).toFixed(1)} %): está ganando, no se toca`,
+      };
+    }
+    return {
+      ...base,
+      accion: 'OPTIMIZAR_MINIMAL',
+      alcance: 'MINIMAL',
+      motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % muy por debajo del ${(esperado * 100).toFixed(1)} % esperado: solo title y meta`,
+    };
+  }
+
+  if (posicion <= 10) {
+    if (ctr >= esperado) {
+      return { ...base, accion: 'NO_ACTION', alcance: null, motivo: `posición ${posicion} con CTR sano: no se toca` };
+    }
+    return {
+      ...base,
+      accion: 'OPTIMIZAR_MINIMAL',
+      alcance: 'MINIMAL',
+      motivo: `posición ${posicion} con CTR ${(ctr * 100).toFixed(2)} % bajo el ${(esperado * 100).toFixed(1)} % esperado: title, meta y primer párrafo`,
+    };
+  }
+
+  if (posicion <= 20) {
+    return {
+      ...base,
+      accion: 'OPTIMIZAR_SECTION',
+      alcance: 'SECTION',
+      motivo: `posición ${posicion}: falta cubrir una subintención concreta`,
+    };
+  }
+
+  return {
+    ...base,
+    accion: 'OPTIMIZAR_STRUCTURAL',
+    alcance: 'STRUCTURAL',
+    motivo: `posición ${posicion}: el contenido no compite, se rehace con plan explícito`,
+  };
+}
+
+/**
+ * Recorre el mercado y devuelve la primera consulta que de verdad necesita
+ * trabajo. Si la mejor ya está sana, baja a la siguiente: el día no se cierra
+ * en blanco por una sola consulta.
+ */
+export function elegirDelMercado(candidatas: Candidata[]): { decision: Decision; descartadas: Decision[] } {
+  const descartadas: Decision[] = [];
+  for (const c of candidatas) {
+    const d = decidir(c);
+    if (d.accion !== 'NO_ACTION') return { decision: d, descartadas };
+    descartadas.push(d);
+  }
+  const ultima = candidatas[0];
+  return {
+    decision: {
+      query: ultima?.query ?? '',
+      url: ultima?.url ?? null,
+      accion: 'NO_ACTION',
+      alcance: null,
+      motivo:
+        candidatas.length === 0
+          ? 'el mercado no devolvió candidatas'
+          : `las ${candidatas.length} consultas del mercado están sanas o sin datos: nada que intervenir hoy`,
+      evidencia: null,
+    },
+    descartadas,
+  };
+}
+
+/** ¿Esta decisión autoriza gastar tokens? */
+export function autorizaTrabajo(d: Decision): boolean {
+  return d.accion !== 'NO_ACTION' && d.accion !== 'RESOLVER_CANIBALIZACION';
+}
