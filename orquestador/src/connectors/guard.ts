@@ -1,7 +1,7 @@
 /**
  * Guardia de mutación.
  *
- * El brief exige READ_ONLY. Pero "solo GET" no es suficiente: DataForSEO usa
+ * El brief exige READ_ONLY. Pero "solo GET" no es suficiente: el proveedor anterior usaba
  * POST incluso para *consultar* (sus endpoints de lectura se llaman /live y
  * reciben el payload por POST). Prohibir POST rompería la fuente principal.
  *

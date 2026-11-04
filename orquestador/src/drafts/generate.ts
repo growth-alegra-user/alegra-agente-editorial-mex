@@ -12,6 +12,7 @@ import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness, classifyShape } from './completeness.ts';
+import { INSTRUCCIONES_MD, markdownToDraft, parseHybrid } from './markdown.ts';
 import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, countKeyword } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
 
@@ -32,6 +33,8 @@ REGLAS DE ESTRUCTURA (las verifica un programa, no tú)
 - El campo "slug" debe ser EXACTAMENTE el slug de la URL existente que se te da. La URL publicada no se modifica nunca.
 - La meta description DEBE contener la keyword principal de forma literal. Si no aparece, el validador rechaza el artículo.
 - FORMA: declara SIEMPRE "articleType": "satelite" y escribe como mínimo 3 secciones H2, 2 preguntas frecuentes y 1 enlace interno. Usa "pilar" únicamente si vas a entregar 6 secciones H2, 4 preguntas frecuentes y 3 enlaces internos; si declaras pilar con menos, el artículo se rechaza.
+- Incluye AL MENOS UN enlace externo a la fuente oficial del tema (organismo fiscal), con su título. Sin ese enlace el artículo no se publica.
+- Usa la keyword principal entre 0,5 % y 2,5 % de densidad: ni ausente ni repetida.
 - PROHIBIDO prometer descargas, checklists, plantillas o calculadoras que no existan. Solo puedes enlazar una herramienta si se te entrega su URL en el contexto.
 - OBLIGATORIO: incluye el campo "funnel" con el valor "TOFU", "MOFU" o "BOFU" según la intención real de búsqueda.
 - PÚBLICO: escribe SIEMPRE para el empresario que decide —dueño, CEO, socio—, nunca para el contador ni para el operador administrativo. No digas «tu pyme»; di «tu empresa».
@@ -111,6 +114,10 @@ export type DraftRequest = {
   officialSourceNames?: string[];
   /** URL real de descargables del mercado, para el botón del lead magnet. */
   leadMagnetUrl?: string;
+  /** Plan de edición obligatorio cuando es una optimización. */
+  planTexto?: string;
+  leadMagnetTitle?: string;
+  leadMagnetDescription?: string;
   /**
    * Artículo publicado que se va a intervenir. Si viene, el borrador debe
    * mejorarlo: conservar sus datos concretos y no encoger.
@@ -228,7 +235,15 @@ export async function generateDraft(
   const scope: MarketScope = { ...marketScope(req.market), expectedSlug: slugOfUrl(req.alert.url) };
   const llmCalls: LlmResponse[] = [];
 
+  // Con EDITORIAL_FORMATO=md el modelo entrega Markdown con marcadores: la
+  // salida baja a la tercera parte y un corte a medias no pierde lo escrito.
+  const formatoMd = (process.env.EDITORIAL_FORMATO ?? '').toLowerCase() === 'md';
   let user = buildUserPrompt(req);
+  if (req.planTexto && req.planTexto.trim().length > 0) {
+    user = `${user}
+${req.planTexto}`;
+  }
+  if (formatoMd) user = `${user}\n${INSTRUCCIONES_MD}`;
   let ultimoError = '';
 
   for (let intento = 1; intento <= MAX_INTENTOS_REDACCION; intento += 1) {
@@ -249,17 +264,35 @@ export async function generateDraft(
         level: (process.env.EDITORIAL_RAZONAMIENTO as 'none' | 'low' | 'high' | undefined) ?? 'low',
         json: true,
         temperature: 0.4,
-        maxTokens: 14000,
+        // El techo cubre razonamiento + artículo. Con 14.000 el modelo agotó el
+        // presupuesto pensando y no escribió nada: se paga y no queda artículo.
+        maxTokens: 24000,
       });
     } finally {
       clearInterval(latido);
     }
     console.log(`  respuesta en ${Math.round((Date.now() - t0) / 1000)} s`);
     llmCalls.push(res);
+    console.log(
+      `  llamada ${intento}: ${cfg.alias} · entrada ${res.usage?.promptTokens ?? 0} · salida ${res.usage?.completionTokens ?? 0}` +
+        (res.usage?.reasoningTokens ? ` · razonamiento ${res.usage.reasoningTokens}` : ''),
+    );
 
     if (!res.ok) return { ok: false, attempts: intento, error: res.error, llm: llmCalls };
 
-    const parsed = extractJson(res.text);
+    // Si se agotó el techo, reintentar con el mismo límite vuelve a pagar lo
+    // mismo para nada: se detiene y se avisa.
+    if (res.finishReason === 'length') {
+      return {
+        ok: false,
+        attempts: intento,
+        error: `se agotó el techo de tokens (${res.usage?.completionTokens ?? '?'} de salida, razonamiento ${res.usage?.reasoningTokens ?? '?'}). No se reintenta con el mismo límite: se paga dos veces por nada.`,
+        llm: llmCalls,
+      };
+    }
+
+    const hybrid = formatoMd ? parseHybrid(res.text ?? '') : null;
+    const parsed = hybrid ? markdownToDraft(hybrid.meta, hybrid.body) : extractJson(res.text);
     if (!isDraftContent(parsed)) {
       // Sin esto, «no devolvió la estructura esperada» no dice nada: puede ser
       // JSON cortado por el límite de tokens, markdown alrededor, o un campo
@@ -336,6 +369,18 @@ export async function generateDraft(
     }
     if (faltan < minimoInterlinks - 0 && yaUsadas.size < minimoInterlinks) {
       console.log(`  enlaces internos: ${yaUsadas.size} del modelo + añadidos desde la lista (mínimo ${minimoInterlinks})`);
+    }
+
+    // El activo de conversión no se inventa: la herramienta existe en el catálogo
+    // del mercado. Si el modelo lo omitió, se completa con los datos reales.
+    if (req.leadMagnetUrl && !parsed.leadMagnet) {
+      console.log('  lead magnet: el modelo lo omitió; se completa con la herramienta del catálogo');
+      parsed.leadMagnet = {
+        title: req.leadMagnetTitle ?? 'Herramienta de Alegra',
+        description: req.leadMagnetDescription ?? 'Descárgala y aplícala en tu empresa.',
+        bullets: [],
+        ctaText: 'Descargar la herramienta',
+      };
     }
 
     let html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });

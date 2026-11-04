@@ -22,6 +22,11 @@ import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
 import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
+import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
+import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
+import { gateCompletitud, matrizCobertura, aeoEstructural, type TipoEditorial } from '../src/jobs/completitud.ts';
+import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
+import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
 import { generateDraft } from '../src/drafts/generate.ts';
@@ -38,7 +43,8 @@ import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
-import { subirMedia, crearEntrada, actualizarEntrada, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
+import { subirMedia, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
+import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
 import { slugExists } from '../src/drafts/wp-draft.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -761,6 +767,33 @@ const draftReq = {
 
 // En modo sin coste el modelo se sustituye por la respuesta grabada, pero el
 // resto del camino (prompt, parseo, render, validación y reintentos) es el real.
+let planTexto: string | undefined;
+let planActual: PlanEdicion | undefined;
+let snapAntes: ReturnType<typeof crearSnapshot> | undefined;
+if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url) {
+  const slugObjetivo = new URL(decision.url).pathname.split('/').filter(Boolean).pop() ?? '';
+  const liveAntes = await fetchLivePost(wpCfg, slugObjetivo, market.wpPostTypes);
+  if (liveAntes?.content) {
+    snapAntes = crearSnapshot({
+      postId: liveAntes.id,
+      url: liveAntes.link ?? decision.url,
+      slug: slugObjetivo,
+      title: liveAntes.title ?? '',
+      modifiedGmt: liveAntes.modified ?? '',
+      html: liveAntes.content,
+    });
+    const plan = construirPlanEdicion({
+      activos: snapAntes.activos,
+      brechas: [...(efecto.hipotesis ? [efecto.hipotesis.problema, efecto.hipotesis.cambioMinimo] : [])],
+    });
+    planActual = plan;
+    planTexto = instruccionesPlan(plan, snapAntes.activos);
+    log(`plan de edición: ${plan.preserveExactly.length} protegido(s) · ${plan.preserveFunctionally.length} preservable(s) · ${plan.addBlocks.length} a añadir`);
+  } else {
+    await fallar('contenido', new Error('no se pudo leer la entrada viva: sin BEFORE no hay plan de edición'));
+  }
+}
+
 const draft = offline
   ? await generateDraft(cfgLlm, draftReq, async () => ({
       ok: true,
@@ -769,7 +802,7 @@ const draft = offline
       latencyMs: 0,
       usage: { promptTokens: 0, completionTokens: 0 },
     }))
-  : await generateDraft(cfgArticulo, draftReq);
+  : await generateDraft(cfgArticulo, { ...draftReq, ...(planTexto ? { planTexto } : {}) });
 
 if (!draft.ok || !draft.html || !draft.content) {
   await fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
@@ -904,6 +937,43 @@ log(
 log(`validación: ${validacion.ok ? 'PASA' : 'NO PASA'} · ${validacion.errors.length} error(es) · ${validacion.warnings.length} aviso(s)`);
 if (!validacion.ok) for (const e of validacion.errors) log(`   ✖ ${e}`);
 
+// ── 6.b PUNTUACIÓN TIPO RANK MATH ───────────────────────────────────────────
+// Rank Math no expone su nota por la API, así que se replica su análisis sobre
+// el HTML final y se exige el mínimo antes de publicar.
+const MINIMO_SEO = Number(process.env.EDITORIAL_MINIMO_SEO ?? 76);
+const puntaje = puntuarSeo({
+  html: htmlLocal,
+  title: contenido.title,
+  metaDescription: contenido.metaDescription,
+  slug: contenido.slug,
+  primaryKeyword: contenido.primaryKeyword,
+  secondaryKeywords: contenido.secondaryKeywords ?? [],
+  palabras: validacion.metrics.words,
+  tieneImagen: true,
+});
+log(`Rank Math (paridad): ${puntaje.total}/100 · mínimo ${MINIMO_SEO} · ${esAprobado(puntaje, MINIMO_SEO) ? 'OK' : 'INSUFICIENTE'}`);
+if (puntaje.fallidos.length > 0) {
+  log(`   falla: ${puntaje.fallidos.map((f) => `${f.id} (${f.detalle})`).join(' · ')}`);
+}
+// ── 6.c COMPLETITUD (separada del SEO) ──────────────────────────────────────
+const tipoEditorial: TipoEditorial = elegida.funnel === 'BOFU'
+  ? 'PROCEDURE_GUIDE'
+  : /impuesto|declaraci|fiscal|sat|dgi|seniat/i.test(contenido.primaryKeyword)
+    ? 'TAX_OR_COMPLIANCE_GUIDE'
+    : 'CONCEPT_GUIDE';
+const matriz = matrizCobertura(tipoEditorial, marketId);
+const comp2 = gateCompletitud(htmlLocal, matriz);
+const aeo = aeoEstructural(htmlLocal);
+log(`completitud (${tipoEditorial}): ${comp2.estado} · AEO estructural ${aeo.aeoStructural}/100 · motores ${aeo.engineMonitoring}`);
+if (comp2.faltantes.length > 0) log(`   falta: ${comp2.faltantes.map((f) => `${f.id}${f.nivel === 'MUST_COVER' ? '*' : ''}`).join(' · ')}`);
+if (!comp2.aprobado) {
+  await fallar('contenido', new Error(`completitud ${comp2.estado}: falta ${comp2.faltantes.filter((f) => f.nivel === 'MUST_COVER').map((f) => f.id).join(', ')}`));
+}
+
+if (!esAprobado(puntaje, MINIMO_SEO)) {
+  await fallar('contenido', new Error(`puntuación SEO ${puntaje.total}/100 por debajo del mínimo ${MINIMO_SEO}. Falla: ${puntaje.fallidos.map((f) => f.id).join(', ')}`));
+}
+
 // ── 7. INFOGRAFÍA ───────────────────────────────────────────────────────────
 sep('7. Infografía');
 
@@ -997,7 +1067,7 @@ if (offline) {
     'empresario',
     ...(contenido.secondaryKeywords ?? []).slice(0, 2),
   ];
-  const etiquetas = await asegurarEtiquetas(wpCfg, nombresEtiquetas);
+  const etiquetas: number[] = await asegurarEtiquetas(wpCfg, nombresEtiquetas);
   log(`etiquetas: ${etiquetas.length} · ${nombresEtiquetas.join(', ')}`);
 
   if (kind === 'nuevo') {
@@ -1009,23 +1079,32 @@ if (offline) {
       log(`publicación omitida: ${pub.error}`);
       await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada con el slug «${slug}»:\n${existente}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
     } else {
-    const r = await crearEntrada(wpCfg, {
-      titulo: contenido.title,
-      html: htmlPublicacion,
-      extracto: contenido.metaDescription,
+    const r = await escribirPublicacion({
+      wpCfg,
       slug,
-      ...(media.ok && media.id ? { mediaId: media.id } : {}),
-      metaTitulo: contenido.title,
-      metaDescripcion: contenido.metaDescription,
-      estado: flag('borrador') ? 'draft' : 'publish',
-      categorias: categoriaPara(marketId, elegida.c.query),
-      etiquetas,
+      postTypes: market.wpPostTypes ?? ['posts'],
+      modo: 'nuevo',
+      html: htmlPublicacion,
+      titulo: contenido.title,
+      meta: { title: contenido.title, description: contenido.metaDescription },
+      campos: {
+        titulo: contenido.title,
+        extracto: contenido.metaDescription,
+        slug,
+        ...(media.ok && media.id ? { mediaId: media.id } : {}),
+        metaTitulo: contenido.title,
+        metaDescripcion: contenido.metaDescription,
+        estado: flag('borrador') ? 'draft' : 'publish',
+        categorias: categoriaPara(marketId, elegida.c.query),
+        etiquetas,
+      },
+      ...(planActual ? { plan: planActual } : {}),
+      notificar: avisar,
     });
     pub = {
       ok: r.ok, modo: 'nuevo',
       ...(r.postId ? { postId: r.postId } : {}),
       ...(r.link ? { link: r.link } : {}),
-      ...(r.estado ? { estado: r.estado } : {}),
       ...(r.error ? { error: r.error } : {}),
     };
     }
@@ -1040,29 +1119,85 @@ if (offline) {
       // Respaldo antes de tocar nada: si algo sale mal, se puede volver.
       const guardado = saveBackup(backupDir(join(ROOT, 'data', 'backups'), slug), live);
       log(`respaldo guardado: ${guardado.html}`);
-      const r = await actualizarEntrada(wpCfg, live.id, {
-        titulo: contenido.title,
-        html: htmlPublicacion,
-        extracto: contenido.metaDescription,
-        ...(media.ok && media.id ? { mediaId: media.id } : {}),
-        metaTitulo: contenido.title,
-        metaDescripcion: contenido.metaDescription,
-        categorias: categoriaPara(marketId, elegida.c.query),
-        etiquetas,
+
+      // Contrato de preservación: si la propuesta pierde una tabla, una
+      // herramienta, una fuente oficial o un bloque desconocido, no se escribe.
+      const snap = crearSnapshot({
+        postId: live.id,
+        url: live.link ?? '',
+        slug,
+        title: live.title ?? '',
+        modifiedGmt: live.modified ?? '',
+        html: live.content ?? '',
       });
-      // La URL es intocable: si WordPress devolviera otro slug, se avisa.
-      const slugCambiado = Boolean(r.slug && r.slug !== slug);
+      // 1) ¿La propuesta respetó el plan? Sin plan válido no se escribe.
+      if (planActual) {
+        const violaciones = validarPlanCumplido(planActual, snap.activos, inventarioActivos(htmlPublicacion));
+        if (violaciones.length > 0) {
+          try {
+            writeFileSync(join(dir, 'plan-incumplido.json'), JSON.stringify({ violaciones, plan: planActual }, null, 2));
+          } catch {
+            /* la evidencia no cambia el bloqueo */
+          }
+          for (const v of violaciones.slice(0, 6)) log(`   ✖ ${v.codigo} · ${v.detalle}`);
+          await fallar('publicación', new Error(`PLAN_VIOLATION: ${violaciones.length} bloque(s) fuera del plan. No se escribió nada.`));
+        }
+        log(`plan cumplido: ${planActual.preserveExactly.length} protegido(s) intacto(s)`);
+      }
+
+      const gate = gateRegresion(snap.activos, inventarioActivos(htmlPublicacion));
+      log(`preservación: ${gate.conservados} activo(s) conservado(s) · ${gate.eliminados} eliminado(s)`);
+      if (gate.bloqueado) {
+        try {
+          writeFileSync(join(dir, 'regresion.json'), JSON.stringify({ gate, activosAntes: snap.activos }, null, 2));
+        } catch {
+          /* el bloqueo no depende de poder guardar el informe */
+        }
+        for (const b of gate.bloqueos.slice(0, 8)) log(`   ✖ ${b.codigo} · ${b.tipo} · ${b.detalle}`);
+        await fallar(
+          'publicación',
+          new Error(`regresión editorial: ${[...new Set(gate.bloqueos.map((b) => b.codigo))].join(', ')}. No se escribió nada; el borrador y el diff quedan en ${dir}.`),
+        );
+      }
+      const r = await escribirPublicacion({
+        wpCfg,
+        slug,
+        postTypes: market.wpPostTypes ?? ['posts'],
+        modo: 'intervencion',
+        live: {
+          postId: live.id,
+          url: live.link ?? '',
+          slug,
+          status: live.status ?? 'publish',
+          title: live.title ?? '',
+          html: live.content ?? '',
+          modifiedGmt: live.modified ?? '',
+        },
+        html: htmlPublicacion,
+        titulo: contenido.title,
+        meta: { title: contenido.title, description: contenido.metaDescription },
+        campos: {
+          titulo: contenido.title,
+          extracto: contenido.metaDescription,
+          ...(media.ok && media.id ? { mediaId: media.id } : {}),
+          metaTitulo: contenido.title,
+          metaDescripcion: contenido.metaDescription,
+          categorias: categoriaPara(marketId, elegida.c.query),
+          etiquetas,
+        },
+        ...(planActual ? { plan: planActual } : {}),
+        notificar: avisar,
+      });
       pub = {
-        ok: r.ok && !slugCambiado, modo: 'intervencion',
+        ok: r.ok, modo: 'intervencion',
         ...(r.postId ? { postId: r.postId } : {}),
         ...(r.link ? { link: r.link } : {}),
-        ...(r.estado ? { estado: r.estado } : {}),
+        ...(r.estado === 'POSTFLIGHT_PASS' ? { estado: 'publish' as const } : {}),
         ...(r.error ? { error: r.error } : {}),
-        ...(slugCambiado ? { error: `ALERTA: el slug cambió a «${r.slug}»`, slugCambiado: true } : {}),
       };
     }
   }
-  log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
+log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub.link ?? `id ${pub.postId}`}` : `publicación FALLÓ: ${pub.error}`);
 
   // Rank Math por su ruta propia: la de WordPress ignora estos campos.
   if (pub.ok && pub.postId) {

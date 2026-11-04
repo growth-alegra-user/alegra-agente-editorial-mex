@@ -1,0 +1,148 @@
+/**
+ * Completitud editorial: matriz de cobertura por tipo de contenido y gate.
+ *
+ * La puerta de 76 puntos SEO NO es completitud. Son dos validaciones separadas
+ * y publicar exige que las dos pasen.
+ */
+
+export type TipoEditorial =
+  | 'CONCEPT_GUIDE'
+  | 'PROCEDURE_GUIDE'
+  | 'TAX_OR_COMPLIANCE_GUIDE'
+  | 'CALENDAR_OR_DEADLINE'
+  | 'COMPARISON'
+  | 'CALCULATION_GUIDE'
+  | 'SECTOR_GUIDE';
+
+export type Nivel = 'MUST_COVER' | 'SHOULD_COVER' | 'CONDITIONAL' | 'OUT_OF_SCOPE';
+
+export type Requisito = {
+  id: string;
+  nivel: Nivel;
+  descripcion: string;
+  /** Cómo se comprueba de forma determinista sobre el HTML. */
+  comprobar: (html: string) => boolean;
+};
+
+export type Matriz = {
+  tipo: TipoEditorial;
+  market: string;
+  requisitos: Requisito[];
+};
+
+const t = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+const hay = (html: string, ...palabras: string[]): boolean => palabras.some((p) => t(html).includes(p));
+const tablas = (html: string): number => (html.match(/<table/gi) ?? []).length;
+const pasos = (html: string): boolean => /<(ol|ul)[\s\S]*?<li/i.test(html) || /\d\.\s/.test(t(html));
+const fuenteOficial = (html: string): boolean =>
+  /href="[^"]*(sat\.gob\.mx|dof\.gob\.mx|dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|seniat\.gob\.ve|bcv\.org\.ve|imprenta\.gob\.ve)[^"]*"/i.test(html);
+
+const REQ = (id: string, nivel: Nivel, descripcion: string, comprobar: (h: string) => boolean): Requisito => ({ id, nivel, descripcion, comprobar });
+
+const COMUNES: Requisito[] = [
+  REQ('respuesta_directa', 'MUST_COVER', 'la introducción responde la pregunta central', (h) => (h.match(/<p[^>]*>[\s\S]*?<\/p>/i)?.[0] ?? '').length > 120),
+  REQ('fuente_oficial', 'MUST_COVER', 'al menos una fuente oficial del país', (h) => fuenteOficial(h)),
+  REQ('activo_diferencial', 'MUST_COVER', 'tabla, cálculo, checklist o comparación', (h) => tablas(h) > 0 || pasos(h) || /calculadora|simulador/i.test(h)),
+  REQ('errores_o_riesgos', 'SHOULD_COVER', 'errores frecuentes o riesgos', (h) => hay(h, 'error', 'errores', 'sanción', 'sanción', 'riesgo', 'multa')),
+  REQ('faq', 'SHOULD_COVER', 'preguntas frecuentes reales', (h) => /preguntas frecuentes/i.test(h)),
+  REQ('interlinks', 'SHOULD_COVER', 'enlaces internos del mismo mercado', (h) => (h.match(/href="https:\/\/blog\.alegra\.com/gi) ?? []).length >= 2),
+];
+
+const POR_TIPO: Record<TipoEditorial, Requisito[]> = {
+  CONCEPT_GUIDE: [
+    REQ('definicion', 'MUST_COVER', 'definición directa', (h) => hay(h, 'es ', 'consiste', 'se refiere', 'significa')),
+    REQ('aplicabilidad', 'MUST_COVER', 'a quién aplica', (h) => hay(h, 'aplica', 'obligad', 'empresas', 'contribuyentes')),
+    REQ('ejemplo', 'SHOULD_COVER', 'ejemplo o caso', (h) => hay(h, 'ejemplo', 'por ejemplo')),
+  ],
+  PROCEDURE_GUIDE: [
+    REQ('requisitos', 'MUST_COVER', 'requisitos previos', (h) => hay(h, 'requisito', 'necesitas', 'documentos')),
+    REQ('pasos', 'MUST_COVER', 'pasos ordenados', (h) => pasos(h)),
+    REQ('resultado', 'SHOULD_COVER', 'resultado esperado', (h) => hay(h, 'resultado', 'obtendrás', 'queda')),
+  ],
+  TAX_OR_COMPLIANCE_GUIDE: [
+    REQ('sujetos', 'MUST_COVER', 'sujetos obligados', (h) => hay(h, 'obligad', 'sujetos', 'contribuyentes', 'quiénes')),
+    REQ('obligaciones', 'MUST_COVER', 'obligaciones concretas', (h) => hay(h, 'declarar', 'presentar', 'pagar', 'obligación')),
+    REQ('vigencia', 'MUST_COVER', 'fecha o vigencia', (h) => /\b(20\d\d)\b/.test(h) || hay(h, 'vigencia', 'vigente', 'plazo')),
+    REQ('consecuencias', 'SHOULD_COVER', 'consecuencias verificadas', (h) => hay(h, 'sanción', 'multa', 'recargo')),
+    REQ('excepciones', 'CONDITIONAL', 'excepciones si aplican', (h) => hay(h, 'excepción', 'salvo', 'no aplica')),
+  ],
+  CALENDAR_OR_DEADLINE: [
+    REQ('fechas', 'MUST_COVER', 'fechas o regla para obtenerlas', (h) => /\b\d{1,2}\s+de\s+[a-záéíóú]+/i.test(h) || /\b(20\d\d)\b/.test(h)),
+    REQ('calendario', 'MUST_COVER', 'tabla o calendario', (h) => tablas(h) > 0),
+    REQ('preparacion', 'SHOULD_COVER', 'qué preparar antes', (h) => hay(h, 'prepara', 'antes', 'ten listo')),
+  ],
+  COMPARISON: [
+    REQ('tabla', 'MUST_COVER', 'tabla comparativa', (h) => tablas(h) > 0),
+    REQ('criterios', 'MUST_COVER', 'criterios explícitos', (h) => hay(h, 'criterio', 'diferencia', 'ventaja', 'desventaja')),
+    REQ('recomendacion', 'SHOULD_COVER', 'recomendación por escenario', (h) => hay(h, 'conviene', 'recomend', 'si tu empresa')),
+  ],
+  CALCULATION_GUIDE: [
+    REQ('formula', 'MUST_COVER', 'fórmula o criterio', (h) => hay(h, 'fórmula', 'se calcula', 'multiplica', 'porcentaje')),
+    REQ('ejemplo', 'MUST_COVER', 'ejemplo trabajado', (h) => /\d/.test(h) && hay(h, 'ejemplo', 'supongamos', 'si vendes')),
+    REQ('variables', 'SHOULD_COVER', 'variables explicadas', (h) => hay(h, 'variable', 'base', 'tasa', 'tipo')),
+  ],
+  SECTOR_GUIDE: [
+    REQ('contexto', 'MUST_COVER', 'contexto sectorial real', (h) => hay(h, 'sector', 'industria', 'giro')),
+    REQ('obligaciones', 'MUST_COVER', 'obligaciones del sector', (h) => hay(h, 'obligación', 'requisito', 'permiso', 'registro')),
+    REQ('ejemplo', 'SHOULD_COVER', 'ejemplo del sector', (h) => hay(h, 'ejemplo', 'caso')),
+  ],
+};
+
+export function matrizCobertura(tipo: TipoEditorial, market: string): Matriz {
+  return { tipo, market, requisitos: [...COMUNES, ...POR_TIPO[tipo]] };
+}
+
+export type EstadoCompletitud =
+  | 'COMPLETE'
+  | 'INCOMPLETE_COVERAGE'
+  | 'EVIDENCE_REQUIRED'
+  | 'ASSET_REQUIRED';
+
+export type ResultadoCompletitud = {
+  estado: EstadoCompletitud;
+  aprobado: boolean;
+  faltantes: Array<{ id: string; nivel: Nivel; descripcion: string }>;
+};
+
+/** Gate de completitud: un MUST_COVER ausente bloquea aunque el SEO esté en 90. */
+export function gateCompletitud(html: string, matriz: Matriz): ResultadoCompletitud {
+  const faltantes = matriz.requisitos
+    .filter((r) => r.nivel === 'MUST_COVER' || r.nivel === 'SHOULD_COVER')
+    .filter((r) => !r.comprobar(html))
+    .map((r) => ({ id: r.id, nivel: r.nivel, descripcion: r.descripcion }));
+
+  const must = faltantes.filter((f) => f.nivel === 'MUST_COVER');
+  if (must.length === 0) return { estado: 'COMPLETE', aprobado: true, faltantes };
+
+  const estado: EstadoCompletitud = must.some((m) => m.id === 'fuente_oficial')
+    ? 'EVIDENCE_REQUIRED'
+    : must.some((m) => m.id === 'activo_diferencial' || m.id === 'tabla' || m.id === 'calendario')
+      ? 'ASSET_REQUIRED'
+      : 'INCOMPLETE_COVERAGE';
+
+  return { estado, aprobado: false, faltantes };
+}
+
+/**
+ * AEO estructural: se valida sin consultar motores externos. El monitoreo de
+ * motores queda en UNAVAILABLE mientras no haya conexión válida.
+ */
+export type ResultadoAeo = { aeoStructural: number; faltantes: string[]; engineMonitoring: 'UNAVAILABLE' };
+
+export function aeoEstructural(html: string): ResultadoAeo {
+  const faltantes: string[] = [];
+  const puntos: Array<[string, boolean]> = [
+    ['respuesta_directa', (html.match(/<p[^>]*>[\s\S]*?<\/p>/i)?.[0] ?? '').length > 120],
+    ['definicion_extraible', hay(html, 'es ', 'consiste', 'significa')],
+    ['pasos_claros', pasos(html)],
+    ['tabla_citable', tablas(html) > 0],
+    ['preguntas_conversacionales', /\?<\/h[23]>/i.test(html)],
+    ['fuente_respaldada', fuenteOficial(html)],
+  ];
+  let ok = 0;
+  for (const [id, cumple] of puntos) {
+    if (cumple) ok += 1;
+    else faltantes.push(id);
+  }
+  return { aeoStructural: Math.round((ok / puntos.length) * 100), faltantes, engineMonitoring: 'UNAVAILABLE' };
+}

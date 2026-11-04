@@ -242,7 +242,7 @@ export function runAlertas(input: {
   for (const a of alerts) countsByKind[a.kind] = (countsByKind[a.kind] ?? 0) + 1;
 
   // Se comparte la REFERENCIA al arreglo de huecos a propósito: los conectores
-  // que se ejecutan después de detectar (DataForSEO, SERP) agregan huecos y
+  // que se ejecutan después de detectar (Ahrefs, SERP) agregan huecos y
   // deben aparecer en el reporte. Copiarlo hacía que esos huecos se perdieran
   // y el reporte dijera «sin huecos» mientras gastaba 0 en un lote fallido.
   const gaps: DataGap[] = input.gaps ?? [];

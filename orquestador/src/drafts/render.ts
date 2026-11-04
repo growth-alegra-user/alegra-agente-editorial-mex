@@ -11,10 +11,15 @@ export type DraftSection = {
   h2: string;
   paragraphs: string[];
   component?: ComponentSpec;
+  /** Piezas adicionales (una sección puede llevar tarjetas Y pasos). */
+  extra?: ComponentSpec[];
   h3?: Array<{ text: string; paragraphs: string[] }>;
 };
 
 export type DraftContent = DraftMeta & {
+  /** Los párrafos vienen del conversor de Markdown: ya están escapados y con
+   *  negritas/enlaces en HTML. El renderizador no debe volver a escaparlos. */
+  htmlParagraphs?: boolean;
   h1: string;
   intro: string[];
   /**
@@ -45,7 +50,9 @@ export type DraftContent = DraftMeta & {
   };
 };
 
-const p = (t: string): string => `<p>${esc(t)}</p>`;
+// Los párrafos que vienen del conversor de Markdown ya traen negritas y enlaces
+// en HTML (y escapan el resto); el texto del camino JSON se escapa aquí.
+const p = (t: string, raw = false): string => `<p>${raw ? t : esc(t)}</p>`;
 
 export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string; heroUrl?: string } = {}): string {
   const parts: string[] = [];
@@ -58,7 +65,8 @@ export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string; her
       `<figure class="ie-hero"><img src="${esc(opts.heroUrl)}" alt="${esc(d.h1)}" loading="eager" width="1200" height="630"></figure>`,
     );
   }
-  for (const t of d.intro) parts.push(p(t));
+  const crudo = d.htmlParagraphs === true;
+  for (const t of d.intro) parts.push(p(t, crudo));
 
   // La ficha va aquí a propósito: después de la intro y antes del primer H2.
   if (d.ficha && d.ficha.items.length > 0) {
@@ -67,11 +75,12 @@ export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string; her
 
   for (const s of d.sections) {
     parts.push(`<h2>${esc(s.h2)}</h2>`);
-    for (const t of s.paragraphs) parts.push(p(t));
+    for (const t of s.paragraphs) parts.push(p(t, crudo));
     if (s.component) parts.push(renderComponent(s.component));
+    for (const otro of s.extra ?? []) parts.push(renderComponent(otro));
     for (const sub of s.h3 ?? []) {
       parts.push(`<h3>${esc(sub.text)}</h3>`);
-      for (const t of sub.paragraphs) parts.push(p(t));
+      for (const t of sub.paragraphs) parts.push(p(t, crudo));
     }
   }
 
@@ -79,7 +88,7 @@ export function renderDraft(d: DraftContent, opts: { leadMagnetUrl?: string; her
     parts.push('<h2>Preguntas frecuentes</h2>');
     for (const f of d.faqs) {
       parts.push(`<h3>${esc(f.q)}</h3>`);
-      parts.push(p(f.a));
+      parts.push(p(f.a, crudo));
     }
   }
 

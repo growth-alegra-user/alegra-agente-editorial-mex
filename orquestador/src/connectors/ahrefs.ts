@@ -1,7 +1,7 @@
 /**
  * Ahrefs — volumen, dificultad y SERP.
  *
- * Sustituye a DataForSEO en el ciclo: la cuenta de Ahrefs ya está pagada, así
+ * Sustituye al proveedor anterior en el ciclo: la cuenta de Ahrefs ya está pagada, así
  * que el coste marginal es en unidades, no en dólares. Cada fila cuesta ~42
  * unidades (medido) y el plan tiene 2 millones al año.
  *

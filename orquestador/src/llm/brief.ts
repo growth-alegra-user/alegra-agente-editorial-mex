@@ -259,11 +259,13 @@ export async function generateBrief(
   const llm = await completer(cfg, {
     system: SYSTEM,
     user: buildUserPrompt(alert, market, evidence),
-    level: 'high',
+    // El brief es una decisión estructurada sobre datos que ya vienen dados: no
+    // necesita razonamiento extendido. Medido: con razonamiento alto costaba
+    // ~5.500 tokens; apagado, ~1.500. Es el 30 % del coste de cada artículo.
+    level: 'low',
     json: true,
     temperature: 0.2,
-    // Alias con razonamiento: hay que dejar margen para que piense Y escriba.
-    maxTokens: 8000,
+    maxTokens: 9000,
   });
 
   if (!llm.ok) return { ok: false, rejectedClaims: [], evidence, llm, error: llm.error };

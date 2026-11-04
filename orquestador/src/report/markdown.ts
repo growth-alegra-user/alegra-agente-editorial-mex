@@ -53,11 +53,11 @@ function detailBlock(alert: ScoredAlert, index: number): string {
     lines.push('');
     if (alert.demand.source === 'AHREFS' && alert.demand.volume !== null) {
       lines.push(
-        `**Demanda (DataForSEO):** ${alert.demand.volume.toLocaleString('es-MX')} búsquedas/mes para \`${alert.demand.primaryQuery ?? '—'}\``,
+        `**Demanda (Ahrefs):** ${alert.demand.volume.toLocaleString('es-MX')} búsquedas/mes para \`${alert.demand.primaryQuery ?? '—'}\``,
       );
     } else {
       lines.push(
-        `**Demanda:** sin volumen de DataForSEO; se usa el proxy de impresiones de GSC (consulta: \`${alert.demand.primaryQuery ?? '—'}\`)`,
+        `**Demanda:** sin volumen de Ahrefs; se usa el proxy de impresiones de GSC (consulta: \`${alert.demand.primaryQuery ?? '—'}\`)`,
       );
     }
   }
@@ -221,11 +221,11 @@ export function renderReport(result: AlertasResult, generatedAt: Date): string {
   }
   if (result.enrichment) {
     out.push(
-      `- **DataForSEO:** conectado. ${result.enrichment.keywords} consultas enviadas · ${result.enrichment.withVolume} páginas con volumen · costo de la corrida ${result.enrichment.costUsd.toFixed(4)} USD. El volumen es de Google Ads; la competencia publicitaria no se usa como dificultad SEO.`,
+      `- **Ahrefs:** conectado. ${result.enrichment.keywords} consultas enviadas · ${result.enrichment.withVolume} páginas con volumen · costo de la corrida ${result.enrichment.costUsd.toFixed(4)} USD. El volumen es de Google Ads; la competencia publicitaria no se usa como dificultad SEO.`,
     );
     out.push('- **Trends:** no consultado en esta corrida. Cuando se use, será popularidad relativa, nunca volumen.');
   } else {
-    out.push('- **DataForSEO:** no consultado en esta corrida. La demanda se aproxima con impresiones de GSC (proxy declarado).');
+    out.push('- **Ahrefs:** no consultado en esta corrida. La demanda se aproxima con impresiones de GSC (proxy declarado).');
   }
   if (result.nsm) {
     out.push(
