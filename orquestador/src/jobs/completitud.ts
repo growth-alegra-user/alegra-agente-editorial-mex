@@ -37,11 +37,34 @@ const pasos = (html: string): boolean => /<(ol|ul)[\s\S]*?<li/i.test(html) || /\
 const fuenteOficial = (html: string): boolean =>
   /href="[^"]*(sat\.gob\.mx|dof\.gob\.mx|dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|seniat\.gob\.ve|bcv\.org\.ve|imprenta\.gob\.ve)[^"]*"/i.test(html);
 
+/** Dominios que en una comparativa no son «el producto comparado». */
+const NO_ES_PRODUCTO = /^(blog\.alegra\.com|(www\.)?(sat\.gob\.mx|dof\.gob\.mx|dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|seniat\.gob\.ve|bcv\.org\.ve|imprenta\.gob\.ve|facebook\.com|instagram\.com|x\.com|twitter\.com|linkedin\.com|youtube\.com))$/i;
+
+/**
+ * Páginas de los productos comparados: dominios externos distintos, sin contar
+ * el blog propio ni los portales oficiales. En «Alegra vs Contalink» la
+ * evidencia son las dos páginas de producto, no un portal del Estado.
+ */
+const dominiosDeProducto = (html: string): string[] => {
+  const hosts = new Set<string>();
+  for (const m of html.matchAll(/href="(https?:\/\/[^"]+)"/gi)) {
+    try {
+      const host = new URL(m[1]!).hostname.toLowerCase().replace(/^www\./, '');
+      if (NO_ES_PRODUCTO.test(host)) continue;
+      hosts.add(host);
+    } catch {
+      /* href mal formado: no cuenta como enlace */
+    }
+  }
+  return [...hosts];
+};
+
 const REQ = (id: string, nivel: Nivel, descripcion: string, comprobar: (h: string) => boolean): Requisito => ({ id, nivel, descripcion, comprobar });
+
+const FUENTE_OFICIAL = REQ('fuente_oficial', 'MUST_COVER', 'al menos una fuente oficial del país', (h) => fuenteOficial(h));
 
 const COMUNES: Requisito[] = [
   REQ('respuesta_directa', 'MUST_COVER', 'la introducción responde la pregunta central', (h) => (h.match(/<p[^>]*>[\s\S]*?<\/p>/i)?.[0] ?? '').length > 120),
-  REQ('fuente_oficial', 'MUST_COVER', 'al menos una fuente oficial del país', (h) => fuenteOficial(h)),
   REQ('activo_diferencial', 'MUST_COVER', 'tabla, cálculo, checklist o comparación', (h) => tablas(h) > 0 || pasos(h) || /calculadora|simulador/i.test(h)),
   REQ('errores_o_riesgos', 'SHOULD_COVER', 'errores frecuentes o riesgos', (h) => hay(h, 'error', 'errores', 'sanción', 'sanción', 'riesgo', 'multa')),
   REQ('faq', 'SHOULD_COVER', 'preguntas frecuentes reales', (h) => /preguntas frecuentes/i.test(h)),
@@ -50,16 +73,19 @@ const COMUNES: Requisito[] = [
 
 const POR_TIPO: Record<TipoEditorial, Requisito[]> = {
   CONCEPT_GUIDE: [
+    FUENTE_OFICIAL,
     REQ('definicion', 'MUST_COVER', 'definición directa', (h) => hay(h, 'es ', 'consiste', 'se refiere', 'significa')),
     REQ('aplicabilidad', 'MUST_COVER', 'a quién aplica', (h) => hay(h, 'aplica', 'obligad', 'empresas', 'contribuyentes')),
     REQ('ejemplo', 'SHOULD_COVER', 'ejemplo o caso', (h) => hay(h, 'ejemplo', 'por ejemplo')),
   ],
   PROCEDURE_GUIDE: [
+    FUENTE_OFICIAL,
     REQ('requisitos', 'MUST_COVER', 'requisitos previos', (h) => hay(h, 'requisito', 'necesitas', 'documentos')),
     REQ('pasos', 'MUST_COVER', 'pasos ordenados', (h) => pasos(h)),
     REQ('resultado', 'SHOULD_COVER', 'resultado esperado', (h) => hay(h, 'resultado', 'obtendrás', 'queda')),
   ],
   TAX_OR_COMPLIANCE_GUIDE: [
+    FUENTE_OFICIAL,
     REQ('sujetos', 'MUST_COVER', 'sujetos obligados', (h) => hay(h, 'obligad', 'sujetos', 'contribuyentes', 'quiénes')),
     REQ('obligaciones', 'MUST_COVER', 'obligaciones concretas', (h) => hay(h, 'declarar', 'presentar', 'pagar', 'obligación')),
     REQ('vigencia', 'MUST_COVER', 'fecha o vigencia', (h) => /\b(20\d\d)\b/.test(h) || hay(h, 'vigencia', 'vigente', 'plazo')),
@@ -67,16 +93,24 @@ const POR_TIPO: Record<TipoEditorial, Requisito[]> = {
     REQ('excepciones', 'CONDITIONAL', 'excepciones si aplican', (h) => hay(h, 'excepción', 'salvo', 'no aplica')),
   ],
   CALENDAR_OR_DEADLINE: [
+    FUENTE_OFICIAL,
     REQ('fechas', 'MUST_COVER', 'fechas o regla para obtenerlas', (h) => /\b\d{1,2}\s+de\s+[a-záéíóú]+/i.test(h) || /\b(20\d\d)\b/.test(h)),
     REQ('calendario', 'MUST_COVER', 'tabla o calendario', (h) => tablas(h) > 0),
     REQ('preparacion', 'SHOULD_COVER', 'qué preparar antes', (h) => hay(h, 'prepara', 'antes', 'ten listo')),
   ],
+  // Una comparativa de productos no tiene portal oficial del ramo: exigirle
+  // «fuente oficial» la condena a fallar siempre y empuja al redactor a citar
+  // un organismo que no tiene nada que ver. Su evidencia son las páginas de los
+  // productos comparados.
   COMPARISON: [
-    REQ('tabla', 'MUST_COVER', 'tabla comparativa', (h) => tablas(h) > 0),
+    REQ('tabla', 'MUST_COVER', 'tabla comparativa de criterios', (h) => tablas(h) > 0),
     REQ('criterios', 'MUST_COVER', 'criterios explícitos', (h) => hay(h, 'criterio', 'diferencia', 'ventaja', 'desventaja')),
+    REQ('enlaces_productos', 'MUST_COVER', 'enlaces a las páginas de los productos comparados (≥2 dominios)', (h) => dominiosDeProducto(h).length >= 2),
     REQ('recomendacion', 'SHOULD_COVER', 'recomendación por escenario', (h) => hay(h, 'conviene', 'recomend', 'si tu empresa')),
+    REQ('fuente_oficial', 'OUT_OF_SCOPE', 'no aplica: en una comparativa la evidencia son las páginas de producto', () => true),
   ],
   CALCULATION_GUIDE: [
+    FUENTE_OFICIAL,
     REQ('formula', 'MUST_COVER', 'fórmula o criterio', (h) => hay(h, 'fórmula', 'se calcula', 'multiplica', 'porcentaje')),
     REQ('ejemplo', 'MUST_COVER', 'ejemplo trabajado', (h) => /\d/.test(h) && hay(h, 'ejemplo', 'supongamos', 'si vendes')),
     REQ('variables', 'SHOULD_COVER', 'variables explicadas', (h) => hay(h, 'variable', 'base', 'tasa', 'tipo')),
@@ -87,6 +121,25 @@ const POR_TIPO: Record<TipoEditorial, Requisito[]> = {
     REQ('ejemplo', 'SHOULD_COVER', 'ejemplo del sector', (h) => hay(h, 'ejemplo', 'caso')),
   ],
 };
+
+/** Señales que deciden el tipo ANTES de exigir nada. */
+export const esTemaComparativo = (texto: string): boolean =>
+  /\bvs\b|versus|comparativ|comparaci|alternativa|mejor (software|programa|app)/i.test(texto);
+
+/**
+ * Clasificación determinista del tipo editorial. Clasificar mal condena el
+ * artículo a fallar siempre: una comparativa evaluada como guía fiscal exige
+ * una fuente oficial que para ese tema no existe.
+ */
+export function clasificarTipoEditorial(senales: string[]): TipoEditorial {
+  const texto = senales.filter(Boolean).join(' ');
+  if (esTemaComparativo(texto)) return 'COMPARISON';
+  if (/calendario|fecha l[ií]mite|plazo|vencimiento|cu[aá]ndo se paga/i.test(texto)) return 'CALENDAR_OR_DEADLINE';
+  if (/calculadora|simulador|c[oó]mo calcular/i.test(texto)) return 'CALCULATION_GUIDE';
+  if (/impuesto|declaraci|fiscal|sat|dgi|seniat|tributari/i.test(texto)) return 'TAX_OR_COMPLIANCE_GUIDE';
+  if (/paso a paso|procedimiento|c[oó]mo (hacer|tramitar|solicitar)/i.test(texto)) return 'PROCEDURE_GUIDE';
+  return 'CONCEPT_GUIDE';
+}
 
 export function matrizCobertura(tipo: TipoEditorial, market: string): Matriz {
   return { tipo, market, requisitos: [...COMUNES, ...POR_TIPO[tipo]] };
@@ -114,7 +167,7 @@ export function gateCompletitud(html: string, matriz: Matriz): ResultadoCompleti
   const must = faltantes.filter((f) => f.nivel === 'MUST_COVER');
   if (must.length === 0) return { estado: 'COMPLETE', aprobado: true, faltantes };
 
-  const estado: EstadoCompletitud = must.some((m) => m.id === 'fuente_oficial')
+  const estado: EstadoCompletitud = must.some((m) => m.id === 'fuente_oficial' || m.id === 'enlaces_productos')
     ? 'EVIDENCE_REQUIRED'
     : must.some((m) => m.id === 'activo_diferencial' || m.id === 'tabla' || m.id === 'calendario')
       ? 'ASSET_REQUIRED'

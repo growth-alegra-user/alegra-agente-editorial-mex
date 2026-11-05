@@ -22,18 +22,18 @@ import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
 import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
-import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
+import { esAprobado } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
-import { gateCompletitud, matrizCobertura, aeoEstructural, type TipoEditorial } from '../src/jobs/completitud.ts';
+import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
+import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
-import { llmConfigFromEnv, type LlmConfig } from '../src/llm/client.ts';
+import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief } from '../src/llm/brief.ts';
-import { generateDraft } from '../src/drafts/generate.ts';
-import { renderDraft } from '../src/drafts/render.ts';
-import { validateDraft, countWords, extractHeadings, DEFAULT_RULES } from '../src/drafts/seo.ts';
-import { checkCompleteness } from '../src/drafts/completeness.ts';
+import { generateDraft, type DraftResult } from '../src/drafts/generate.ts';
+import { renderDraft, type DraftContent } from '../src/drafts/render.ts';
+import { DEFAULT_RULES } from '../src/drafts/seo.ts';
 import { loadTools, pickTool, writeToolAlert } from '../src/drafts/tools.ts';
 import {
   classifyFunnel, currentMix, mixDeficit, applyMixPriority, type Funnel, type MixBucket,
@@ -529,9 +529,9 @@ if (urlObjetivo) {
         d = {
           estado: 'UPDATE_CANDIDATE',
           url: perfil.url,
-          motivo: `potencial ≈ ${pot} clics/mes recuperables (CTR ${(ev.ctr * 100).toFixed(2)} % en posición ${ev.posicion})`,
+          motivo: `potencial ≈ ${pot} clics/mes recuperables (CTR ${(ev.ctr * 100).toFixed(2)} % en posición ${ev.posicion.toFixed(1)})`,
           hipotesis: {
-            problema: `CTR de ${(ev.ctr * 100).toFixed(2)} % con ${ev.impresiones.toLocaleString('es-MX')} impresiones en posición ${ev.posicion}`,
+            problema: `CTR de ${(ev.ctr * 100).toFixed(2)} % con ${ev.impresiones.toLocaleString('es-MX')} impresiones en posición ${ev.posicion.toFixed(1)}`,
             consulta: op.c.query,
             cambioMinimo: 'title y meta descripción de esta URL',
             porQue: `la URL ya recibe ${ev.impresiones.toLocaleString('es-MX')} impresiones y deja ${pot} clics/mes sobre la mesa`,
@@ -869,23 +869,114 @@ if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url)
   }
 }
 
-const draft = offline
-  ? await generateDraft(cfgLlm, draftReq, async () => ({
-      ok: true,
-      text: JSON.stringify(fx!.draftContent),
-      model: 'fixture',
-      latencyMs: 0,
-      usage: { promptTokens: 0, completionTokens: 0 },
-    }))
-  : await generateDraft(cfgArticulo, { ...draftReq, ...(planTexto ? { planTexto } : {}) });
+// ── Autorreparación: generar → evaluar → corregir SOLO lo que falta ────────
+// El primer intento escribe. Si una puerta rechaza, los siguientes corrigen los
+// bloques ausentes (no regeneran el artículo) y el último va con el alias
+// rápido: corregir es más fácil que escribir y el trabajo no se queda a medias
+// por presupuesto. Si tras tres intentos no pasa, no se publica y se avisa con
+// el motivo exacto; nunca se publica un artículo genérico.
+const MINIMO_SEO = Number(process.env.EDITORIAL_MINIMO_SEO ?? 76);
+const maxReparaciones = offline ? 1 : Math.max(1, Number(process.env.EDITORIAL_REPARACION_INTENTOS ?? 3));
+const cfgReparacion: LlmConfig = {
+  ...cfgArticulo,
+  alias: process.env.EDITORIAL_MODEL_ALIAS_REPARACION ?? 'alegra-fast',
+};
+const reglasDraft = { ...DEFAULT_RULES, requiereLeadMagnet: Boolean(herramienta) };
+const scopeMercado = { host: market.host, pathPrefix: market.basePath };
+const llamadas: LlmResponse[] = [];
+// El objeto (y no un `let`) evita que TypeScript estreche la variable al `null`
+// inicial: la asignación ocurre dentro del callback de validación.
+const ultima: { evaluacion: Evaluacion | null } = { evaluacion: null };
+type Borrador = { html: string; content: DraftContent; resultado: DraftResult };
 
-if (!draft.ok || !draft.html || !draft.content) {
-  await fallar('contenido', new Error(draft.error ?? 'no se pudo generar el artículo'));
+const generarIntento = async (instruccion: string, intento: number, modelo: 'principal' | 'barato'): Promise<Borrador> => {
+  const cfg = modelo === 'barato' ? cfgReparacion : cfgArticulo;
+  if (instruccion) log(`reparación ${intento}/${maxReparaciones} · alias ${cfg.alias} · corrige solo lo que falta`);
+  const r = offline
+    ? await generateDraft(cfgLlm, draftReq, async () => ({
+        ok: true,
+        text: JSON.stringify(fx!.draftContent),
+        model: 'fixture',
+        latencyMs: 0,
+        usage: { promptTokens: 0, completionTokens: 0 },
+      }))
+    : await generateDraft(cfg, {
+        ...draftReq,
+        ...(planTexto ? { planTexto } : {}),
+        ...(instruccion ? { correccion: instruccion } : {}),
+        // Una llamada por intento: el reintento lo decide el bucle, no el
+        // generador, para poder cambiar de alias en el último.
+        intentosMaximos: 1,
+      });
+  llamadas.push(...(r.llm ?? []));
+  if (!r.html || !r.content) {
+    await fallar('contenido', new Error(r.error ?? 'no se pudo generar el artículo'));
+  }
+  return { html: r.html!, content: r.content!, resultado: r };
+};
+
+const reparacion = await repararHastaAprobar<Borrador>({
+  generar: generarIntento,
+  validar: async (b) => {
+    const ev = evaluarArticulo(b.html, {
+      contenido: b.content,
+      market: marketId,
+      scope: scopeMercado,
+      reglas: reglasDraft,
+      minimoSeo: MINIMO_SEO,
+      senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+    });
+    ultima.evaluacion = ev;
+    log(`  evaluación: ${resumenEvaluacion(ev)} · ${ev.faltantes.length} requisito(s) sin cubrir`);
+    return { ok: ev.ok, faltantes: ev.faltantes, errores: ev.errores };
+  },
+  iniciales: {
+    faltantes: [],
+    maxIntentos: maxReparaciones,
+    ...(planActual ? { protegidos: planActual.preserveExactly.slice(0, 8) } : {}),
+  },
+});
+
+if (!reparacion.valor) {
+  await fallar('contenido', new Error(`no se pudo generar el artículo: ${reparacion.motivo}`));
 }
-const contenido = draft.content!;
+const borrador = reparacion.valor;
+// `fallar` termina el proceso, así que el `??` deja el tipo resuelto.
+const evaluacion: Evaluacion =
+  ultima.evaluacion ?? (await fallar('contenido', new Error('ningún intento llegó a evaluarse: no hay artículo que publicar')));
+if (!reparacion.ok) {
+  // No se publica, pero el trabajo no se tira: queda el último intento en disco
+  // con el diagnóstico, en vez de un «falló» sin nada que revisar.
+  const rechazado = join(ROOT, 'data', 'propuestas', `${marketId}-rechazado-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  mkdirSync(rechazado, { recursive: true });
+  writeFileSync(join(rechazado, 'articulo.html'), borrador.html, 'utf8');
+  writeFileSync(join(rechazado, 'contenido.json'), JSON.stringify(borrador.content, null, 2), 'utf8');
+  writeFileSync(
+    join(rechazado, 'evaluacion.json'),
+    JSON.stringify(
+      { tipo: evaluacion.tipo, errores: evaluacion.errores, faltantes: evaluacion.faltantes, intentos: reparacion.intentos },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+  await fallar(
+    'contenido',
+    new Error(
+      `el artículo no pasó la validación tras ${reparacion.intentos.length} intento(s): ${reparacion.motivo}. ` +
+        `Bloqueantes sin cubrir: ${evaluacion.faltantes.filter((f) => f.nivel === 'MUST_COVER').map((f) => f.id).join(', ') || 'ninguno'}. ` +
+        `Último intento guardado en ${rechazado}`,
+    ),
+  );
+}
+log(
+  `reparación: ${reparacion.intentos.map((i) => `#${i.n} ${i.modelo ?? 'principal'}${i.error.length ? ` (${i.error.slice(0, 3).join(', ')})` : ' ✓'}`).join(' · ')}`,
+);
+const contenido = borrador.content;
 
-// Gasto real de la corrida. Sin esto no se puede decidir nada sobre tokens.
-const uso = (draft.llm ?? []).reduce(
+// Gasto real de la corrida, sumando TODOS los intentos: el reintento es la
+// fuga de tokens, así que contarlo solo en el primero esconde el coste.
+const uso = llamadas.reduce(
   (a, r) => ({
     entrada: a.entrada + (r.usage?.promptTokens ?? 0),
     salida: a.salida + (r.usage?.completionTokens ?? 0),
@@ -918,17 +1009,6 @@ const slug = kind === 'nuevo'
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
 
-const validacion = validateDraft(
-  draft.html!,
-  contenido,
-  { host: market.host, pathPrefix: market.basePath },
-  { ...DEFAULT_RULES, requiereLeadMagnet: Boolean(herramienta) },
-);
-
-// Completitud por estructura (pilar o satélite), no por número de caracteres.
-const comp = checkCompleteness(contenido, draft.html!, { requiereLeadMagnet: Boolean(herramienta) });
-for (const m of comp.missing) validacion.errors.push(`completitud (${comp.shape}): ${m}`);
-validacion.ok = validacion.errors.length === 0;
 
 // Si el artículo necesita una herramienta que no existe, queda la alerta para
 // construirla en Claude. Nunca se promete un activo inexistente.
@@ -985,7 +1065,7 @@ const portada = foto.ok ? { ok: true as const, width: 1536, height: 1024 } : { o
 // La figura solo va en la copia local (ahí el archivo está al lado). En
 // WordPress la imagen destacada ya la coloca el tema: dentro del contenido
 // quedaría duplicada y con una ruta relativa rota.
-let htmlLocal = draft.html!;
+let htmlLocal = borrador.html;
 if (foto.ok) {
   htmlLocal = htmlLocal.replace(
     '</h1>',
@@ -1002,52 +1082,30 @@ writeFileSync(join(dir, 'articulo.html'), htmlLocal, 'utf8');
 writeFileSync(join(dir, 'brief.md'), briefMd, 'utf8');
 writeFileSync(join(dir, 'contenido.json'), JSON.stringify(contenido, null, 2), 'utf8');
 
-log(`intentos: ${draft.attempts} · ${validacion.metrics.words} palabras · ${validacion.metrics.h2} H2 · ${validacion.metrics.h3} H3`);
-log(`forma: ${comp.shape} (${comp.metrics.sections} secciones · ${comp.metrics.faqs} FAQ · ${comp.metrics.interlinks} enlaces)`);
+log(`intentos: ${reparacion.intentos.length} · ${evaluacion.tecnica.metrics.words} palabras · ${evaluacion.tecnica.metrics.h2} H2 · ${evaluacion.tecnica.metrics.h3} H3`);
+log(`forma: ${evaluacion.forma?.shape ?? 'n/d'} (${evaluacion.forma?.metrics.sections ?? 0} secciones · ${evaluacion.forma?.metrics.faqs ?? 0} FAQ · ${evaluacion.forma?.metrics.interlinks ?? 0} enlaces)`);
 log(
   herramienta
     ? `herramienta: ${herramienta.name}`
     : `ALERTA: herramienta nueva a construir en Claude → ${alertaHerramienta?.path}`,
 );
-log(`validación: ${validacion.ok ? 'PASA' : 'NO PASA'} · ${validacion.errors.length} error(es) · ${validacion.warnings.length} aviso(s)`);
-if (!validacion.ok) for (const e of validacion.errors) log(`   ✖ ${e}`);
+log(`validación: ${evaluacion.ok ? 'PASA' : 'NO PASA'} · ${evaluacion.errores.length} error(es) · ${evaluacion.avisos.length} aviso(s)`);
+if (!evaluacion.ok) for (const e of evaluacion.errores) log(`   ✖ ${e}`);
 
 // ── 6.b PUNTUACIÓN TIPO RANK MATH ───────────────────────────────────────────
-// Rank Math no expone su nota por la API, así que se replica su análisis sobre
-// el HTML final y se exige el mínimo antes de publicar.
-const MINIMO_SEO = Number(process.env.EDITORIAL_MINIMO_SEO ?? 76);
-const puntaje = puntuarSeo({
-  html: htmlLocal,
-  title: contenido.title,
-  metaDescription: contenido.metaDescription,
-  slug: contenido.slug,
-  primaryKeyword: contenido.primaryKeyword,
-  secondaryKeywords: contenido.secondaryKeywords ?? [],
-  palabras: validacion.metrics.words,
-  tieneImagen: true,
-});
-log(`Rank Math (paridad): ${puntaje.total}/100 · mínimo ${MINIMO_SEO} · ${esAprobado(puntaje, MINIMO_SEO) ? 'OK' : 'INSUFICIENTE'}`);
-if (puntaje.fallidos.length > 0) {
+// Rank Math no expone su nota por la API: la paridad la calcula evaluarArticulo
+// sobre el mismo HTML que se publica, con el mínimo como puerta del bucle.
+const puntaje = evaluacion.seo;
+log(`Rank Math (paridad): ${puntaje?.total ?? 0}/100 · mínimo ${MINIMO_SEO} · ${puntaje && esAprobado(puntaje, MINIMO_SEO) ? 'OK' : 'INSUFICIENTE'}`);
+if (puntaje && puntaje.fallidos.length > 0) {
   log(`   falla: ${puntaje.fallidos.map((f) => `${f.id} (${f.detalle})`).join(' · ')}`);
 }
 // ── 6.c COMPLETITUD (separada del SEO) ──────────────────────────────────────
-const tipoEditorial: TipoEditorial = elegida.funnel === 'BOFU'
-  ? 'PROCEDURE_GUIDE'
-  : /impuesto|declaraci|fiscal|sat|dgi|seniat/i.test(contenido.primaryKeyword)
-    ? 'TAX_OR_COMPLIANCE_GUIDE'
-    : 'CONCEPT_GUIDE';
-const matriz = matrizCobertura(tipoEditorial, marketId);
-const comp2 = gateCompletitud(htmlLocal, matriz);
-const aeo = aeoEstructural(htmlLocal);
-log(`completitud (${tipoEditorial}): ${comp2.estado} · AEO estructural ${aeo.aeoStructural}/100 · motores ${aeo.engineMonitoring}`);
+// El tipo se clasifica ANTES de exigir: una comparación («alegra vs contalink»)
+// no necesita fuente del SAT, necesita tabla y enlaces a los productos.
+const comp2 = evaluacion.completitud;
+log(`completitud (${evaluacion.tipo}): ${comp2.estado} · AEO estructural ${evaluacion.aeo.aeoStructural}/100 · motores ${evaluacion.aeo.engineMonitoring}`);
 if (comp2.faltantes.length > 0) log(`   falta: ${comp2.faltantes.map((f) => `${f.id}${f.nivel === 'MUST_COVER' ? '*' : ''}`).join(' · ')}`);
-if (!comp2.aprobado) {
-  await fallar('contenido', new Error(`completitud ${comp2.estado}: falta ${comp2.faltantes.filter((f) => f.nivel === 'MUST_COVER').map((f) => f.id).join(', ')}`));
-}
-
-if (!esAprobado(puntaje, MINIMO_SEO)) {
-  await fallar('contenido', new Error(`puntuación SEO ${puntaje.total}/100 por debajo del mínimo ${MINIMO_SEO}. Falla: ${puntaje.fallidos.map((f) => f.id).join(', ')}`));
-}
 
 // ── 7. INFOGRAFÍA ───────────────────────────────────────────────────────────
 sep('7. Infografía');
@@ -1076,7 +1134,7 @@ else log(`infografía: NO generada — ${render.error}`);
 sep('8. Resultado');
 
 const bloqueos: string[] = [];
-if (!validacion.ok) bloqueos.push(`validación técnica: ${validacion.errors.length} error(es)`);
+if (!evaluacion.ok) bloqueos.push(`validación técnica: ${evaluacion.errores.length} error(es)`);
 if (!render.ok) bloqueos.push(`infografía: ${render.error}`);
 bloqueos.push('infografía no integrada en el artículo: requiere subida a medios de WordPress (paso no habilitado)');
 bloqueos.push('artículo no creado en WordPress: creación de borrador pendiente de tu aprobación');
@@ -1088,11 +1146,12 @@ const propuesta = [
   `**Motivo:** ${elegida.motivo}`,
   '',
   `## Estado`,
-  `- Validación técnica: ${validacion.ok ? 'PASA' : 'NO PASA'} (${validacion.errors.length} errores, ${validacion.warnings.length} avisos)`,
-  `- Forma editorial: **${comp.shape}** (${comp.metrics.sections} secciones, ${comp.metrics.faqs} FAQ, ${comp.metrics.interlinks} enlaces internos)`,
+  `- Validación técnica: ${evaluacion.ok ? 'PASA' : 'NO PASA'} (${evaluacion.errores.length} errores, ${evaluacion.avisos.length} avisos)`,
+  `- Forma editorial: **${evaluacion.forma?.shape ?? 'n/d'}** (${evaluacion.forma?.metrics.sections ?? 0} secciones, ${evaluacion.forma?.metrics.faqs ?? 0} FAQ, ${evaluacion.forma?.metrics.interlinks ?? 0} enlaces internos)`,
   `- Herramienta: ${herramienta ? `${herramienta.name}` : `ninguna del catálogo — alerta creada en \`${alertaHerramienta?.path ?? ''}\``}`,
-  `- Palabras: ${validacion.metrics.words} · H2: ${validacion.metrics.h2} · H3: ${validacion.metrics.h3} · componentes: ${validacion.metrics.components}`,
-  `- Enlaces internos: ${validacion.metrics.internalLinks} · densidad keyword: ${validacion.metrics.keywordDensity}%`,
+  `- Palabras: ${evaluacion.tecnica.metrics.words} · H2: ${evaluacion.tecnica.metrics.h2} · H3: ${evaluacion.tecnica.metrics.h3} · componentes: ${evaluacion.tecnica.metrics.components}`,
+  `- Enlaces internos: ${evaluacion.tecnica.metrics.internalLinks} · densidad keyword: ${evaluacion.tecnica.metrics.keywordDensity}%`,
+  `- Completitud (${evaluacion.tipo}): ${evaluacion.completitud.estado} · AEO ${evaluacion.aeo.aeoStructural}/100 · intentos de redacción: ${reparacion.intentos.length}`,
   `- Infografía: ${render.ok ? 'generada 1080×1080' : 'no generada'}`,
   '',
   '## Fuentes oficiales verificadas',
@@ -1124,7 +1183,7 @@ let pub: Pub | null = null;
 
 if (offline) {
   log('modo offline: no se publica');
-} else if (!validacion.ok) {
+} else if (!evaluacion.ok) {
   log('validación fallida: no se publica');
 } else if (!wpCfg) {
   log('sin credenciales de WordPress: no se publica');
@@ -1287,8 +1346,8 @@ log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub
   }
 }
 
-job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
-  status: validacion.ok && render.ok ? 'hecho' : 'fallido',
+job = touch(job, evaluacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
+  status: evaluacion.ok && render.ok ? 'hecho' : 'fallido',
   decision: elegida.decision,
   reason: elegida.motivo,
   result: {
@@ -1297,11 +1356,11 @@ job = touch(job, validacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
     funnel: elegida.funnel,
     bucket: elegida.bucket,
     sinFuenteVerificada: sinFuente,
-    palabras: validacion.metrics.words,
+    palabras: evaluacion.tecnica.metrics.words,
     tokens: uso,
     publicacion: pub,
-    validacion: validacion.ok,
-    errores: validacion.errors,
+    validacion: evaluacion.ok,
+    errores: evaluacion.errores,
     infografia: render.ok ? 'ok' : render.error,
     bloqueos,
   },
@@ -1333,13 +1392,13 @@ log('');
 log('Escrituras en WordPress: ' + (pub ? (pub.ok ? `publicado (${pub.link ?? 'id ' + pub.postId})` : `NO publicado — ${pub.error}`) : 'ninguna'));
 
 await avisar([
-  `${validacion.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${job.status}`,
+  `${evaluacion.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${job.status}`,
   '',
   `${contenido.title}`,
-  `Decisión: ${elegida.decision.toLowerCase()} · forma ${comp.shape}`,
-  `${validacion.metrics.words} palabras · validación ${validacion.ok ? 'PASA' : 'FALLA'} · ${research.verified.length} fuente(s) oficial(es)${sinFuente ? ' — SIN VERIFICAR' : ''}`,
+  `Decisión: ${elegida.decision.toLowerCase()} · forma ${evaluacion.forma?.shape ?? 'n/d'}`,
+  `${evaluacion.tecnica.metrics.words} palabras · validación ${evaluacion.ok ? 'PASA' : 'FALLA'} · ${research.verified.length} fuente(s) oficial(es)${sinFuente ? ' — SIN VERIFICAR' : ''}`,
   `Tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento})`,
-  `Funnel: ${elegida.funnel} · intentos: ${draft.attempts}`,
+  `Funnel: ${elegida.funnel} · intentos: ${reparacion.intentos.length}`,
   herramienta
     ? `Lead magnet: ${herramienta.name}`
     : 'Lead magnet: sugerido y pendiente de construir (alerta generada)',
