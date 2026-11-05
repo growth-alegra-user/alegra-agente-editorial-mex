@@ -221,3 +221,33 @@ test('18. SAD bloqueado por el adaptador: cero escrituras exitosas', async () =>
   assert.equal(f.cuenta.escrituras, 0);
   assert.equal(f.cuenta.notificaciones, 0);
 });
+
+test('una entrada NUEVA no pasa si la escritura se comió un activo de la propuesta', async () => {
+  // Antes no había BEFORE, así que el postflight no miraba nada: WordPress podía
+  // descartar la tabla de precios de un artículo nuevo y se daba por bueno.
+  const propuesta = rico.replace('<h1>Validar factura electrónica en Panamá</h1>', '<h1>Guía nueva</h1>');
+  const sinTabla = propuesta.replace(/<table[\s\S]*?<\/table>/, '');
+  const f = falso({ inicial: snap({ html: '', postId: 0, slug: 'guia-nueva' }), escribe: () => snap({ html: sinTabla, postId: 999, slug: 'guia-nueva', title: 'Guía nueva de facturación' }) });
+  const ad: Adaptadores = { ...f.ad, autorizaBorrador: true };
+  const r = await escribirConGarantias({
+    base: { mode: 'LIVE_OPTIMIZATION', liveSnapshot: snap({ html: '', postId: 0, slug: 'guia-nueva', title: 'Guía nueva' }) },
+    propuesta: { html: propuesta, title: 'Guía nueva de facturación' },
+    ad,
+    nuevo: true,
+  });
+  assert.notEqual(r.estado, 'POSTFLIGHT_PASS');
+  assert.ok(r.detalle.some((d) => /no conservó tabla/i.test(d)), r.detalle.join(' | '));
+  assert.equal(f.cuenta.borradores, 1, 'el post nuevo fallido se pasa a borrador');
+});
+
+test('una entrada NUEVA que conserva todo pasa el postflight', async () => {
+  const propuesta = rico.replace('<h1>Validar factura electrónica en Panamá</h1>', '<h1>Guía nueva</h1>');
+  const f = falso({ inicial: snap({ html: '', postId: 0, slug: 'guia-nueva' }), escribe: () => snap({ html: propuesta, postId: 999, slug: 'guia-nueva', title: 'Guía nueva de facturación' }) });
+  const r = await escribirConGarantias({
+    base: { mode: 'LIVE_OPTIMIZATION', liveSnapshot: snap({ html: '', postId: 0, slug: 'guia-nueva', title: 'Guía nueva' }) },
+    propuesta: { html: propuesta, title: 'Guía nueva de facturación' },
+    ad: f.ad,
+    nuevo: true,
+  });
+  assert.equal(r.estado, 'POSTFLIGHT_PASS', r.detalle.join(' | '));
+});

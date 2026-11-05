@@ -69,6 +69,28 @@ export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[]
   return null;
 }
 
+export type RevisionHistorica = { id: number; modified: string; html: string };
+
+/**
+ * Revisiones de una entrada, de la más nueva a la más antigua.
+ *
+ * Se leen con `context=edit` para tener el HTML sin filtrar. Si WordPress no las
+ * expone (permisos o tipo de contenido sin revisiones) devuelve una lista vacía:
+ * no poder recuperar no es un error del ciclo, solo una puerta que no existe.
+ */
+export async function fetchRevisions(cfg: WpConfig, postId: number, limite = 10): Promise<RevisionHistorica[]> {
+  if (!postId) return [];
+  const url = `${cfg.baseUrl}/wp-json/wp/v2/posts/${postId}/revisions?per_page=${limite}&context=edit`;
+  const res = await guardedFetch(url, { method: 'GET', headers: { ...H, Authorization: authHeader(cfg) } });
+  if (!res.ok) return [];
+  const rows = (await res.json()) as Array<{ id?: number; modified?: string; content?: { raw?: string; rendered?: string } }>;
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((r): r is { id: number } & typeof r => typeof r.id === 'number')
+    .map((r) => ({ id: r.id, modified: r.modified ?? '', html: r.content?.raw ?? r.content?.rendered ?? '' }))
+    .filter((r) => r.html.trim() !== '');
+}
+
 export type InterventionDiff = {
   url: string;
   slug: string;

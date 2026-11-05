@@ -29,6 +29,8 @@ import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { esTemaComparativo } from '../src/jobs/completitud.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
 import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
+import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
+import { fetchRevisions } from '../src/drafts/intervene.ts';
 import { generateSeccion } from '../src/llm/seccion.ts';
 import { generateTitleMeta } from '../src/llm/titulos.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
@@ -1154,14 +1156,42 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
     await fallar('contenido', new Error(editado.error ?? 'no se pudo aplicar la sección'));
   }
 
-  const integridad = revisarHtml(editado.html);
+  let htmlFinal = editado.html;
+  let activosDespues = inventarioActivos(htmlFinal);
+  let gate = gateRegresion(snapAntes.activos, activosDespues);
+  let recuperados: Recuperado[] = [];
+
+  // Si el gate bloquea, antes de darlo por perdido se busca el activo en las
+  // revisiones de la propia entrada. Se repone el trozo exacto que estaba
+  // publicado: no se reescribe ni se añade nada nuevo.
+  if (gate.bloqueado) {
+    const idsDespues = new Set(activosDespues.map((a) => a.assetId));
+    const faltantes = snapAntes.activos.filter(
+      (a) => (a.politica === 'PROTECTED' || a.politica === 'UNKNOWN_PROTECTED') && !idsDespues.has(a.assetId),
+    );
+    const revisiones = snapAntes.postId ? await fetchRevisions(wpCfg, snapAntes.postId, 10) : [];
+    log(`  gate bloqueado: ${faltantes.length} activo(s) perdido(s) · ${revisiones.length} revisión(es) histórica(s)`);
+    if (faltantes.length > 0 && revisiones.length > 0) {
+      const rep = reponerActivosPerdidos({ htmlPropuesta: htmlFinal, faltantes, revisiones });
+      if (rep.recuperados.length > 0) {
+        htmlFinal = rep.html;
+        activosDespues = inventarioActivos(htmlFinal);
+        gate = gateRegresion(snapAntes.activos, activosDespues);
+        recuperados = rep.recuperados;
+        for (const rec of rep.recuperados) {
+          log(`  recuperado de la revisión ${rec.revisionId}: ${rec.tipo.toLowerCase()} → ${rec.destino}`);
+        }
+      }
+      if (rep.sinRevision.length > 0) log(`  sin revisión que lo tenga: ${rep.sinRevision.join(', ')}`);
+    }
+    if (gate.bloqueado) {
+      await fallar('publicación', new Error(`el gate de preservación bloquea la edición: ${gate.bloqueos.map((b) => `${b.codigo}: ${b.detalle}`).join(' | ')}`));
+    }
+  }
+
+  const integridad = revisarHtml(htmlFinal);
   if (!integridad.ok) await fallar('publicación', new Error(`integridad HTML: ${integridad.problemas.join(' · ')}`));
 
-  const activosDespues = inventarioActivos(editado.html);
-  const gate = gateRegresion(snapAntes.activos, activosDespues);
-  if (gate.bloqueado) {
-    await fallar('publicación', new Error(`el gate de preservación bloquea la edición: ${gate.bloqueos.map((b) => `${b.codigo}: ${b.detalle}`).join(' | ')}`));
-  }
   const violaciones = planActual ? validarPlanCumplido(planActual, snapAntes.activos, activosDespues) : [];
   if (violaciones.length > 0) {
     await fallar('publicación', new Error(violaciones.map((v) => `${v.codigo}: ${v.detalle}`).join(' | ')));
@@ -1169,12 +1199,12 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
 
   const palabras = seccion.paragraphs.join(' ').split(/\s+/).filter(Boolean).length;
   log(`  «${seccion.h2}» · ${palabras} palabras de prosa${seccion.component ? ` · componente ${seccion.component.type}` : ''}`);
-  log(`  cuerpo: ${snapAntes.caracteres} → ${editado.html.length} caracteres · ${gate.conservados} activo(s) conservado(s)`);
+  log(`  cuerpo: ${snapAntes.caracteres} → ${htmlFinal.length} caracteres · ${gate.conservados} activo(s) conservado(s)`);
 
   const dirSeccion = join(ROOT, 'data', 'propuestas', `${marketId}-${snapAntes.slug}`);
   mkdirSync(dirSeccion, { recursive: true });
   writeFileSync(join(dirSeccion, 'seccion.json'), JSON.stringify({ objetivo, seccion, consulta: elegida.c.query }, null, 2), 'utf8');
-  writeFileSync(join(dirSeccion, 'articulo-editado.html'), editado.html, 'utf8');
+  writeFileSync(join(dirSeccion, 'articulo-editado.html'), htmlFinal, 'utf8');
 
   const r = await escribirPublicacion({
     wpCfg,
@@ -1190,7 +1220,7 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
       html: snapAntes.html,
       modifiedGmt: snapAntes.modifiedGmt,
     },
-    html: editado.html,
+    html: htmlFinal,
     titulo: snapAntes.title,
     // El título y la meta no cambian: en una intervención de sección el snippet
     // ya es el bueno y Rank Math no se toca.
@@ -1219,6 +1249,7 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
         url: snapAntes.url,
         seccion: { ancla: objetivo?.ancla ?? null, h2: seccion.h2, componente: seccion.component?.type ?? null, palabras },
         activos: { antes: snapAntes.activos.length, despues: activosDespues.length, conservados: gate.conservados },
+        ...(recuperados.length > 0 ? { recuperados } : {}),
         tokens: { entrada: gen.llm?.usage?.promptTokens ?? 0, salida: gen.llm?.usage?.completionTokens ?? 0 },
         publicacion: r,
       },
@@ -1235,7 +1266,7 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
       '',
       `${snapAntes.title}`,
       `Sección: «${seccion.h2}»${objetivo ? '' : ' (nueva)'}`,
-      `${palabras} palabras · ${snapAntes.caracteres} → ${editado.html.length} caracteres`,
+      `${palabras} palabras · ${snapAntes.caracteres} → ${htmlFinal.length} caracteres`,
       `Bloques conservados: ${gate.conservados} de ${snapAntes.activos.length}`,
       '',
       `${snapAntes.url}`,
