@@ -286,3 +286,28 @@ export function renderComponent(c: ComponentSpec): string {
       return leadMagnet(c);
   }
 }
+
+/**
+ * 5.c Fuente oficial citada.
+ *
+ * La matriz de una guía fiscal exige al menos un enlace a la fuente oficial del
+ * país. El modelo tiene prohibido inventar enlaces y, aunque se le dé la URL
+ * verificada, no la enlaza (México, 6-nov: tres intentos fallidos por
+ * «fuente_oficial»). Si la fuente se verificó con un 200, la pone el sistema:
+ * es un dato, no una redacción.
+ */
+export function fuentesOficiales(items: Array<{ url: string; title: string }>): string {
+  const lis = items
+    .slice(0, 3)
+    .map(
+      (i) =>
+        `    <li style="margin:6px 0;"><a href="${esc(i.url)}" rel="noopener" target="_blank" style="color:${P.azul};font-weight:700;text-decoration:underline;">${esc(i.title)}</a></li>`,
+    )
+    .join('\n');
+  return `<aside style="background-color:${P.fondo};border:1px solid ${P.borde};border-radius:12px;padding:18px 20px;margin:26px 0;">
+  <p style="margin:0 0 8px 0;color:${P.azul};font-weight:800;font-size:15px;">📖 Fuente oficial</p>
+  <ul style="margin:0;padding-left:20px;color:${P.texto};font-size:15px;line-height:1.7;">
+${lis}
+  </ul>
+</aside>`;
+}
