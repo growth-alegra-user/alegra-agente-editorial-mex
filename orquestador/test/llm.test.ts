@@ -112,6 +112,47 @@ test('un recommendedType fuera del vocabulario se rechaza', () => {
   assert.match(r.errors.join(' '), /recommendedType inválido/);
 });
 
+test('una etiqueta traducida se normaliza en vez de tumbar la corrida', () => {
+  const casos: Array<[string, string]> = [
+    ['INTERVENE', 'INTERVENIR'],
+    ['optimizar', 'INTERVENIR'],
+    ['create-with-asset', 'CREAR_CON_ACTIVO'],
+    ['no action', 'DESCARTAR'],
+    ['reparación técnica', 'TECHNICAL_REPAIR'],
+  ];
+  for (const [entrada, esperado] of casos) {
+    const r = validateBrief({ ...validBrief, recommendedType: entrada }, new Set(['gsc.ctr']));
+    assert.equal(r.brief?.recommendedType, esperado, `«${entrada}» debería ser ${esperado}`);
+  }
+});
+
+test('el brief reintenta UNA vez si la etiqueta viene fuera del vocabulario', async () => {
+  let llamadas = 0;
+  const res = await generateBrief(cfg, alert(), market, async () => {
+    llamadas += 1;
+    return {
+      ok: true,
+      text: JSON.stringify({ ...validBrief, recommendedType: llamadas === 1 ? 'PUBLICAR_YA' : 'INTERVENIR' }),
+      latencyMs: 1,
+      usage: { promptTokens: 10, completionTokens: 20 },
+    };
+  });
+  assert.equal(res.ok, true, res.error);
+  assert.equal(llamadas, 2);
+  assert.equal(res.brief!.recommendedType, 'INTERVENIR');
+});
+
+test('si la etiqueta sigue mal en el reintento, falla y no insiste más', async () => {
+  let llamadas = 0;
+  const res = await generateBrief(cfg, alert(), market, async () => {
+    llamadas += 1;
+    return { ok: true, text: JSON.stringify({ ...validBrief, recommendedType: 'PUBLICAR_YA' }), latencyMs: 1 };
+  });
+  assert.equal(res.ok, false);
+  assert.equal(llamadas, 2);
+  assert.match(res.error!, /recommendedType inválido/);
+});
+
 test('la confianza se acota entre 0 y 1', () => {
   const r = validateBrief({ ...validBrief, confidence: 9 }, new Set(['gsc.ctr']));
   assert.equal(r.brief!.confidence, 1);
