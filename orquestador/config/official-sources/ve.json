@@ -5,9 +5,10 @@
     "institution": "SENIAT",
     "url": "https://seniat.gob.ve/",
     "covers": ["unidad tributaria", "IVA", "ISLR", "IGTF", "declaración de impuestos", "timbre fiscal"],
-    "verifiedAt": "2026-10-30",
-    "verifiedHttp": 0,
-    "notes": "Responde 403 desde fuera de Venezuela. La verificación real ocurre en el servidor; si allá tampoco responde, el ciclo se detiene y lo declara."
+    "verifiedAt": "2026-11-05",
+    "verifiedHttp": 403,
+    "noVerificable": true,
+    "notes": "Rechaza las peticiones desde fuera de Venezuela (403, también con navegador real). Se cita el enlace como fuente oficial y el artículo declara que el servidor no pudo comprobar el contenido."
   },
   {
     "id": "bcv",
@@ -16,6 +17,8 @@
     "url": "https://bcv.org.ve/",
     "covers": ["tipo de cambio", "moneda", "inflación", "indicadores"],
     "verifiedAt": "2026-10-30",
-    "verifiedHttp": 200
+    "verifiedHttp": 200,
+    "noVerificable": true,
+    "notes": "Responde 200 hoy; si el portal empieza a rechazar al servidor se sigue citando el enlace declarando la limitación."
   }
 ]

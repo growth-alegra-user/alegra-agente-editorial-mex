@@ -19,6 +19,16 @@ export type OfficialSource = {
   verifiedAt?: string;
   verifiedHttp?: number;
   notes?: string;
+  /**
+   * Se cita aunque el servidor no pueda comprobarla.
+   *
+   * El SENIAT devuelve 403 a todo lo que venga de fuera de Venezuela, incluso
+   * con un navegador real: es una limitación del servidor, no una duda sobre la
+   * fuente. Marcarla en el catálogo del mercado permite citar el enlace oficial
+   * y declarar la limitación, en vez de dejar ese mercado sin poder escribir
+   * cuerpo. Nunca se aplica por defecto.
+   */
+  noVerificable?: boolean;
 };
 
 /**
@@ -81,11 +91,23 @@ export async function researchOfficial(configDir: string, marketId: string, quer
       if (res.ok) {
         verified.push({ ...s, verifiedAt: new Date().toISOString().slice(0, 10), verifiedHttp: res.status });
         if (respaldo) limits.push(`${s.institution} respondió como fuente de respaldo: cubre el tema de forma general, no la consulta exacta`);
+      } else if (s.noVerificable) {
+        verified.push({ ...s, verifiedAt: new Date().toISOString().slice(0, 10), verifiedHttp: res.status });
+        limits.push(
+          `${s.institution} respondió HTTP ${res.status}: el enlace se cita como fuente oficial, pero el servidor no pudo comprobar su contenido. No afirmes cifras que no estén confirmadas por otra vía`,
+        );
       } else {
         limits.push(`${s.url} respondió HTTP ${res.status}`);
       }
     } catch (err) {
-      limits.push(`${s.url} no se pudo verificar: ${(err as Error).message}`);
+      if (s.noVerificable) {
+        verified.push({ ...s, verifiedAt: new Date().toISOString().slice(0, 10), verifiedHttp: 0 });
+        limits.push(
+          `${s.institution} no se pudo alcanzar (${(err as Error).message}): el enlace se cita como fuente oficial, pero el servidor no pudo comprobar su contenido`,
+        );
+      } else {
+        limits.push(`${s.url} no se pudo verificar: ${(err as Error).message}`);
+      }
     }
   };
 
