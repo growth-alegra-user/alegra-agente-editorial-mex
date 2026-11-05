@@ -11,6 +11,7 @@ import type { ScoredAlert } from '../pipeline/alertas.ts';
 import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { bloqueTerminologia } from './terminologia.ts';
+import { fuentesOficiales } from './html.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness, classifyShape } from './completeness.ts';
 import { esTemaComparativo } from '../jobs/completitud.ts';
@@ -481,6 +482,16 @@ ${req.planTexto}`;
     }
 
     let html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
+
+    // Fuente oficial: si se verificó (HTTP 200) y el texto no la enlaza, la añade
+    // el sistema. Pedírselo al modelo no funciona: la matriz de una guía fiscal
+    // la exige como bloqueante y él no incluye enlaces externos porque se le
+    // prohíbe inventarlos.
+    if (req.officialSource && !html.includes(req.officialSource.url)) {
+      html += `
+${fuentesOficiales([{ url: req.officialSource.url, title: req.officialSource.title }])}`;
+      console.log('  fuente oficial: añadida por el sistema (el modelo no la enlazó)');
+    }
     // Si tras el saneado siguen faltando enlaces internos (todas las secciones ya
     // tienen su tarjeta), se añade un cierre «Sigue leyendo» con URLs reales del
     // mercado. Es lo que haría un editor, y cumple el mínimo sin inventar nada.
