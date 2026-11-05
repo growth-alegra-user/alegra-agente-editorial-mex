@@ -24,6 +24,7 @@ import {
   type ValidationResult,
 } from './seo.ts';
 import { checkCompleteness, type CompletenessResult } from './completeness.ts';
+import { terminosAjenos } from './terminologia.ts';
 import { bloqueantesDe, esAprobado, puntuarSeo, type PuntajeSeo } from './rankmath-score.ts';
 import {
   aeoEstructural,
@@ -62,6 +63,11 @@ export type OpcionesEvaluacion = {
    * dejó de ser una sugerencia y pasa a ser el contrato de estructura.
    */
   outline?: OutlineBrief[];
+  /**
+   * Terminología del país. Si un artículo de Panamá habla de CFDI o del SAT, es
+   * un error de mercado y bloquea: el lector local lo nota de inmediato.
+   */
+  terminologia?: { usar: string[]; nunca: string[] };
 };
 
 /** Esqueleto aprobado en el brief: el artículo debe respetar sus H2. */
@@ -181,6 +187,11 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
   for (const m of forma?.missing ?? []) errores.push(`completitud (${forma?.shape ?? 'n/d'}): ${m}`);
   const completitud = gateCompletitud(html, matriz);
 
+  // 2.b Terminología del país: el error más probable de un modelo entrenado en
+  // México, y el más caro.
+  const ajenos = o.terminologia ? terminosAjenos(html, o.terminologia.nunca) : [];
+  for (const t of ajenos) errores.push(`término de otro país: «${t}» no se usa en este mercado`);
+
   // 3.b Esqueleto del brief: las secciones que el brief pidió y nadie escribió
   // son tan bloqueantes como un dato obligatorio ausente. Se exige solo cuando el
   // brief trae un outline real (tres o más H2): con menos no hay contrato.
@@ -210,6 +221,11 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
   // 5. Lista accionable para la reparación: primero lo que bloquea publicar.
   const faltantes: Falta[] = [
     ...completitud.faltantes.map((f) => ({ id: f.id, nivel: f.nivel, descripcion: f.descripcion })),
+    ...ajenos.map((t) => ({
+      id: 'terminologia_pais',
+      nivel: 'MUST_COVER' as const,
+      descripcion: `quita «${t}» y usa el término del país (el artículo se publica con la terminología local)`,
+    })),
     ...(cobertura?.faltan ?? []).map((h2) => ({
       id: 'outline_brief',
       nivel: 'MUST_COVER' as const,

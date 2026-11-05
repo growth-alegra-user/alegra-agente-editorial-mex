@@ -99,7 +99,10 @@ test('4. una URL reciente con caída material supera a una antigua estable', () 
     ] })],
     HOY,
   );
-  assert.equal(elegida.url, 'https://blog.alegra.com/mexico/nueva-con-caida/');
+  // El orden sigue al potencial medible: la URL estable deja ~500 clics/mes
+  // sobre la mesa (0,75 % de CTR en posición 6,2) y la caída perdió 80. La caída
+  // sigue sin poder reescribirse sin auditoría, pero deja de ser lo primero.
+  assert.equal(elegida.url, 'https://blog.alegra.com/mexico/antigua-estable/');
 });
 
 test('5. una URL con muchas impresiones para contadores se rechaza para IE', () => {
@@ -173,8 +176,10 @@ test('13. una intervención pendiente de medición no se repite', () => {
 });
 
 test('14. la hipótesis genérica de refrescar es rechazada', () => {
+  // Posición 3 con CTR cercano al esperado (11 %): no hay brecha que justifique
+  // tocar nada, así que no se inventa una hipótesis de «refrescar».
   assert.equal(construirHipotesis(perfil({ modified: hace(1500), consultas: [
-    { query: 'certifica', clicks: 60, impressions: 8_000, ctr: 0.02, position: 3 },
+    { query: 'certifica', clicks: 880, impressions: 8_000, ctr: 0.11, position: 3 },
   ] })), null);
   // URL antigua, con datos pero sin señal material: no hay hipótesis posible.
   const r = evaluarUrl(
@@ -204,4 +209,32 @@ test('la puntuación separa impacto, ICP, negocio y demanda', () => {
   assert.equal(p.desglose['cluster'], 5);
   assert.equal(p.desglose['aeo'], 5);
   assert.equal(p.penalizaciones['sin_conexion_negocio'], undefined);
+});
+
+test('una página en el top 3 con CTR hundido sí tiene hipótesis (caso Venezuela)', () => {
+  // `unidad tributaria 2026`: 4.500 impresiones, 2,7 % de CTR, posición 1,6.
+  // Antes terminaba en «sin hipótesis verificable» y el mercado entero quedaba
+  // sin trabajar aunque hubiera ~7.000 clics/mes sobre la mesa.
+  const p = perfil({
+    url: 'https://blog.alegra.com/venezuela/unidad-tributaria-en-venezuela/',
+    consultas: [{ query: 'unidad tributaria 2026', clicks: 121, impressions: 4_539, ctr: 0.0267, position: 1.6 }],
+  });
+  const h = construirHipotesis(p);
+  assert.ok(h, 'debe haber hipótesis de CTR');
+  assert.match(h!.problema, /CTR de 2\.67 %/);
+  assert.match(h!.cambioMinimo, /title y la meta/);
+  assert.equal(h!.revisionDias, 45);
+
+  const d = evaluarUrl(p, HOY);
+  assert.equal(d.estado, 'UPDATE_CANDIDATE');
+  assert.match(d.motivo, /potencial/);
+});
+
+test('una intención irreconocible no decide sola si no hay problema de CTR medible', () => {
+  const p = perfil({
+    intencion: 'ambigua',
+    consultas: [{ query: 'cosa rara', clicks: 5, impressions: 40_000, ctr: 0.000125, position: 28 }],
+  });
+  const d = evaluarUrl(p, HOY);
+  assert.equal(d.estado, 'NEEDS_HUMAN_REVIEW');
 });

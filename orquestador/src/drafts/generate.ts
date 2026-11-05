@@ -10,6 +10,7 @@ import type { Market } from '../core/types.ts';
 import type { ScoredAlert } from '../pipeline/alertas.ts';
 import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
+import { bloqueTerminologia } from './terminologia.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness, classifyShape } from './completeness.ts';
 import { esTemaComparativo } from '../jobs/completitud.ts';
@@ -142,6 +143,11 @@ export type DraftRequest = {
    */
   outline?: Array<{ h2: string; h3?: string[] }>;
   /**
+   * Cómo se llama cada cosa en el país (SFEP en Panamá, CFDI en México) y qué
+   * términos de otros mercados están prohibidos.
+   */
+  terminologia?: { usar: string[]; nunca: string[] };
+  /**
    * Llamadas al modelo que hace esta generación. El ciclo de reparación pone 1:
    * el reintento lo decide él, para poder cambiar de alias en el último.
    */
@@ -208,6 +214,14 @@ export function buildUserPrompt(req: DraftRequest): string {
     lines.push('- Conserva TODOS los datos concretos que ya tiene (procedimientos, vías, requisitos, excepciones). Si el artículo actual explica algo específico, el nuevo también debe explicarlo.');
     lines.push('- Fragmento del artículo actual para no perder información:');
     lines.push(req.baseline.excerpt);
+    lines.push('');
+  }
+
+  // Terminología del país: el modelo escribe «CFDI» en Panamá si no se le dice,
+  // y el evaluador lo rechaza. Va antes del brief porque manda más.
+  const bloqueTerm = bloqueTerminologia(req.terminologia, market.countryCode);
+  if (bloqueTerm) {
+    lines.push(bloqueTerm);
     lines.push('');
   }
 

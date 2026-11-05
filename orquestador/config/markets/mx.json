@@ -15,6 +15,26 @@
     "person": "tercera persona",
     "register": "profesional y cercano, énfasis en confianza y soluciones en la nube"
   },
+  "terminologia": {
+    "usar": [
+      "CFDI 4.0",
+      "SAT",
+      "RFC",
+      "DIOT",
+      "constancia de situación fiscal",
+      "e.firma",
+      "timbrado"
+    ],
+    "nunca": [
+      "SFEP",
+      "CUFE",
+      "CAFE",
+      "RUC",
+      "SENIAT",
+      "RIF",
+      "DGII"
+    ]
+  },
   "officialSources": [
     "SAT",
     "DOF",

@@ -11,7 +11,7 @@
  */
 
 import { join } from 'node:path';
-import { mkdirSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadEnv, getGscAccessToken, ROOT } from '../src/auth.ts';
 import { getMarket, loadMarkets } from '../src/markets.ts';
@@ -31,6 +31,7 @@ import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
 import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
 import { disparadorDe, registrarFin, registrarInicio } from '../src/jobs/latido.ts';
+import { construirPareto, huecosDeContenido } from '../src/jobs/pareto.ts';
 import { fetchRevisions } from '../src/drafts/intervene.ts';
 import { generateSeccion } from '../src/llm/seccion.ts';
 import { generateTitleMeta } from '../src/llm/titulos.ts';
@@ -178,7 +179,19 @@ log(`disparador: ${DISPARADOR}${DISPARADOR === 'cron' ? ' (sin terminal: Schedul
 // Aviso al chat. Nunca puede tumbar una corrida: si el webhook falla, se
 // registra en consola y el trabajo sigue su curso.
 const WEBHOOK = process.env.GCHAT_WEBHOOK_URL ?? '';
+// Todo aviso queda escrito antes de enviarse: si el webhook falla o el mensaje
+// se pierde en el chat, queda el registro de qué dijo el agente y cuándo.
+const ARCHIVO_AVISOS = join(ROOT, 'data', 'estado', 'avisos.log');
 async function avisar(texto: string): Promise<void> {
+  try {
+    mkdirSync(join(ROOT, 'data', 'estado'), { recursive: true });
+    appendFileSync(ARCHIVO_AVISOS, `${new Date().toISOString()} · ${marketId.toUpperCase()}
+${texto}
+
+`, 'utf8');
+  } catch {
+    /* el registro nunca tumba un aviso */
+  }
   if (!WEBHOOK || offline) return;
   try {
     await postText(WEBHOOK, texto);
@@ -390,6 +403,12 @@ const conMezcla = applyMixPriority(oportunidades, deficit);
 const yaHechas = new Set(
   Object.values(state.jobs).filter((j) => isCompleted(j.status)).map((j) => j.id),
 );
+// Un trabajo que ya falló todas sus oportunidades no puede volver a ganar el
+// ranking: si no se aparta, cada corrida choca con él y el mercado entero se
+// queda sin trabajar (MX, 6-nov: tres fallos y los demás temas sin mirar).
+const agotadas = new Set(
+  Object.values(state.jobs).filter((j) => j.status === 'fallido' && j.attempts >= MAX_INTENTOS).map((j) => j.id),
+);
 const idDe = (o: { decision: string; c: { query: string } }) =>
   jobId(marketId, o.decision === 'INTERVENIR' ? 'intervencion' : 'nuevo', o.c.query);
 
@@ -423,6 +442,7 @@ const enEspera = (o: { best: string | null; c: { query: string } }): number | nu
 
 const pendientes = conMezcla.filter((o) => {
   if (yaHechas.has(idDe(o)) && !flag('repetir')) return false;
+  if (agotadas.has(idDe(o)) && !flag('repetir')) return false;
   if (o.decision === 'INTERVENIR' && !flag('repetir') && enEspera(o) !== null) return false;
   return true;
 });
@@ -670,16 +690,44 @@ if (efecto.hipotesis) {
 log(`acción: ${efecto.accion}`);
 log(`tokens estimados: ${efecto.tokensEstimados}`);
 
+/**
+ * Cuando no hay nada que intervenir, el aviso no puede terminar en «sin acción»:
+ * dice qué queda libre y qué tema no tiene pieza. Es una sugerencia, no una
+ * publicación: el agente no escribe nada por su cuenta aquí.
+ */
+const sugerenciasParaManana = (): string[] => {
+  const lineas: string[] = [];
+  try {
+    const libres = construirPareto((paginaActual?.rows ?? []) as never, { minimoImpresiones: 500, dias: 28, host: market.host })
+      .filter((f) => enEspera({ best: f.url, c: { query: '' } }) === null)
+      .slice(0, 3);
+    for (const f of libres) {
+      lineas.push(`· ${f.url.replace('https://blog.alegra.com', '')} — ${f.potencial} clics/mes (CTR ${(f.ctr * 100).toFixed(2)} %, pos. ${f.posicion})`);
+    }
+    const huecos = huecosDeContenido((gsc?.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 15, top: 3 });
+    for (const h of huecos) {
+      lineas.push(`· artículo nuevo posible: «${h.consulta}» (${h.impresiones.toLocaleString('es-MX')} impresiones y no estamos ni en el top 15)`);
+    }
+  } catch {
+    /* la sugerencia nunca tumba un aviso */
+  }
+  return lineas;
+};
+
 if (flag('dry-run') || !efecto.puedeArticulo) {
   if (!efecto.puedeArticulo) {
     log('');
     log('Sin generación: el estado no autoriza brief ni artículo. Cero tokens consumidos.');
+    const sugerencias = sugerenciasParaManana();
     await avisar(
       [
         `⏸️ ${marketId.toUpperCase()} · ${efecto.estado}`,
         '',
         efecto.motivo,
         ...(efecto.url ? [`URL: ${efecto.url}`] : []),
+        `Consulta: «${elegida.c.query}» · oportunidad ${elegida.decision} · selector ${decision.estado}`,
+        ...(sugerencias.length > 0 ? ['', 'Qué queda por hacer:', ...sugerencias] : []),
+        '',
         `Tokens: 0 · ${efecto.accion}`,
       ].join(String.fromCharCode(10)),
     );
@@ -707,8 +755,23 @@ if (previo && isCompleted(previo.status) && !flag('repetir')) {
 }
 // Un fallo se reintenta; solo tras varios intentos se pide intervención humana.
 if (previo && previo.status === 'fallido' && previo.attempts >= MAX_INTENTOS && !flag('repetir')) {
+  // Antes esto salía en silencio y el mercado se quedaba sin trabajar todos los
+  // días siguientes. Ahora se avisa con el trabajo y se dice qué hacer.
   log(`Falló ${previo.attempts} veces: ${previo.error ?? 'sin detalle'}`);
   log('No se reintenta automáticamente. Requiere intervención. Usa --repetir para forzar.');
+  await avisar(
+    [
+      `⏸️ ${marketId.toUpperCase()} · sin trabajo: el tema ya falló ${previo.attempts} veces`,
+      '',
+      `Consulta: «${elegida.c.query}»`,
+      ...(elegida.best ? [`URL: ${elegida.best}`] : []),
+      '',
+      `Último error: ${previo.error ?? 'sin detalle'}`,
+      '',
+      'Se aparta para que el mercado siga con el siguiente tema.',
+      `Para reintentarlo: node scripts/ciclo.ts --market=${marketId} --repetir`,
+    ].join(String.fromCharCode(10)),
+  );
   process.exit(1);
 }
 if (previo && !isCompleted(previo.status)) {
@@ -723,6 +786,20 @@ let job: Job = previo
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
 
+// Qué trabajo era: sin esto el aviso decía «falló en contenido» y no había
+// forma de saber sobre qué consulta ni sobre qué URL.
+const contextoDelTrabajo = (): string[] => {
+  const lineas = [`Consulta: «${elegida?.c?.query ?? '—'}»`];
+  const url = decision?.url ?? elegida?.best;
+  if (url) lineas.push(`URL: ${url}`);
+  lineas.push(`Decisión: ${String(decision?.estado ?? elegida?.decision ?? '—')}`);
+  if (decision?.hipotesis) {
+    lineas.push(`Hipótesis: ${decision.hipotesis.problema}`);
+    lineas.push(`Cambio: ${decision.hipotesis.cambioMinimo}`);
+  }
+  return lineas;
+};
+
 const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido'): Promise<never> => {
   pasoActual = `falló en ${paso}: ${err.message}`;
   const j = touch(job, paso, { status: estado, error: err.message, reason: 'tarea no completada' }, new Date());
@@ -733,9 +810,13 @@ const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido
   await avisar([
     `✖ ${marketId.toUpperCase()} · falló en «${paso}»`,
     '',
+    ...contextoDelTrabajo(),
+    '',
     err.message,
     '',
     'Nada se escribió en WordPress.',
+    '',
+    `Para reintentar: node scripts/ciclo.ts --market=${marketId} --repetir`,
   ].join('\n'));
   process.exit(1);
 };
@@ -861,7 +942,11 @@ if (offline) {
   if (!briefObj) log('  aviso: el brief reutilizado no trae el esqueleto guardado (versión anterior); el artículo no tendrá contrato de estructura');
   log(`brief reutilizado del intento anterior (${new Date(briefGuardado.at).toISOString().slice(0, 16).replace('T', ' ')}) · 0 tokens`);
 } else {
-  const brief = await generateBrief(cfgLlm, alerta, market, undefined, { urlsInternas: candidatosInternos, comparativa: esComparativa });
+  const brief = await generateBrief(cfgLlm, alerta, market, undefined, {
+    urlsInternas: candidatosInternos,
+    comparativa: esComparativa,
+    ...(market.terminologia ? { terminologia: market.terminologia } : {}),
+  });
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
   log(`  brief: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens${u.reasoningTokens ? ` (razonamiento ${u.reasoningTokens})` : ''}`);
@@ -973,6 +1058,7 @@ const draftReq = {
   market,
   alert: alerta,
   briefMarkdown: briefMd,
+  ...(market.terminologia ? { terminologia: market.terminologia } : {}),
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // El esqueleto del brief es el contrato de estructura del artículo.
   ...(briefObj && briefObj.outline.length > 0 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
@@ -1392,6 +1478,7 @@ const reparacion = await repararHastaAprobar<Borrador>({
       reglas: reglasDraft,
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+      ...(market.terminologia ? { terminologia: market.terminologia } : {}),
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
       ...(briefObj && briefObj.outline.length >= 3 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
     });

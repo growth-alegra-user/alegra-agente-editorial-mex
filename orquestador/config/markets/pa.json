@@ -15,6 +15,27 @@
     "person": "tercera persona",
     "register": "profesional y cercano; nunca normativa ni ejemplos de otros países"
   },
+  "terminologia": {
+    "usar": [
+      "SFEP (Sistema de Facturación Electrónica de Panamá)",
+      "CUFE",
+      "CAFE",
+      "PAC (Proveedor Autorizado Calificado)",
+      "DGI",
+      "RUC",
+      "ITBMS"
+    ],
+    "nunca": [
+      "CFDI",
+      "SAT",
+      "RFC",
+      "DIOT",
+      "constancia de situación fiscal",
+      "timbrado",
+      "SENIAT",
+      "RIF"
+    ]
+  },
   "officialSources": [
     "DGI",
     "Gaceta Oficial",

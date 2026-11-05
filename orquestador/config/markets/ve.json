@@ -16,6 +16,27 @@
     "person": "tercera persona",
     "register": "profesional y cercano; normativa venezolana exclusivamente"
   },
+  "terminologia": {
+    "usar": [
+      "SENIAT",
+      "RIF",
+      "ISLR",
+      "IVA",
+      "unidad tributaria",
+      "providencia administrativa",
+      "Gaceta Oficial"
+    ],
+    "nunca": [
+      "CFDI",
+      "SAT",
+      "RFC",
+      "DIOT",
+      "constancia de situación fiscal",
+      "SFEP",
+      "CUFE",
+      "RUC"
+    ]
+  },
   "officialSources": [
     "SENIAT",
     "Gaceta Oficial",

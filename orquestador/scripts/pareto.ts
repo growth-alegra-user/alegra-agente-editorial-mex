@@ -15,7 +15,7 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { windowEndingAt, reportingCutoff } from '../src/core/periods.ts';
 import { loadState } from '../src/jobs/store.ts';
-import { concentracion, construirPareto, marcarEstados, tablaMarkdown, type FilaGsc } from '../src/jobs/pareto.ts';
+import { concentracion, construirPareto, huecosDeContenido, marcarEstados, tablaMarkdown, type FilaGsc } from '../src/jobs/pareto.ts';
 
 const arg = (nombre: string, porDefecto?: string): string | undefined => {
   const p = process.argv.find((a) => a.startsWith(`--${nombre}=`));
@@ -82,6 +82,20 @@ for (const j of Object.values(state.jobs)) {
   if (!previo || j.updatedAt > previo) intervenciones.set(clave, j.updatedAt);
 }
 
+// Huecos de contenido: consultas con demanda donde el blog no está ni en el top
+// 15. Si una consulta así existe, el problema no es el snippet de una URL: es
+// que falta la pieza.
+const consultas = await querySearchAnalytics({
+  accessToken: token,
+  siteUrl: market.gscProperty,
+  window,
+  dimensions: ['query'],
+  ...(market.basePath ? { pageContains: market.basePath } : {}),
+  rowLimit: 25_000,
+  maxRows: 25_000,
+});
+const huecos = huecosDeContenido(consultas.rows as never, { minimoImpresiones: minimo, desdePosicion: 15, top: 10 });
+
 const conEstado = marcarEstados(pareto, intervenciones, { cooldownDias: cooldown, hoy: now });
 const c = concentracion(pareto, top);
 
@@ -96,6 +110,13 @@ const libres = conEstado.filter((f) => f.estado === 'libre').length;
 const frios = conEstado.filter((f) => f.estado === 'en-frio').length;
 const auditar = conEstado.filter((f) => f.estado === 'auditar').length;
 console.log(`estado: ${libres} libre(s) · ${frios} en frío · ${auditar} para auditar`);
+if (huecos.length > 0) {
+  console.log('');
+  console.log('HUECOS DE CONTENIDO (demanda sin pieza: ni en el top 15)');
+  for (const h of huecos) {
+    console.log(`  · «${h.consulta}» — ${h.impresiones.toLocaleString('es-MX')} impresiones · mejor posición nuestra: ${h.mejorPosicion}`);
+  }
+}
 
 // Informe en disco: markdown + CSV con todo, no solo el top.
 const dir = join(ROOT, 'data', 'reportes');
@@ -112,6 +133,18 @@ const md = [
   tablaMarkdown(conEstado, top),
   '',
   `Libres: ${libres} · en frío: ${frios} · para auditar: ${auditar}`,
+  '',
+  ...(huecos.length > 0
+    ? [
+        '## Huecos de contenido',
+        '',
+        'Consultas con demanda en las que el blog no aparece ni en el top 15: candidatas a artículo nuevo.',
+        '',
+        '| Consulta | Impresiones | Mejor posición nuestra |',
+        '|---|---|---|',
+        ...huecos.map((h) => `| ${h.consulta} | ${h.impresiones.toLocaleString('es-MX')} | ${h.mejorPosicion} |`),
+      ]
+    : ['Sin huecos: todas las consultas con demanda tienen una pieza nuestra en el top 15.']),
   '',
 ].join('\n');
 const csv = [

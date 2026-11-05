@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { concentracion, construirPareto, marcarEstados, tablaMarkdown, type FilaGsc } from '../src/jobs/pareto.ts';
+import { concentracion, construirPareto, huecosDeContenido, marcarEstados, tablaMarkdown, type FilaGsc } from '../src/jobs/pareto.ts';
 
 const fila = (url: string, query: string, clicks: number, impressions: number, position: number): FilaGsc => ({
   keys: [url, query],
@@ -103,4 +103,20 @@ test('la tabla markdown muestra la URL corta y el estado', () => {
   assert.match(md, /\/mexico\/constancia-de-situacion-fiscal/);
   assert.match(md, /libre/);
   assert.match(md, /Potencial\/mes/);
+});
+
+test('detecta consultas con demanda donde el blog no está ni en el top 15', () => {
+  const huecos = huecosDeContenido(
+    [
+      { query: 'declaracion anual 2026', page: URL_A, impressions: 8_000, position: 22 },
+      { query: 'declaracion anual 2026', page: URL_B, impressions: 2_000, position: 31 },
+      { query: 'consultar diot', page: URL_B, impressions: 9_000, position: 3 },
+      { query: 'carta porte', page: URL_A, impressions: 100, position: 40 },
+    ],
+    { minimoImpresiones: 500, desdePosicion: 15 },
+  );
+  assert.equal(huecos.length, 1);
+  assert.equal(huecos[0]?.consulta, 'declaracion anual 2026');
+  assert.equal(huecos[0]?.impresiones, 10_000);
+  assert.equal(huecos[0]?.mejorPosicion, 22);
 });
