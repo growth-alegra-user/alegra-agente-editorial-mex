@@ -942,7 +942,11 @@ if (offline) {
   if (!briefObj) log('  aviso: el brief reutilizado no trae el esqueleto guardado (versión anterior); el artículo no tendrá contrato de estructura');
   log(`brief reutilizado del intento anterior (${new Date(briefGuardado.at).toISOString().slice(0, 16).replace('T', ' ')}) · 0 tokens`);
 } else {
-  const brief = await generateBrief(cfgLlm, alerta, market, undefined, { urlsInternas: candidatosInternos, comparativa: esComparativa });
+  const brief = await generateBrief(cfgLlm, alerta, market, undefined, {
+    urlsInternas: candidatosInternos,
+    comparativa: esComparativa,
+    ...(market.terminologia ? { terminologia: market.terminologia } : {}),
+  });
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
   log(`  brief: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens${u.reasoningTokens ? ` (razonamiento ${u.reasoningTokens})` : ''}`);
@@ -1054,6 +1058,7 @@ const draftReq = {
   market,
   alert: alerta,
   briefMarkdown: briefMd,
+  ...(market.terminologia ? { terminologia: market.terminologia } : {}),
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // El esqueleto del brief es el contrato de estructura del artículo.
   ...(briefObj && briefObj.outline.length > 0 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
@@ -1473,6 +1478,7 @@ const reparacion = await repararHastaAprobar<Borrador>({
       reglas: reglasDraft,
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+      ...(market.terminologia ? { terminologia: market.terminologia } : {}),
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
       ...(briefObj && briefObj.outline.length >= 3 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
     });

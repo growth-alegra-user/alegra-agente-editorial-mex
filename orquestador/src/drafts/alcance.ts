@@ -15,11 +15,15 @@
 export type Alcance = 'MINIMAL' | 'SECTION' | 'STRUCTURAL';
 
 const RE_ESTRUCTURAL =
-  /tabla|calculadora|simulador|herramienta|checklist|plantilla|infograf|reestructur|reescrib|reescritura|varios bloques|todo el art[ií]culo|nuevo bloque/i;
+  /tabla|calculadora|simulador|herramienta|checklist|plantilla|infograf|reestructur|varios bloques|todo el art[ií]culo|nuevo bloque|reescribir el art[ií]culo|reescritura completa|de cero/i;
 
 const RE_SECCION =
   /secci[oó]n|apartado|p[aá]rrafo|introducci[oó]n|subt[ií]tulo|\bh2\b|\bh3\b|ejemplo|añad|ampli|desarroll|profundiz|actualiz/i;
 
+// `reescrib` suelto metía en STRUCTURAL la hipótesis más común de todas:
+// «reescribir el title y la meta descripción». En Panamá eso provocó una
+// reescritura completa que el plan bloqueó con 12 bloques fuera de sitio. El
+// verbo no dice el alcance; el objeto sí.
 const RE_MINIMO = /title|t[ií]tulo|meta|descripci[oó]n|snippet|ctr|fragmento/i;
 
 /**

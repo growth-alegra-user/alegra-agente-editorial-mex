@@ -10,6 +10,7 @@ import type { ScoredAlert } from '../pipeline/alertas.ts';
 import type { Market } from '../core/types.ts';
 import { pct, round } from '../core/metrics.ts';
 import { complete, type LlmConfig, type LlmResponse } from './client.ts';
+import { bloqueTerminologia } from '../drafts/terminologia.ts';
 
 export type EvidenceItem = {
   id: string;
@@ -127,7 +128,11 @@ function buildUserPrompt(
   alert: ScoredAlert,
   market: Market,
   evidence: EvidenceItem[],
-  opciones: { urlsInternas?: Array<{ url: string; title: string }>; comparativa?: boolean } = {},
+  opciones: {
+    urlsInternas?: Array<{ url: string; title: string }>;
+    comparativa?: boolean;
+    terminologia?: { usar: string[]; nunca: string[] };
+  } = {},
 ): string {
   const lines: string[] = [];
   lines.push(`MERCADO: ${market.countryCode} (${market.locale}) · tono: ${market.tone.person}, ${market.tone.register}`);
@@ -137,6 +142,11 @@ function buildUserPrompt(
   lines.push('');
   lines.push('EVIDENCIA DISPONIBLE (estos son los ÚNICOS IDs citables):');
   for (const e of evidence) lines.push(`- ${e.id} → ${e.label}: ${e.value}`);
+  const bloqueTerm = bloqueTerminologia(opciones.terminologia, market.countryCode);
+  if (bloqueTerm) {
+    lines.push('');
+    lines.push(bloqueTerm);
+  }
   const urls = opciones.urlsInternas ?? [];
   if (urls.length > 0) {
     lines.push('');

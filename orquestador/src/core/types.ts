@@ -28,6 +28,8 @@ export type Market = {
   dfsLocation: string;
   tone: { person: string; register: string };
   officialSources: string[];
+  /** Cómo se llama cada cosa en el país y qué términos de otros países están prohibidos. */
+  terminologia?: { usar: string[]; nunca: string[] };
   competitors: string[];
   ctrBenchmarks: Array<{ maxPosition: number; expectedCtr: number }>;
   alerts: {

@@ -313,6 +313,29 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
   // hay que revisar página y SERP. Eso es auditoría, no redacción.
   if (esCaida(perfil.consultas)) return null;
 
+  // Posición ganada con un CTR que no la refleja: el mejor caso posible de CTR
+  // y el que el selector ignoraba. `esQuickWin` busca posiciones 4-15, así que
+  // una página en el top 3 con 2 % de CTR no entraba en ninguna rama y terminaba
+  // en «sin hipótesis verificable» (Venezuela: 9.295 clics/mes sobre la mesa).
+  const paginaCtr = ctrDePagina(perfil);
+  const esperadoPagina = ctrEsperado(paginaCtr.posicion);
+  if (
+    paginaCtr.impresiones >= cfg.impresionesMinimas &&
+    paginaCtr.posicion > 0 &&
+    paginaCtr.posicion <= 10 &&
+    paginaCtr.ctr < esperadoPagina * 0.4
+  ) {
+    return {
+      problema: `CTR de ${(paginaCtr.ctr * 100).toFixed(2)} % en posición ${paginaCtr.posicion.toFixed(1)} con ${paginaCtr.impresiones.toLocaleString('es-MX')} impresiones`,
+      consulta: consultaObjetivo(perfil.consultas)?.query ?? objetivo?.query ?? '',
+      cambioMinimo: 'reescribir el title y la meta descripción de esta URL',
+      porQue: 'la posición ya está ganada: las impresiones no se convierten por la promesa del resultado, no por falta de contenido',
+      noTocar: ['URL', 'slug', 'cuerpo del artículo'],
+      kpi: `CTR de la URL a ${cfg.cooldownDias} días (objetivo ≥ ${(esperadoPagina * 100).toFixed(1)} %)`,
+      revisionDias: cfg.cooldownDias,
+    };
+  }
+
   if (objetivo && esQuickWin(objetivo, cfg.impresionesMinimas)) {
     const esperado = ctrEsperado(objetivo.position);
     return {
@@ -420,7 +443,37 @@ export function evaluarUrl(
   }
 
   if (perfil.intencion === 'ambigua') {
-    return { estado: 'NEEDS_HUMAN_REVIEW', url: perfil.url, motivo: 'intención ambigua: no se decide sin revisión' };
+    // «Ambigua» quiere decir «no reconozco el tema», no «no hay nada que hacer».
+    // Si la página ya está en el top 10 y su CTR está muy por debajo de lo que esa
+    // posición debería dar, el problema es el resultado en Google: eso se arregla
+    // con título y meta, sin tocar el contenido ni adivinar la intención.
+    // (Venezuela, 6-nov: `unidad tributaria 2026` en posición 1,6 con CTR 2,7 %
+    // quedaba en «no se decide sin revisión» y el mercado entero no trabajaba.)
+    const paginaAmb = ctrDePagina(perfil);
+    const esperadoAmb = ctrEsperado(paginaAmb.posicion);
+    const ctrMalo = paginaAmb.impresiones >= cfg.impresionesMinimas && paginaAmb.posicion > 0 && paginaAmb.posicion <= 10 && paginaAmb.ctr < esperadoAmb * 0.4;
+    if (!ctrMalo) {
+      return {
+        estado: 'NEEDS_HUMAN_REVIEW',
+        url: perfil.url,
+        motivo: 'intención ambigua y sin problema de CTR medible: no se decide sin revisión',
+      };
+    }
+    const consultaAmb = consultaObjetivo(perfil.consultas);
+    return {
+      estado: 'UPDATE_CANDIDATE',
+      url: perfil.url,
+      motivo: `posición ${paginaAmb.posicion.toFixed(1)} con CTR ${(paginaAmb.ctr * 100).toFixed(2)} % (esperado ≈ ${(esperadoAmb * 100).toFixed(1)} %): el problema es el resultado en Google, no el contenido`,
+      hipotesis: {
+        problema: `CTR de ${(paginaAmb.ctr * 100).toFixed(2)} % en posición ${paginaAmb.posicion.toFixed(1)} con ${paginaAmb.impresiones.toLocaleString('es-MX')} impresiones`,
+        consulta: consultaAmb?.query ?? '',
+        cambioMinimo: 'title y meta descripción de esta URL',
+        porQue: 'la página ya está en el top 10 y las impresiones no se convierten por la promesa del resultado',
+        noTocar: ['URL', 'slug', 'cuerpo del artículo'],
+        kpi: `CTR de la URL a 45 días (objetivo ≥ ${(esperadoAmb * 100).toFixed(1)} %)`,
+        revisionDias: 45,
+      },
+    };
   }
 
   const puntuacion = puntuar(perfil, cfg);
@@ -431,6 +484,27 @@ export function evaluarUrl(
   const caida = esCaida(perfil.consultas);
   const objetivo = consultaObjetivo(perfil.consultas);
   const quick = objetivo ? esQuickWin(objetivo, cfg.impresionesMinimas) : false;
+
+  // El índice de utilidad pesa criterios que casi siempre dan cero (negocio,
+  // urgencia, AEO): una página en el top 3 con 2,7 % de CTR y ~9.000 clics al
+  // mes sobre la mesa quedaba fuera por nota. Si el potencial medible supera el
+  // umbral, la evidencia manda sobre la nota.
+  const POTENCIAL_MINIMO = 100;
+  const paginaPot = ctrDePagina(perfil);
+  const potPagina = Math.max(0, Math.round(paginaPot.impresiones * ctrEsperado(paginaPot.posicion) - paginaPot.clics));
+  // El público manda: una URL para contadores no se toca desde Inteligencia
+  // Empresarial, por mucho potencial que deje (es contenido del blog para
+  // contadores, otro programa editorial).
+  const publicoDeIE = perfil.intencion !== 'tecnico-contable';
+  if (hipotesis && publicoDeIE && potPagina >= POTENCIAL_MINIMO) {
+    return {
+      estado: 'UPDATE_CANDIDATE',
+      url: perfil.url,
+      puntuacion,
+      hipotesis,
+      motivo: `potencial ≈ ${potPagina} clics/mes recuperables (CTR ${(paginaPot.ctr * 100).toFixed(2)} % en posición ${paginaPot.posicion.toFixed(1)}; utilidad ${puntuacion.total}/100)`,
+    };
+  }
 
   const conOverride = Boolean(hipotesis && overrideValido(perfil));
   void caida;
