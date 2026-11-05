@@ -40,6 +40,7 @@ import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
 import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
 import { disparadorDe, registrarFin, registrarInicio } from '../src/jobs/latido.ts';
+import { archivoTokens, hoyIso, leerGastado, sumarGastado } from '../src/jobs/tokens.ts';
 import { construirPareto, huecosDeContenido } from '../src/jobs/pareto.ts';
 import { fetchRevisions } from '../src/drafts/intervene.ts';
 import { generateSeccion } from '../src/llm/seccion.ts';
@@ -891,31 +892,23 @@ sep('5. Brief');
 
 // El techo se comprueba ANTES de la primera llamada de pago. Antes vivía en la
 // sección 6 y el brief ya se había pagado con el presupuesto agotado.
+// Techo POR MERCADO: uno compartido deja que el primero que corre se coma el
+// presupuesto de los demás (6-nov: MX gastó 47.736 en un artículo fallido y PA se
+// quedó sin brief).
 const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 60000);
-const ARCH_TOKENS = join(ROOT, 'data', 'estado', 'tokens-dia.json');
-const hoy = new Date().toISOString().slice(0, 10);
-let gastadoHoy = 0;
-try {
-  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
-  if (t.fecha === hoy) gastadoHoy = t.tokens;
-} catch { /* primer día */ }
+const ARCH_TOKENS = archivoTokens(ROOT, marketId);
+const hoy = hoyIso();
+const gastadoHoy = leerGastado(ARCH_TOKENS, hoy);
 if (!offline && gastadoHoy >= TECHO_DIA) {
-  await fallar('brief', new Error(`techo de tokens del día alcanzado (${gastadoHoy} de ${TECHO_DIA}). Se reanuda mañana; se sube con EDITORIAL_TOKENS_DIA.`));
+  await fallar('brief', new Error(`techo de tokens del día alcanzado en ${marketId.toUpperCase()} (${gastadoHoy} de ${TECHO_DIA}). Se reanuda mañana; se sube con EDITORIAL_TOKENS_DIA.`));
 }
-log(`  presupuesto de hoy: ${gastadoHoy} de ${TECHO_DIA} tokens`);
+log(`  presupuesto de hoy (${marketId.toUpperCase()}): ${gastadoHoy} de ${TECHO_DIA} tokens`);
 
 // Se anota lo gastado en cuanto se gasta, no al final: una corrida que muere en
 // la validación después de tres intentos gasta ~40.000 tokens y antes no
 // contaba ninguno, así que el techo diario se podía rebasar sin que se viera.
 const acumularTokens = (tokens: number): void => {
-  if (tokens <= 0) return;
-  try {
-    const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
-    const total = (t.fecha === hoy ? t.tokens : 0) + tokens;
-    writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: total }));
-  } catch {
-    writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens }));
-  }
+  sumarGastado(ARCH_TOKENS, hoy, tokens);
 };
 
 const baseUrl = `https://${market.host}${market.basePath.replace(/\/+$/, '')}/`;
