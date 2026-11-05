@@ -289,3 +289,24 @@ export function crearSnapshot(datos: {
 export function huboCambioExterno(snap: Snapshot, htmlActual: string): boolean {
   return sha(htmlActual) !== snap.hash;
 }
+
+/**
+ * El trozo de HTML de un activo concreto, para poder reponerlo tal cual estaba.
+ * Busca entre los mismos tipos que inventaría `inventarioActivos`, comparando
+ * la firma del contenido: así se repone el activo exacto y no uno parecido.
+ */
+export function extraerActivo(html: string, assetId: string): string | null {
+  const patrones = [
+    /<table[\s\S]*?<\/table>/gi,
+    /<(?:iframe|form)[\s\S]*?<\/(?:iframe|form)>/gi,
+    /<[uo]l[\s\S]*?<\/[uo]l>/gi,
+    /<img[^>]*>/gi,
+  ];
+  for (const re of patrones) {
+    for (const m of html.matchAll(re)) {
+      const trozo = m[0];
+      if (inventarioActivos(trozo).some((a) => a.assetId === assetId)) return trozo;
+    }
+  }
+  return null;
+}

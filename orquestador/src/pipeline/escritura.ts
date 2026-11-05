@@ -131,6 +131,18 @@ function postflight(e: {
       errores.push(`se perdió ${a.tipo.toLowerCase()}: ${a.muestra.slice(0, 40)}`);
     }
   }
+
+  // En una entrada NUEVA no hay BEFORE, así que el bucle de arriba no mira nada.
+  // Lo que hay que comprobar es lo contrario: que la escritura no se comió lo que
+  // la propuesta traía. Sin esto, un artículo nuevo se daba por bueno aunque
+  // WordPress hubiera descartado su tabla de precios.
+  if (e.nuevos) {
+    for (const a of inventarioActivos(e.esperado.html)) {
+      if (!vivos.has(a.assetId)) {
+        errores.push(`la escritura no conservó ${a.tipo.toLowerCase()}: ${a.muestra.slice(0, 40)}`);
+      }
+    }
+  }
   return errores;
 }
 
