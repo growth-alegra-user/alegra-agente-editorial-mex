@@ -1037,24 +1037,33 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
     html: snapAntes.html,
     titulo: tituloNuevo,
     meta: { title: tituloNuevo, description: metaNueva },
+    // Solo título, extracto y metadatos: reenviar el HTML hace que WordPress lo
+    // re-serialice y cambie los bloques que el plan pide conservar.
+    sinContenido: true,
     campos: { titulo: tituloNuevo, extracto: metaNueva, metaTitulo: tituloNuevo, metaDescripcion: metaNueva },
     ...(planActual ? { plan: planActual } : {}),
     notificar: avisar,
   });
 
-  // Rank Math guarda su meta por su propia ruta REST: la de WordPress la ignora
-  // aunque responda 200. Sin esto el H1 cambia y el título de Google no (pasó el
-  // 5-nov: la entrada quedó con el título nuevo en el cuerpo y el viejo en el
-  // snippet). Si Rank Math no acepta, la intervención no sirvió: se falla.
-  let metaRank: { ok: boolean; error?: string } = { ok: false, error: 'sin postId: no se pudo escribir Rank Math' };
-  if (r.ok && r.postId) {
-    metaRank = await guardarMetaSeo(wpCfg, r.postId, {
-      titulo: tituloNuevo,
-      descripcion: metaNueva,
-      keyword: elegida.c.query,
-    });
-    log(metaRank.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${metaRank.error}`);
+  // Si no quedó en POSTFLIGHT_PASS no se da nada por bueno: el pipeline ya
+  // restauró el contenido anterior, así que escribir Rank Math dejaría el
+  // snippet apuntando a un título que no está publicado.
+  if (!r.ok) {
+    log(`  publicación sin POSTFLIGHT_PASS: ${r.estado}`);
+    for (const d of r.detalle.slice(0, 4)) log(`   ✖ ${d}`);
+    await fallar('publicación', new Error(`la publicación no quedó en POSTFLIGHT_PASS (${r.estado}): ${r.error ?? 'sin detalle'}. ${r.detalle.slice(0, 3).join(' · ')}`));
   }
+  // El id de la entrada viva es el de referencia: el pipeline puede devolverlo
+  // o no, pero el snapshot lo tiene siempre.
+  const postIdRank = r.postId ?? snapAntes.postId ?? 0;
+  if (postIdRank <= 0) await fallar('publicación', new Error('la entrada se publicó pero no hay id para escribir Rank Math'));
+
+  const metaRank = await guardarMetaSeo(wpCfg, postIdRank, {
+    titulo: tituloNuevo,
+    descripcion: metaNueva,
+    keyword: elegida.c.query,
+  });
+  log(metaRank.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${metaRank.error}`);
   if (!metaRank.ok) {
     await fallar('publicación', new Error(`la entrada se actualizó pero Rank Math no aceptó el título ni la meta: ${metaRank.error}. El snippet en Google no cambiaría.`));
   }

@@ -56,7 +56,8 @@ export type EntradaPublicada = {
 
 type Campos = {
   titulo: string;
-  html: string;
+  /** Si se omite, el contenido de la entrada no se toca (cambio de título/meta). */
+  html?: string;
   extracto: string;
   mediaId?: number;
   metaTitulo?: string;
@@ -67,13 +68,21 @@ type Campos = {
   etiquetas?: number[];
 };
 
-function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, unknown> {
+/**
+ * Cuerpo que se envía a WordPress. Se exporta para probar dos cosas que no
+ * pueden fallar nunca: que sin HTML no se envía `content` (no se borra el
+ * cuerpo) y que en una actualización no se envía `slug`.
+ */
+export function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = {
     title: c.titulo,
-    content: c.html,
     excerpt: c.extracto,
     status: c.estado ?? 'publish',
   };
+  // Sin `content` en el cuerpo, WordPress deja el contenido intacto. Es lo
+  // correcto para una intervención de título y meta: reenviar el HTML lo hace
+  // re-serializar y cambia los bloques que el plan pedía conservar.
+  if (c.html) body.content = c.html;
   if (c.mediaId) body.featured_media = c.mediaId;
   if (c.categorias && c.categorias.length > 0) body.categories = c.categorias;
   if (c.etiquetas && c.etiquetas.length > 0) body.tags = c.etiquetas;
