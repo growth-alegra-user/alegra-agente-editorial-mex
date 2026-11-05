@@ -1930,6 +1930,22 @@ log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub
     log(meta.ok
       ? 'Rank Math: meta título, meta descripción y keyword foco guardados'
       : `Rank Math: NO se guardó — ${meta.error}`);
+  } else if (pub.ok) {
+    // Sin id no hay Rank Math posible: el artículo se publica con el snippet por
+    // defecto y en el editor los campos quedan vacíos (Panamá, CUFE, 6-nov).
+    // Antes esto solo se veía abriendo la entrada; ahora se dice.
+    log('Rank Math: NO se escribió — la publicación no devolvió el id de la entrada');
+    await avisar(
+      [
+        `⚠️ ${marketId.toUpperCase()} · publicado sin Rank Math`,
+        '',
+        `${contenido.title}`,
+        ...(pub.link ? [pub.link] : []),
+        '',
+        'La entrada se creó pero no llegó su id, así que la keyword foco y la meta quedaron vacías en el editor.',
+        `Repáralo con: node scripts/reparar-rankmath.ts --market=${marketId} --slug=${slug}`,
+      ].join(String.fromCharCode(10)),
+    );
   }
 }
 
