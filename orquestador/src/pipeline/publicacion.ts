@@ -41,6 +41,7 @@ function adaptadoresReales(e: {
   postTypes: string[];
   modo: 'nuevo' | 'intervencion';
   campos: Record<string, unknown>;
+  sinContenido?: boolean;
   notificar: (t: string) => Promise<void>;
 }): Adaptadores {
   return {
@@ -48,7 +49,7 @@ function adaptadoresReales(e: {
       return aSnapshot(await fetchLivePost(e.wpCfg, slug, e.postTypes), slug);
     },
     async escribir(postId, html, meta) {
-      const campos = { ...e.campos, html, ...(meta?.title ? { metaTitulo: meta.title } : {}) };
+      const campos = { ...e.campos, ...(e.sinContenido ? {} : { html }), ...(meta?.title ? { metaTitulo: meta.title } : {}) };
       const r = e.modo === 'nuevo' ? await crearEntrada(e.wpCfg, campos as never) : await actualizarEntrada(e.wpCfg, postId, campos as never);
       return r.ok ? { ok: true } : { ok: false, ...(r.error ? { error: r.error } : {}) };
     },
@@ -120,6 +121,11 @@ export async function escribirPublicacion(e: {
   meta?: Snapshot['meta'];
   campos: Record<string, unknown>;
   plan?: PlanEdicion;
+  /**
+   * No reenviar el contenido: solo título, extracto y metadatos. Se usa en la
+   * intervención mínima (una hipótesis de CTR no toca el cuerpo).
+   */
+  sinContenido?: boolean;
   recuperacion?: Parameters<typeof construirEditingBase>[0]['recovery'];
   notificar: (t: string) => Promise<void>;
   simular?: { escenario: EscenarioSimulado; antes: Snapshot };
@@ -137,7 +143,7 @@ export async function escribirPublicacion(e: {
   const sim = e.simular;
   const ad = sim
     ? null
-    : adaptadoresReales({ wpCfg: e.wpCfg as WpConfig, slug: e.slug, postTypes: e.postTypes, modo: e.modo, campos: e.campos, notificar: e.notificar });
+    : adaptadoresReales({ wpCfg: e.wpCfg as WpConfig, slug: e.slug, postTypes: e.postTypes, modo: e.modo, campos: e.campos, sinContenido: e.sinContenido ?? false, notificar: e.notificar });
   const fake = sim ? adaptadoresSimulados({ escenario: sim.escenario, antes: sim.antes, html: e.html, titulo: e.titulo }) : null;
 
   const r = await escribirConGarantias({
