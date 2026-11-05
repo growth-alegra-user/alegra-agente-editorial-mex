@@ -67,6 +67,17 @@ test('si la primera propuesta no cabe, se corrige una vez', async () => {
   assert.equal(llamadas, 2);
 });
 
+test('el título y la meta piden techo suficiente para razonar y escribir', async () => {
+  let pedido: number | undefined;
+  const r = await generateTitleMeta({ baseUrl: 'https://x/v1', apiKey: 'k', alias: 'a' }, { consulta: KW, tituloActual: 'Viejo' }, async (_cfg, req) => {
+    pedido = req.maxTokens;
+    return { ok: true, text: JSON.stringify({ title: TITULO_OK, metaDescription: META_OK }), latencyMs: 1 };
+  });
+  assert.equal(r.ok, true);
+  // Con 1.500 el razonamiento se comió el techo y la respuesta llegó vacía.
+  assert.ok((pedido ?? 0) >= 4000, `maxTokens pedido: ${pedido}`);
+});
+
 test('si sigue sin cumplir las medidas, no devuelve nada publicable', async () => {
   let llamadas = 0;
   const r = await generateTitleMeta({ baseUrl: 'https://x/v1', apiKey: 'k', alias: 'a' }, { consulta: KW, tituloActual: 'Viejo título' }, async () => {
