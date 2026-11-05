@@ -48,6 +48,7 @@ import { generateTitleMeta } from '../src/llm/titulos.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '../src/jobs/restauracion.ts';
+import { buscarRota } from '../src/jobs/urlsRojas.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief, type Brief } from '../src/llm/brief.ts';
@@ -473,7 +474,56 @@ const estadoRojas = (() => {
     return null;
   }
 })();
-const restauracion = elegirRestauracion(estadoRojas);
+let restauracion = elegirRestauracion(estadoRojas);
+if (!restauracion && !offline) {
+  // El archivo del detector puede no existir (contenedor nuevo, o el semanal
+  // nunca corrió). El ciclo no espera a nadie: comprueba él mismo las páginas
+  // con más impresiones y, si una murió, la restaura en la misma corrida.
+  // Ventana propia de 90 días, no la de oportunidad: una página que murió hace
+  // dos meses tiene CERO impresiones en los últimos 28 días, y por eso nadie la
+  // ve. Aquí se busca justo lo contrario: historial que ya no se está cobrando.
+  const ventanaRojas = windowEndingAt(reportingCutoff(now, 3), 90);
+  const paginas = await (async () => {
+    const { token } = await getGscAccessToken(now);
+    const r = await querySearchAnalytics({
+      accessToken: token,
+      siteUrl: market.gscProperty,
+      window: ventanaRojas,
+      dimensions: ['page'],
+      pageContains: market.basePath || '/',
+      rowLimit: 2000,
+      maxRows: 2000,
+    });
+    return (r.rows ?? []).map((f) => {
+      const fila = f as { page?: string; keys?: string[]; impressions?: number; clicks?: number };
+      return {
+        url: String(fila.page ?? fila.keys?.[0] ?? ''),
+        impresiones: Number(fila.impressions ?? 0),
+        clics: Number(fila.clicks ?? 0),
+      };
+    });
+  })();
+  const rojas = await buscarRota(paginas, { top: 12 });
+  if (rojas?.restauracion) {
+    restauracion = rojas.restauracion;
+    log(`  urls rojas: ${rojas.comprobadas} comprobadas · ${rojas.rotas} rota(s)`);
+    // La consulta real que sostenía la página, no las palabras del slug: es la
+    // keyword del brief y del título.
+    const { token } = await getGscAccessToken(now);
+    const q = await querySearchAnalytics({
+      accessToken: token,
+      siteUrl: market.gscProperty,
+      window: ventanaRojas,
+      dimensions: ['query'],
+      pageContains: restauracion.slug,
+      rowLimit: 50,
+      maxRows: 50,
+    });
+    const fila = (q.rows ?? [])[0] as { query?: string; keys?: string[] } | undefined;
+    const mejor = String(fila?.query ?? fila?.keys?.[0] ?? '').trim();
+    if (mejor) restauracion = { ...restauracion, consulta: mejor };
+  }
+}
 if (restauracion && !forzar) {
   log('');
   log(`RESTAURACIÓN: ${explicarRestauracion(restauracion)}`);

@@ -10,6 +10,9 @@
  * viven en este módulo.
  */
 
+import type { Restauracion } from './restauracion.ts';
+import { slugDeUrl } from './restauracion.ts';
+
 export type EstadoUrl = 'ok' | 'redirigida' | 'rota' | 'indeterminada';
 
 export type ChequeoUrl = {
@@ -124,4 +127,82 @@ export function tablaMarkdown(filas: ChequeoUrl[], top = 12): string {
     ),
   ];
   return lineas.join('\n');
+}
+
+/**
+ * Comprueba una URL en vivo. `GET` con redirecciones manuales para poder
+ * distinguir «redirigida» de «rota».
+ */
+export async function comprobarEstado(
+  url: string,
+  opts: { ua?: string; timeoutMs?: number } = {},
+): Promise<{ http: number; destino?: string; estado: EstadoUrl }> {
+  let http = 0;
+  let destino: string | undefined;
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { 'User-Agent': opts.ua ?? 'curl/8.7.1', Accept: 'text/html' },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+    });
+    http = res.status;
+    const loc = res.headers.get('location');
+    if (loc) destino = new URL(loc, url).toString();
+  } catch {
+    http = 0;
+  }
+  return { http, ...(destino ? { destino } : {}), estado: clasificar(http, url, destino) };
+}
+
+export type PaginaGsc = { url: string; impresiones: number; clics: number; consulta?: string };
+
+/**
+ * Busca una página rota entre las que más impresiones tienen, sin depender de
+ * ningún archivo previo. El ciclo la llama en cada corrida: si el detector
+ * semanal nunca se ejecutó —o el contenedor es nuevo— la página muerta se
+ * descubre igual.
+ */
+export async function buscarRota(
+  paginas: PaginaGsc[],
+  opts: {
+    minImpresiones?: number;
+    top?: number;
+    comprobar?: (url: string) => Promise<{ http: number; destino?: string }>;
+  } = {},
+): Promise<{ comprobadas: number; rotas: number; restauracion: Restauracion | null } | null> {
+  const minImpresiones = opts.minImpresiones ?? Number(process.env.EDITORIAL_RESTAURACION_MIN_IMP ?? 500);
+  const top = opts.top ?? 12;
+  const comprobar = opts.comprobar ?? (async (url: string) => comprobarEstado(url));
+
+  const candidatas = agruparPorUrl(paginas)
+    .filter((p) => p.impresiones >= minImpresiones)
+    .slice(0, top);
+  if (candidatas.length === 0) return null;
+
+  let rotas = 0;
+  for (const p of candidatas) {
+    const r = await comprobar(p.url);
+    if (clasificar(r.http, p.url, r.destino) !== 'rota') continue;
+    rotas += 1;
+    const slug = slugDeUrl(p.url);
+    if (!slug) continue;
+    const consulta =
+      paginas.find((x) => claveDeUrl(x.url) === claveDeUrl(p.url) && x.consulta)?.consulta ??
+      slug.replace(/-/g, ' ');
+    return {
+      comprobadas: candidatas.indexOf(p) + 1,
+      rotas,
+      restauracion: {
+        url: p.url.split('#')[0] ?? p.url,
+        slug,
+        consulta,
+        impresiones: p.impresiones,
+        clics: p.clics,
+        ...(r.http > 0 ? { http: r.http } : {}),
+        revisado: new Date().toISOString(),
+      },
+    };
+  }
+  return { comprobadas: candidatas.length, rotas: 0, restauracion: null };
 }

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { agruparPorUrl, aReparar, clasificar, resumen, tablaMarkdown, type ChequeoUrl } from '../src/jobs/urlsRojas.ts';
+import { agruparPorUrl, aReparar, buscarRota, clasificar, resumen, tablaMarkdown, type ChequeoUrl } from '../src/jobs/urlsRojas.ts';
 
 const rota: ChequeoUrl = { url: 'https://blog.alegra.com/ve/x', impresiones: 900_000, clics: 6000, estado: 'rota', http: 404 };
 const sana: ChequeoUrl = { url: 'https://blog.alegra.com/ve/y', impresiones: 5000, clics: 50, estado: 'ok', http: 200 };
@@ -85,4 +85,31 @@ test('solo los mercados donde el portal rechaza llevan noVerificable', () => {
   for (const m of ['mx', 'pa']) {
     assert.equal(leer(m).some((s) => s.noVerificable), false, `${m} no puede citar fuentes sin comprobarlas`);
   }
+});
+
+test('encuentra la rota sin depender de ningún archivo previo', async () => {
+  const paginas = [
+    { url: 'https://x/sana', impresiones: 900_000, clics: 10 },
+    { url: 'https://x/como-renovar-el-rif', impresiones: 500_000, clics: 10, consulta: 'seniat rif' },
+  ];
+  const r = await buscarRota(paginas, {
+    comprobar: async (u) => ({ http: u.includes('como-renovar') ? 404 : 200 }),
+  });
+  assert.equal(r?.rotas, 1);
+  assert.equal(r?.restauracion?.slug, 'como-renovar-el-rif');
+  assert.equal(r?.restauracion?.consulta, 'seniat rif');
+});
+
+test('un 403 no dispara restauración', async () => {
+  const r = await buscarRota([{ url: 'https://x/a', impresiones: 9000, clics: 1 }], {
+    comprobar: async () => ({ http: 403 }),
+  });
+  assert.equal(r?.restauracion, null);
+});
+
+test('una página sin historial no se comprueba', async () => {
+  const r = await buscarRota([{ url: 'https://x/a', impresiones: 10, clics: 1 }], {
+    comprobar: async () => ({ http: 404 }),
+  });
+  assert.equal(r, null);
 });
