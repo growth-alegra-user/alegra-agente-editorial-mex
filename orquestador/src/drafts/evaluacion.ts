@@ -57,7 +57,55 @@ export type OpcionesEvaluacion = {
   /** Fichas de producto exigidas en una comparativa (según las URLs reales). */
   minProductos?: number;
   requiereLeadMagnet?: boolean;
+  /**
+   * Esqueleto aprobado en el brief. Si viene, sus H2 son obligatorios: el brief
+   * dejó de ser una sugerencia y pasa a ser el contrato de estructura.
+   */
+  outline?: OutlineBrief[];
 };
+
+/** Esqueleto aprobado en el brief: el artículo debe respetar sus H2. */
+export type OutlineBrief = { h2: string; h3?: string[] };
+
+/**
+ * ¿El artículo respeta el esqueleto del brief?
+ *
+ * Se compara por las palabras significativas del H2 y no carácter a carácter: el
+ * redactor puede ajustar artículos o preposiciones sin salirse del contrato. Un
+ * H2 que no aparece es una sección que el brief pidió y nadie escribió.
+ */
+export function coberturaOutline(html: string, outline: OutlineBrief[]): { cubiertos: string[]; faltan: string[] } {
+  // Sin acentos y sin signos: cada caracter fuera del rango ASCII util pasa a
+  // espacio antes de comparar.
+  const norm = (t: string): string =>
+    t
+      .toLowerCase()
+      .split('')
+      .map((c) => {
+        const code = c.charCodeAt(0);
+        return code >= 0x300 && code <= 0x36f ? '' : c;
+      })
+      .join('')
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .replace(/  +/g, ' ')
+      .trim();
+  const palabras = (t: string): string[] => norm(t).split(' ').filter((w) => w.length > 3);
+  const h2s = extractHeadings(html).filter((h) => h.level === 2).map((h) => palabras(h.text));
+  const cubiertos: string[] = [];
+  const faltan: string[] = [];
+  for (const o of outline) {
+    const buscadas = palabras(o.h2);
+    // Se compara por palabras significativas y no por la frase exacta: el
+    // redactor puede ajustar artículos y preposiciones sin salirse del tema.
+    const hay = h2s.some((t) => {
+      if (buscadas.length === 0) return false;
+      const comunes = buscadas.filter((w) => t.includes(w)).length;
+      return comunes >= 2 && comunes / buscadas.length >= 0.6;
+    });
+    (hay ? cubiertos : faltan).push(o.h2);
+  }
+  return { cubiertos, faltan };
+}
 
 export type Evaluacion = {
   ok: boolean;
@@ -133,6 +181,12 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
   for (const m of forma?.missing ?? []) errores.push(`completitud (${forma?.shape ?? 'n/d'}): ${m}`);
   const completitud = gateCompletitud(html, matriz);
 
+  // 3.b Esqueleto del brief: las secciones que el brief pidió y nadie escribió
+  // son tan bloqueantes como un dato obligatorio ausente. Se exige solo cuando el
+  // brief trae un outline real (tres o más H2): con menos no hay contrato.
+  const cobertura = o.outline && o.outline.length >= 3 ? coberturaOutline(html, o.outline) : null;
+  for (const h2 of cobertura?.faltan ?? []) errores.push(`falta la sección que pidió el brief: «${h2}»`);
+
   // 4. AEO estructural (medido sin motores) y paridad de Rank Math.
   const aeo = aeoEstructural(html);
   const seo = o.contenido
@@ -156,6 +210,11 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
   // 5. Lista accionable para la reparación: primero lo que bloquea publicar.
   const faltantes: Falta[] = [
     ...completitud.faltantes.map((f) => ({ id: f.id, nivel: f.nivel, descripcion: f.descripcion })),
+    ...(cobertura?.faltan ?? []).map((h2) => ({
+      id: 'outline_brief',
+      nivel: 'MUST_COVER' as const,
+      descripcion: `falta la sección «${h2}» que pidió el brief; añádela con ese H2 exacto y su contenido`,
+    })),
     ...tecnica.errors.map((e) => ({ id: 'validacion_tecnica', nivel: 'MUST_COVER', descripcion: e })),
     ...(seo && !esAprobado(seo, minimoSeo)
       ? [

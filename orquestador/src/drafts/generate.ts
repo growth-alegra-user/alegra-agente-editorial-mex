@@ -137,6 +137,11 @@ export type DraftRequest = {
    */
   correccion?: string;
   /**
+   * Esqueleto aprobado en el brief. Si viene, el redactor no elige la
+   * estructura: escribe estos H2 en este orden.
+   */
+  outline?: Array<{ h2: string; h3?: string[] }>;
+  /**
    * Llamadas al modelo que hace esta generación. El ciclo de reparación pone 1:
    * el reintento lo decide él, para poder cambiar de alias en el último.
    */
@@ -209,6 +214,20 @@ export function buildUserPrompt(req: DraftRequest): string {
   if (req.briefMarkdown) {
     lines.push('BRIEF APROBADO (sigue este ángulo y esta estructura):');
     lines.push(req.briefMarkdown.slice(0, 6000));
+    lines.push('');
+  }
+
+  // El esqueleto del brief no es una sugerencia: es el contrato de estructura y
+  // el evaluador comprueba H2 por H2 que se cumplió.
+  if (req.outline && req.outline.length > 0) {
+    lines.push('CONTRATO DE ESTRUCTURA (del brief aprobado, no se negocia):');
+    req.outline.forEach((o, i) => {
+      lines.push(`${i + 1}. H2 «${o.h2}»`);
+      for (const h3 of o.h3 ?? []) lines.push(`   · H3 «${h3}»`);
+    });
+    lines.push('- Escribe esos H2 con esas palabras, en ese orden y sin añadir otros H2.');
+    lines.push('- Cada H2 lleva al menos dos párrafos; los H3 van dentro de su sección.');
+    lines.push('- Puedes ajustar artículos y preposiciones, pero no cambiar el tema de la sección.');
     lines.push('');
   }
 

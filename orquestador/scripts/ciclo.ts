@@ -37,7 +37,7 @@ import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type Plan
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
-import { generateBrief } from '../src/llm/brief.ts';
+import { generateBrief, type Brief } from '../src/llm/brief.ts';
 import { generateDraft, type DraftResult } from '../src/drafts/generate.ts';
 import { renderDraft, type DraftContent } from '../src/drafts/render.ts';
 import { DEFAULT_RULES } from '../src/drafts/seo.ts';
@@ -788,6 +788,14 @@ const alerta = {
 let briefMd: string;
 let briefConfianza: number | null = null;
 let briefReutilizado = false;
+// El brief estructurado viaja al redactor y al evaluador: es el contrato de
+// estructura (H2/H3) y la lista de enlaces con su texto ancla.
+let briefObj: Brief | null = null;
+// Una comparativa se detecta una vez: la usan el brief (qué productos), el
+// redactor y la matriz de completitud.
+const esComparativa = esTemaComparativo(`${elegida.c.query} ${elegida.best ?? ''}`);
+// URLs internas que el brief puede elegir: solo las reales del inventario.
+const candidatosInternos = inventario.filter((i) => i.url !== alerta.url).slice(0, 8).map((i) => ({ url: i.url, title: i.title }));
 if (sinFuente) {
   // Sin fuente no se prohíbe escribir: se prohíbe inventar cifras.
   log('el brief llevará la limitación de fuentes para que el redactor no invente datos');
@@ -808,9 +816,11 @@ if (offline) {
   briefMd = briefGuardado.briefMd;
   briefConfianza = briefGuardado.confianza;
   briefReutilizado = true;
+  briefObj = (briefGuardado.brief as Brief | undefined) ?? null;
+  if (!briefObj) log('  aviso: el brief reutilizado no trae el esqueleto guardado (versión anterior); el artículo no tendrá contrato de estructura');
   log(`brief reutilizado del intento anterior (${new Date(briefGuardado.at).toISOString().slice(0, 16).replace('T', ' ')}) · 0 tokens`);
 } else {
-  const brief = await generateBrief(cfgLlm, alerta, market);
+  const brief = await generateBrief(cfgLlm, alerta, market, undefined, { urlsInternas: candidatosInternos, comparativa: esComparativa });
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
   log(`  brief: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens${u.reasoningTokens ? ` (razonamiento ${u.reasoningTokens})` : ''}`);
@@ -848,7 +858,9 @@ if (brief.llm?.usage) {
 ].join('\n');
   // Se guarda SIN la limitación de fuentes: esa se añade en cada corrida según
   // lo que respondieron los portales ese día.
-  guardarBrief(archivoBrief, { query: elegida.c.query, url: alerta.url, briefMd, confianza: b.confidence });
+  briefObj = b;
+  for (const a of brief.avisos ?? []) log(`  aviso del brief: ${a}`);
+  guardarBrief(archivoBrief, { query: elegida.c.query, url: alerta.url, briefMd, confianza: b.confidence, brief: b });
   log(`brief listo · ${b.causes.length} causas · ${b.outline.length} secciones · confianza ${Math.round(b.confidence * 100)}%`);
 }
 
@@ -881,7 +893,6 @@ const herramienta = pickTool(catalogo, [elegida.c.query, ...(elegida.c.query.spl
 // El modelo tiene prohibido inventar URLs externas, así que no puede cumplirlo
 // por sí solo (falló tres intentos seguidos). Las URLs salen del SERP que ya se
 // paga y se cachea 24 h, más el sitio del producto propio en el mercado.
-const esComparativa = esTemaComparativo(`${elegida.c.query} ${elegida.best ?? ''}`);
 const enlacesProductos: Array<{ url: string; title: string }> = [];
 if (esComparativa && !offline) {
   const hostDe = (u: string): string => {
@@ -922,9 +933,17 @@ const draftReq = {
   alert: alerta,
   briefMarkdown: briefMd,
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
-  // Cinco enlaces bastan para cumplir el mínimo y ahorran contexto en cada
-  // intento: el prompt se paga en todas las llamadas.
-  internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 5).map((i) => ({ url: i.url, title: i.title })),
+  // El esqueleto del brief es el contrato de estructura del artículo.
+  ...(briefObj && briefObj.outline.length > 0 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
+  // Los enlaces que eligió el brief van primero (con su texto ancla ya pensado);
+  // el resto completa hasta cinco, que bastan para el mínimo y ahorran contexto
+  // en cada intento: el prompt se paga en todas las llamadas.
+  internalUrls: [
+    ...(briefObj?.interlinks ?? []).map((l) => ({ url: l.url, title: l.anchor })),
+    ...inventario.filter((i) => i.url !== alerta.url).map((i) => ({ url: i.url, title: i.title })),
+  ]
+    .filter((v, i, all) => all.findIndex((x) => x.url === v.url) === i)
+    .slice(0, 5),
   // Sin fuente verificada no hay cita que dar: el artículo se produce igual,
   // marcado, y el brief ya prohíbe cifras exactas.
   ...(research.verified[0]
@@ -1333,6 +1352,7 @@ const reparacion = await repararHastaAprobar<Borrador>({
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
+      ...(briefObj && briefObj.outline.length >= 3 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
     });
     ultima.evaluacion = ev;
     log(`  evaluación: ${resumenEvaluacion(ev)} · ${ev.faltantes.length} requisito(s) sin cubrir`);

@@ -46,6 +46,11 @@ export type BriefGuardado = {
   url: string;
   briefMd: string;
   confianza: number | null;
+  /**
+   * El brief estructurado (outline, interlinks, productos). Sin él, una corrida
+   * reanudada perdería el contrato de estructura y volvería a improvisar.
+   */
+  brief?: unknown;
 };
 
 /** Nombre de archivo estable por trabajo (el id lleva «::», no vale tal cual). */
@@ -74,7 +79,7 @@ export function leerBriefReutilizable(
 
 export function guardarBrief(
   archivo: string,
-  datos: { query: string; url: string; briefMd: string; confianza: number | null },
+  datos: { query: string; url: string; briefMd: string; confianza: number | null; brief?: unknown },
 ): void {
   guardarCache(archivo, datos);
 }
