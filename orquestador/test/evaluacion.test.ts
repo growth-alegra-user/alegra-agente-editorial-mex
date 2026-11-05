@@ -13,7 +13,9 @@ import assert from 'node:assert/strict';
 import { evaluarArticulo, resumenEvaluacion } from '../src/drafts/evaluacion.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, gateCompletitud, matrizCobertura } from '../src/jobs/completitud.ts';
-import { buildUserPrompt, type DraftRequest } from '../src/drafts/generate.ts';
+import { buildUserPrompt, generateDraft, type DraftRequest } from '../src/drafts/generate.ts';
+import { renderComponent } from '../src/drafts/html.ts';
+import { countComponents } from '../src/drafts/seo.ts';
 import type { Market } from '../src/core/types.ts';
 import type { ScoredAlert } from '../src/pipeline/alertas.ts';
 
@@ -177,14 +179,68 @@ const alerta = (slug: string, primaryQuery: string): ScoredAlert =>
 const pedir = (alert: ScoredAlert): string =>
   buildUserPrompt({ market: mercado, alert, internalUrls: [] } as DraftRequest);
 
-test('en una comparativa el prompt pide enlaces de producto y no fuente oficial', () => {
+test('en una comparativa el prompt pide tabla y avisa que las fichas las pone el sistema', () => {
   const prompt = pedir(alerta('alegra-vs-contalink', 'alegra vs contalink'));
   assert.match(prompt, /TIPO DE CONTENIDO: COMPARATIVA/);
-  assert.match(prompt, /al menos DOS páginas de producto/);
+  assert.match(prompt, /tabla comparativa con criterios explícitos/);
+  assert.match(prompt, /LAS AÑADE EL SISTEMA/);
   assert.match(prompt, /NO busques ni cites una fuente oficial/);
 });
 
 test('en una guía fiscal el prompt no mete el bloque de comparativa', () => {
   const prompt = pedir(alerta('constancia-de-situacion-fiscal', 'constancia de situacion fiscal'));
   assert.doesNotMatch(prompt, /TIPO DE CONTENIDO: COMPARATIVA/);
+});
+
+// ── Fichas de producto: las aporta el sistema con URLs reales ───────────────
+
+const FICHAS = [
+  { url: 'https://www.alegra.com/mexico/contabilidad/', title: 'Alegra — software de facturación en México' },
+  { url: 'https://www.contalink.com/', title: 'Contalink — sitio oficial' },
+];
+
+test('el bloque de fichas enlaza cada producto y no cuenta como componente del modelo', () => {
+  const html = renderComponent({ type: 'enlaces', items: FICHAS });
+  assert.match(html, /Fichas de los productos comparados/);
+  assert.match(html, /href="https:\/\/www\.contalink\.com\/"/);
+  assert.match(html, /rel="nofollow noopener"/);
+  assert.equal(countComponents(html), 0, 'las fichas no compiten con el máximo de componentes');
+});
+
+test('el generador añade las fichas aunque el modelo las omita', async () => {
+  const d = {
+    title: 'Alegra vs Contalink: cuál conviene a tu empresa en 2026',
+    metaDescription: 'Compara Alegra y Contalink por precio, facturación electrónica, inventario y soporte, y elige con criterio para tu empresa.',
+    slug: 'alegra-vs-contalink',
+    primaryKeyword: 'alegra vs contalink',
+    secondaryKeywords: ['software de facturacion', 'contalink precios'],
+    h1: 'Alegra vs Contalink: cuál conviene a tu empresa',
+    intro: [PARRAFO],
+    sections: [{ h2: 'Alegra vs Contalink: comparativa rápida', paragraphs: [PARRAFO], component: { type: 'table', headers: ['Criterio', 'Qué comparar'], rows: [['Precio', 'costo por usuario']] } }],
+    faqs: [],
+  };
+  const res = await generateDraft(
+    { baseUrl: 'https://x/v1', apiKey: 'k', alias: 'a' },
+    { market: mercado, alert: alerta('alegra-vs-contalink', 'alegra vs contalink'), internalUrls: [], enlacesProductos: FICHAS } as DraftRequest,
+    async () => ({ ok: true, text: JSON.stringify(d), latencyMs: 1, usage: { promptTokens: 10, completionTokens: 20 } }),
+  );
+  assert.match(res.html ?? '', /Fichas de los productos comparados/);
+  assert.match(res.html ?? '', /contalink\.com/);
+  // Lo que falló en producción: el gate de comparación ya no puede quejarse de
+  // los enlaces de producto cuando el sistema los aporta.
+  const gate = gateCompletitud(res.html ?? '', matrizCobertura('COMPARISON', 'mx'));
+  assert.equal(gate.faltantes.some((f) => f.id === 'enlaces_productos'), false);
+});
+
+test('la matriz de comparación se ajusta a las fichas que existen de verdad', () => {
+  const una = matrizCobertura('COMPARISON', 'mx', { minProductos: 1 });
+  assert.equal(gateCompletitud(COMPARATIVA_SIN_ENLACES, una).faltantes.some((f) => f.id === 'enlaces_productos'), true);
+
+  const comparativaConUna = COMPARATIVA_SIN_ENLACES.replace(
+    '<a href="https://blog.alegra.com/mexico/contabilidad/">Contabilidad en Alegra</a>',
+    '<a href="https://www.contalink.com/">Contalink</a>',
+  );
+  assert.equal(gateCompletitud(comparativaConUna, una).faltantes.some((f) => f.id === 'enlaces_productos'), false);
+  // Con dos exigidas, una sola ficha no basta.
+  assert.equal(gateCompletitud(comparativaConUna, matrizCobertura('COMPARISON', 'mx')).faltantes.some((f) => f.id === 'enlaces_productos'), true);
 });

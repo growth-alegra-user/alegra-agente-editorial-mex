@@ -26,6 +26,7 @@ import { esAprobado } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
+import { esTemaComparativo } from '../src/jobs/completitud.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
@@ -728,6 +729,35 @@ saveState(STATE_PATH, state);
 // ── 5. BRIEF ────────────────────────────────────────────────────────────────
 sep('5. Brief');
 
+// El techo se comprueba ANTES de la primera llamada de pago. Antes vivía en la
+// sección 6 y el brief ya se había pagado con el presupuesto agotado.
+const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 60000);
+const ARCH_TOKENS = join(ROOT, 'data', 'estado', 'tokens-dia.json');
+const hoy = new Date().toISOString().slice(0, 10);
+let gastadoHoy = 0;
+try {
+  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
+  if (t.fecha === hoy) gastadoHoy = t.tokens;
+} catch { /* primer día */ }
+if (!offline && gastadoHoy >= TECHO_DIA) {
+  await fallar('brief', new Error(`techo de tokens del día alcanzado (${gastadoHoy} de ${TECHO_DIA}). Se reanuda mañana; se sube con EDITORIAL_TOKENS_DIA.`));
+}
+log(`  presupuesto de hoy: ${gastadoHoy} de ${TECHO_DIA} tokens`);
+
+// Se anota lo gastado en cuanto se gasta, no al final: una corrida que muere en
+// la validación después de tres intentos gasta ~40.000 tokens y antes no
+// contaba ninguno, así que el techo diario se podía rebasar sin que se viera.
+const acumularTokens = (tokens: number): void => {
+  if (tokens <= 0) return;
+  try {
+    const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
+    const total = (t.fecha === hoy ? t.tokens : 0) + tokens;
+    writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: total }));
+  } catch {
+    writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens }));
+  }
+};
+
 const baseUrl = `https://${market.host}${market.basePath.replace(/\/+$/, '')}/`;
 
 const alerta = {
@@ -778,6 +808,8 @@ if (offline) {
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
   log(`  brief: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens${u.reasoningTokens ? ` (razonamiento ${u.reasoningTokens})` : ''}`);
+  // Se anota en el acto: si el artículo falla después, este gasto ya está contado.
+  acumularTokens((u.promptTokens ?? 0) + (u.completionTokens ?? 0));
 }
   if (!brief.ok || !brief.brief) await fallar('brief', new Error(brief.error ?? 'brief inválido'));
 
@@ -833,29 +865,57 @@ saveState(STATE_PATH, state);
 // ── 6. CONTENIDO ────────────────────────────────────────────────────────────
 sep('6. Artículo HTML');
 
-// Techo diario: un fallo con reintentos no debe comerse el presupuesto del mes.
-const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 60000);
-const ARCH_TOKENS = join(ROOT, 'data', 'estado', 'tokens-dia.json');
-const hoy = new Date().toISOString().slice(0, 10);
-let gastadoHoy = 0;
-try {
-  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
-  if (t.fecha === hoy) gastadoHoy = t.tokens;
-} catch { /* primer día */ }
-if (!offline && gastadoHoy >= TECHO_DIA) {
-  await fallar('contenido', new Error(`techo de tokens del día alcanzado (${gastadoHoy} de ${TECHO_DIA}). Se reanuda mañana; se sube con EDITORIAL_TOKENS_DIA.`));
-}
-log(`  presupuesto de hoy: ${gastadoHoy} de ${TECHO_DIA} tokens`);
-
 // Herramienta real del mercado: si existe una que encaje, el CTA va ahí y no a
 // una página genérica. Si no existe, el artículo no la promete y se emite una
 // alerta para construirla en Claude.
 const herramienta = pickTool(catalogo, [elegida.c.query, ...(elegida.c.query.split(' '))]);
 
+// ── Comparativas: fichas de producto con URL real ───────────────────────────
+// El gate de COMPARISON exige enlaces a las páginas de los productos comparados.
+// El modelo tiene prohibido inventar URLs externas, así que no puede cumplirlo
+// por sí solo (falló tres intentos seguidos). Las URLs salen del SERP que ya se
+// paga y se cachea 24 h, más el sitio del producto propio en el mercado.
+const esComparativa = esTemaComparativo(`${elegida.c.query} ${elegida.best ?? ''}`);
+const enlacesProductos: Array<{ url: string; title: string }> = [];
+if (esComparativa && !offline) {
+  const hostDe = (u: string): string => {
+    try {
+      return new URL(u).hostname.replace(/^www\./, '').toLowerCase();
+    } catch {
+      return '';
+    }
+  };
+  const NO_SON_PRODUCTO =
+    /^(blog\.alegra\.com|sat\.gob\.mx|dof\.gob\.mx|dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|seniat\.gob\.ve|bcv\.org\.ve|imprenta\.gob\.ve|facebook\.com|instagram\.com|x\.com|twitter\.com|linkedin\.com|youtube\.com|wikipedia\.org)$/i;
+  const marca = (h: string): string => {
+    const base = h.split('.')[0] ?? h;
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  };
+  const vistos = new Set<string>();
+  const serp = await serpDe(elegida.c.query);
+  for (const item of serp.items) {
+    const h = hostDe(item.url);
+    if (h === '' || NO_SON_PRODUCTO.test(h) || vistos.has(h)) continue;
+    vistos.add(h);
+    enlacesProductos.push({ url: item.url, title: `${marca(h)} — sitio oficial` });
+    if (enlacesProductos.length >= 3) break;
+  }
+  // El producto propio se compara siempre; si el tema no va de Alegra y el SERP
+  // ya dio dos competidores, no se mete con calzador.
+  const casa = `https://www.alegra.com${market.basePath.replace(/\/+$/, '')}/contabilidad/`;
+  const mencionaAlegra = /alegra/i.test(`${elegida.c.query} ${alerta.url}`);
+  if (!vistos.has(hostDe(casa)) && (mencionaAlegra || enlacesProductos.length < 2)) {
+    enlacesProductos.unshift({ url: casa, title: `Alegra — software de facturación en ${NOMBRE_PAIS[marketId] ?? marketId.toUpperCase()}` });
+  }
+  log(`comparativa: ${enlacesProductos.length} ficha(s) de producto con URL real (SERP ${serp.origen})`);
+  for (const e of enlacesProductos) log(`  ${e.url}`);
+}
+
 const draftReq = {
   market,
   alert: alerta,
   briefMarkdown: briefMd,
+  ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // Cinco enlaces bastan para cumplir el mínimo y ahorran contexto en cada
   // intento: el prompt se paga en todas las llamadas.
   internalUrls: inventario.filter((i) => i.url !== alerta.url).slice(0, 5).map((i) => ({ url: i.url, title: i.title })),
@@ -956,6 +1016,7 @@ const reparacion = await repararHastaAprobar<Borrador>({
       reglas: reglasDraft,
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+      ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
     });
     ultima.evaluacion = ev;
     log(`  evaluación: ${resumenEvaluacion(ev)} · ${ev.faltantes.length} requisito(s) sin cubrir`);
@@ -1019,6 +1080,8 @@ const uso = llamadas.reduce(
 log(
   `tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento}) en ${uso.llamadas} llamada(s)`,
 );
+// El brief ya quedó contado cuando se pagó; aquí se suma la redacción.
+acumularTokens(uso.entrada + uso.salida);
 const slug = kind === 'nuevo'
   // En contenido nuevo la URL forma parte del SEO: se busca una long tail que
   // describa la intención (qué es, cómo se hace, paso a paso) y que contenga la
@@ -1405,15 +1468,6 @@ job = touch(job, evaluacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
 }, new Date());
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
-
-// Consumo del día, para el techo presupuestario de la próxima corrida.
-try {
-  const t = JSON.parse(readFileSync(ARCH_TOKENS, 'utf8')) as { fecha: string; tokens: number };
-  const total = (t.fecha === hoy ? t.tokens : 0) + uso.entrada + uso.salida;
-  writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: total }));
-} catch {
-  writeFileSync(ARCH_TOKENS, JSON.stringify({ fecha: hoy, tokens: uso.entrada + uso.salida }));
-}
 
 log(`trabajo: ${job.status} (paso «${job.step}»)`);
 log(`propuesta: ${dir}`);

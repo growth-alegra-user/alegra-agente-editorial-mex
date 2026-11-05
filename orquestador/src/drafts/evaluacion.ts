@@ -54,6 +54,8 @@ export type OpcionesEvaluacion = {
   tipo?: TipoEditorial;
   /** Consulta, keyword y slug: de aquí sale el tipo cuando no se fuerza. */
   senalesTipo?: string[];
+  /** Fichas de producto exigidas en una comparativa (según las URLs reales). */
+  minProductos?: number;
   requiereLeadMagnet?: boolean;
 };
 
@@ -113,7 +115,7 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
     o.requiereLeadMagnet === undefined ? (o.reglas ?? DEFAULT_RULES) : { ...(o.reglas ?? DEFAULT_RULES), requiereLeadMagnet: o.requiereLeadMagnet };
   const minimoSeo = o.minimoSeo ?? 76;
   const tipo = o.tipo ?? clasificarTipoEditorial(o.senalesTipo ?? []);
-  const matriz = matrizCobertura(tipo, o.market);
+  const matriz = matrizCobertura(tipo, o.market, { ...(o.minProductos !== undefined ? { minProductos: o.minProductos } : {}) });
 
   // 1. HTML íntegro: un bloque sin cerrar rompe el tema entero del sitio.
   const integridad = revisarHtml(html);

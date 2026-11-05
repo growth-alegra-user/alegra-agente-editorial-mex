@@ -141,8 +141,24 @@ export function clasificarTipoEditorial(senales: string[]): TipoEditorial {
   return 'CONCEPT_GUIDE';
 }
 
-export function matrizCobertura(tipo: TipoEditorial, market: string): Matriz {
-  return { tipo, market, requisitos: [...COMUNES, ...POR_TIPO[tipo]] };
+export function matrizCobertura(tipo: TipoEditorial, market: string, o: { minProductos?: number } = {}): Matriz {
+  // El número de fichas de producto lo decide quien las puede aportar: si el
+  // SERP solo devolvió una página real, exigir dos condena el artículo a fallar
+  // por un enlace que nadie puede fabricar sin inventarlo.
+  const minProductos = Math.max(1, o.minProductos ?? 2);
+  const propios =
+    tipo === 'COMPARISON'
+      ? POR_TIPO.COMPARISON.map((r) =>
+          r.id === 'enlaces_productos'
+            ? {
+                ...r,
+                descripcion: `enlaces a las páginas de los productos comparados (≥${minProductos} dominio(s))`,
+                comprobar: (h: string): boolean => dominiosDeProducto(h).length >= minProductos,
+              }
+            : r,
+        )
+      : POR_TIPO[tipo];
+  return { tipo, market, requisitos: [...COMUNES, ...propios] };
 }
 
 export type EstadoCompletitud =
