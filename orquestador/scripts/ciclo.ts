@@ -1042,6 +1042,23 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
     notificar: avisar,
   });
 
+  // Rank Math guarda su meta por su propia ruta REST: la de WordPress la ignora
+  // aunque responda 200. Sin esto el H1 cambia y el título de Google no (pasó el
+  // 5-nov: la entrada quedó con el título nuevo en el cuerpo y el viejo en el
+  // snippet). Si Rank Math no acepta, la intervención no sirvió: se falla.
+  let metaRank: { ok: boolean; error?: string } = { ok: false, error: 'sin postId: no se pudo escribir Rank Math' };
+  if (r.ok && r.postId) {
+    metaRank = await guardarMetaSeo(wpCfg, r.postId, {
+      titulo: tituloNuevo,
+      descripcion: metaNueva,
+      keyword: elegida.c.query,
+    });
+    log(metaRank.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${metaRank.error}`);
+  }
+  if (!metaRank.ok) {
+    await fallar('publicación', new Error(`la entrada se actualizó pero Rank Math no aceptó el título ni la meta: ${metaRank.error}. El snippet en Google no cambiaría.`));
+  }
+
   const estadoJob = r.ok ? 'hecho' : 'fallido';
   job = touch(
     job,
@@ -1059,6 +1076,7 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
         despues: { title: tituloNuevo, metaDescription: metaNueva },
         tokens: { entrada: titulos.llm?.usage?.promptTokens ?? 0, salida: titulos.llm?.usage?.completionTokens ?? 0 },
         publicacion: r,
+        rankMath: metaRank,
       },
       ...(r.ok ? {} : { error: r.error ?? 'la publicación no devolvió POSTFLIGHT_PASS' }),
     },
@@ -1078,6 +1096,7 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
       '',
       `${snapAntes.url}`,
       `Alcance: MINIMAL (cuerpo intacto) · ${titulos.llm?.usage ? `${(titulos.llm.usage.promptTokens ?? 0) + (titulos.llm.usage.completionTokens ?? 0)} tokens` : 'sin gasto'}`,
+      `Rank Math: ${metaRank.ok ? 'meta título y descripción guardados' : `NO se guardó (${metaRank.error})`}`,
     ].join('\n'),
   );
   process.exit(r.ok ? 0 : 1);
