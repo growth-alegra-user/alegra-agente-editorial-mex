@@ -162,3 +162,33 @@ export function tablaMarkdown(pareto: FilaParetoConEstado[], top = 20): string {
     ...filas,
   ].join('\n');
 }
+
+/**
+ * Huecos de contenido: consultas con demanda real en las que el blog no está
+ * ni en el top 15. Si nadie de casa responde, el problema no es el snippet de
+ * una URL existente: es que falta la pieza.
+ *
+ * Es un indicio, no una orden: sirve para que el aviso diga «aquí hay tema»
+ * en vez de terminar en «no hay nada que hacer».
+ */
+export function huecosDeContenido(
+  filas: Array<{ page?: string; query?: string; impressions: number; position: number }>,
+  o: { minimoImpresiones?: number; desdePosicion?: number; top?: number } = {},
+): Array<{ consulta: string; impresiones: number; mejorPosicion: number }> {
+  const minimo = o.minimoImpresiones ?? 500;
+  const desde = o.desdePosicion ?? 15;
+  const porConsulta = new Map<string, { impresiones: number; mejor: number }>();
+  for (const f of filas) {
+    const q = (f.query ?? '').trim();
+    if (q === '') continue;
+    const acc = porConsulta.get(q) ?? { impresiones: 0, mejor: Number.POSITIVE_INFINITY };
+    acc.impresiones += f.impressions;
+    acc.mejor = Math.min(acc.mejor, f.position > 0 ? f.position : Number.POSITIVE_INFINITY);
+    porConsulta.set(q, acc);
+  }
+  return [...porConsulta.entries()]
+    .filter(([, a]) => a.impresiones >= minimo && a.mejor > desde)
+    .map(([consulta, a]) => ({ consulta, impresiones: a.impresiones, mejorPosicion: Math.round(a.mejor * 10) / 10 }))
+    .sort((x, y) => y.impresiones - x.impresiones)
+    .slice(0, o.top ?? 5);
+}
