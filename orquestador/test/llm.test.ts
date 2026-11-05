@@ -46,7 +46,11 @@ const validBrief = {
   confidence: 0.7,
   risks: ['riesgo'],
   kpis: ['CTR +2pp en 30 días'],
-  outline: [{ h2: 'Cómo obtenerla', purpose: 'resolver el paso a paso' }],
+  outline: [
+    { h2: 'Qué es la constancia de situación fiscal', purpose: 'definir antes de pedirla', h3: ['Para qué sirve'] },
+    { h2: 'Cómo obtenerla paso a paso', purpose: 'resolver el trámite', h3: ['Desde el portal del SAT'] },
+    { h2: 'Errores frecuentes al descargarla', purpose: 'evitar el rebote', h3: [] },
+  ],
   faqs: ['¿Es gratis?'],
   leadMagnet: 'calculadora',
   missingData: ['eventos de lead'],

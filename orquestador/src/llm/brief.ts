@@ -87,6 +87,12 @@ REGLAS INNEGOCIABLES
 
 export type BriefCause = { claim: string; evidenceIds: string[] };
 
+/** Un H2 del artículo con sus H3: el esqueleto que el redactor debe seguir. */
+export type BriefOutline = { h2: string; purpose: string; h3: string[] };
+
+/** Enlace interno con su texto ancla: el brief decide dónde y con qué frase. */
+export type BriefInterlink = { anchor: string; url: string; motivo: string };
+
 export type Brief = {
   intent: string;
   causes: BriefCause[];
@@ -96,7 +102,10 @@ export type Brief = {
   confidence: number;
   risks: string[];
   kpis: string[];
-  outline: Array<{ h2: string; purpose: string }>;
+  outline: BriefOutline[];
+  /** En comparativas: los productos que se comparan, por su nombre comercial. */
+  productosComparados: string[];
+  interlinks: BriefInterlink[];
   faqs: string[];
   leadMagnet: string | null;
   missingData: string[];
@@ -107,12 +116,19 @@ export type BriefResult = {
   brief?: Brief;
   /** Causas descartadas por citar evidencia inexistente o ninguna. */
   rejectedClaims: BriefCause[];
+  /** Cumple lo mínimo pero conviene saberlo (un H2 demasiado largo, pocas FAQ). */
+  avisos: string[];
   evidence: EvidenceItem[];
   llm: LlmResponse;
   error?: string;
 };
 
-function buildUserPrompt(alert: ScoredAlert, market: Market, evidence: EvidenceItem[]): string {
+function buildUserPrompt(
+  alert: ScoredAlert,
+  market: Market,
+  evidence: EvidenceItem[],
+  opciones: { urlsInternas?: Array<{ url: string; title: string }>; comparativa?: boolean } = {},
+): string {
   const lines: string[] = [];
   lines.push(`MERCADO: ${market.countryCode} (${market.locale}) · tono: ${market.tone.person}, ${market.tone.register}`);
   lines.push(`URL: ${alert.url}`);
@@ -121,8 +137,14 @@ function buildUserPrompt(alert: ScoredAlert, market: Market, evidence: EvidenceI
   lines.push('');
   lines.push('EVIDENCIA DISPONIBLE (estos son los ÚNICOS IDs citables):');
   for (const e of evidence) lines.push(`- ${e.id} → ${e.label}: ${e.value}`);
+  const urls = opciones.urlsInternas ?? [];
+  if (urls.length > 0) {
+    lines.push('');
+    lines.push('URLS INTERNAS REALES DE ESTE MERCADO (las únicas que puedes usar en interlinks):');
+    for (const u of urls) lines.push(`- ${u.url} → ${u.title}`);
+  }
   lines.push('');
-  lines.push('TAREA: explica la causa probable y arma el brief de intervención.');
+  lines.push('TAREA: explica la causa probable y arma el brief de intervención con su esqueleto.');
   lines.push('');
   lines.push('Devuelve JSON con exactamente esta forma:');
   lines.push(`{
@@ -134,11 +156,22 @@ function buildUserPrompt(alert: ScoredAlert, market: Market, evidence: EvidenceI
   "confidence": 0.0,
   "risks": ["riesgo"],
   "kpis": ["KPI medible con su horizonte"],
-  "outline": [{ "h2": "encabezado propuesto", "purpose": "qué resuelve" }],
+  "outline": [{ "h2": "encabezado propuesto", "purpose": "qué resuelve", "h3": ["subtítulo dentro de esa sección"] }],
+  "productosComparados": ["nombre comercial del producto comparado"],
+  "interlinks": [{ "anchor": "texto ancla de 2-5 palabras", "url": "una URL de la lista de internas", "motivo": "por qué enlaza ahí" }],
   "faqs": ["pregunta frecuente a responder"],
   "leadMagnet": "activo diferencial propuesto o null",
   "missingData": ["dato que falta para decidir mejor"]
 }`);
+  lines.push('');
+  lines.push('REGLAS DEL ESQUELETO');
+  lines.push('- 4 a 6 H2, en el orden en que deben aparecer. El primero responde la consulta sin rodeos.');
+  lines.push('- Al menos 3 H2 llevan H3 (uno o dos cada uno). Sin H3 el brief no se acepta.');
+  lines.push('- NO propongas «Preguntas frecuentes»: esa sección la construye el sistema con "faqs".');
+  lines.push('- "productosComparados" solo si el artículo compara productos: 2 a 4 nombres comerciales, sin URLs.');
+  lines.push(urls.length > 0
+    ? '- "interlinks": exactamente 2 o 3, con URL copiada de la lista de internas. Texto ancla descriptivo, nunca «clic aquí».'
+    : '- "interlinks": 2 o 3 con texto ancla descriptivo y motivo.');
   return lines.join('\n');
 }
 
@@ -194,6 +227,7 @@ function asStringArray(value: unknown): string[] {
 export function validateBrief(
   raw: unknown,
   validIds: Set<string>,
+  opciones: { urlsPermitidas?: Set<string>; comparativa?: boolean } = {},
 ): { brief?: Brief; rejectedClaims: BriefCause[]; errors: string[] } {
   const errors: string[] = [];
   const rejectedClaims: BriefCause[] = [];
@@ -234,9 +268,56 @@ export function validateBrief(
       const h2 = (h as Record<string, unknown>).h2;
       const purpose = (h as Record<string, unknown>).purpose;
       if (typeof h2 !== 'string' || h2.trim() === '') return null;
-      return { h2, purpose: typeof purpose === 'string' ? purpose : '' };
+      return {
+        h2: h2.trim(),
+        purpose: typeof purpose === 'string' ? purpose : '',
+        h3: asStringArray((h as Record<string, unknown>).h3).map((x) => x.trim()),
+      };
     })
-    .filter((x): x is { h2: string; purpose: string } => x !== null);
+    .filter((x): x is BriefOutline => x !== null);
+
+  // El esqueleto es lo que hace escribible el brief: sin H2 no hay contrato que
+  // seguir y el redactor vuelve a improvisar la estructura.
+  if (outline.length < 3) {
+    errors.push(`el outline necesita al menos 3 H2 (tiene ${outline.length})`);
+  }
+  const repetidos = outline.map((x) => x.h2.toLowerCase()).filter((x, i, all) => all.indexOf(x) !== i);
+  if (repetidos.length > 0) errors.push(`H2 repetidos en el outline: ${[...new Set(repetidos)].join(', ')}`);
+  if (outline.some((x) => /preguntas frecuentes/i.test(x.h2))) {
+    // El sistema construye esa sección desde `faqs`; si el brief la propone, el
+    // artículo acaba con dos y el validador lo rechaza.
+    errors.push('el outline no debe incluir «Preguntas frecuentes»: esa sección la construye el sistema');
+  }
+  if (outline.length > 0 && !outline.some((x) => x.h3.length > 0)) {
+    errors.push('el outline no propone ningún H3 dentro de sus secciones');
+  }
+
+  const urlsPermitidas = opciones.urlsPermitidas;
+  const interlinks = (Array.isArray(o.interlinks) ? o.interlinks : [])
+    .map((l) => {
+      if (typeof l !== 'object' || l === null) return null;
+      const anchor = (l as Record<string, unknown>).anchor;
+      const url = (l as Record<string, unknown>).url;
+      const motivo = (l as Record<string, unknown>).motivo;
+      if (typeof anchor !== 'string' || anchor.trim() === '' || typeof url !== 'string' || url.trim() === '') return null;
+      return { anchor: anchor.trim(), url: url.trim(), motivo: typeof motivo === 'string' ? motivo : '' };
+    })
+    .filter((x): x is BriefInterlink => x !== null);
+
+  // Un enlace interno inventado no es un enlace: rompe la navegación del blog.
+  if (urlsPermitidas && urlsPermitidas.size > 0) {
+    const fuera = interlinks.filter((l) => !urlsPermitidas.has(l.url));
+    if (fuera.length > 0) {
+      errors.push(`interlinks fuera de la lista de URLs reales: ${fuera.map((l) => l.url).join(', ')}`);
+    }
+    if (interlinks.length < 2) errors.push(`faltan interlinks: 2 como mínimo (hay ${interlinks.length})`);
+  }
+
+  const productosComparados = asStringArray(o.productosComparados).map((p) => p.trim()).filter((p) => p !== '');
+  if (opciones.comparativa) {
+    if (productosComparados.length < 2) errors.push('una comparativa necesita al menos 2 productos en «productosComparados»');
+    if (productosComparados.length > 4) errors.push('una comparativa no debe listar más de 4 productos');
+  }
 
   if (errors.length > 0) return { rejectedClaims, errors };
 
@@ -253,6 +334,8 @@ export function validateBrief(
       risks: asStringArray(o.risks),
       kpis: asStringArray(o.kpis),
       outline,
+      productosComparados,
+      interlinks,
       faqs: asStringArray(o.faqs),
       leadMagnet: typeof o.leadMagnet === 'string' && o.leadMagnet.trim() !== '' ? o.leadMagnet : null,
       missingData: asStringArray(o.missingData),
@@ -294,13 +377,20 @@ export async function generateBrief(
   alert: ScoredAlert,
   market: Market,
   completer: Completer = complete,
+  opciones: { urlsInternas?: Array<{ url: string; title: string }>; comparativa?: boolean } = {},
 ): Promise<BriefResult> {
   const evidence = buildEvidence(alert);
+  // Las únicas URLs internas que el brief puede elegir: las del inventario real
+  // del mercado. Un enlace inventado rompe la navegación del blog.
+  const urlsInternas = (opciones.urlsInternas ?? []).slice(0, 8);
+  const urlsPermitidas = new Set(urlsInternas.map((u) => u.url));
   const validIds = new Set(evidence.map((e) => e.id));
+  const opcionesValidacion = { ...(urlsPermitidas.size > 0 ? { urlsPermitidas } : {}), ...(opciones.comparativa ? { comparativa: true } : {}) };
+  const pedir = (extra = ''): string => `${buildUserPrompt(alert, market, evidence, { urlsInternas, comparativa: opciones.comparativa === true })}${extra}`;
 
   const llm = await completer(cfg, {
     system: SYSTEM,
-    user: buildUserPrompt(alert, market, evidence),
+    user: pedir(),
     // El brief es una decisión estructurada sobre datos que ya vienen dados: no
     // necesita razonamiento extendido. Medido: con razonamiento alto costaba
     // ~5.500 tokens; apagado, ~1.500. Es el 30 % del coste de cada artículo.
@@ -310,34 +400,34 @@ export async function generateBrief(
     maxTokens: 9000,
   });
 
-  if (!llm.ok) return { ok: false, rejectedClaims: [], evidence, llm, error: llm.error };
+  if (!llm.ok) return { ok: false, rejectedClaims: [], avisos: [], evidence, llm, error: llm.error };
 
   const parsed = extractJson(llm.text);
   if (parsed === null) {
     return {
       ok: false,
       rejectedClaims: [],
+      avisos: [],
       evidence,
       llm,
       error: `el modelo no devolvió JSON válido. Inicio de la respuesta: ${llm.text.slice(0, 200).replace(/\s+/g, ' ')}`,
     };
   }
 
-  const { brief, rejectedClaims, errors } = validateBrief(parsed, validIds);
-  if (brief) return { ok: true, brief, rejectedClaims, evidence, llm };
+  const { brief, rejectedClaims, errors } = validateBrief(parsed, validIds, opcionesValidacion);
+  if (brief) return { ok: true, brief, rejectedClaims, avisos: avisosDe(brief), evidence, llm };
 
-  // Un error de etiqueta no justifica perder la corrida: se pide corregir solo
-  // ese campo, una vez. Cualquier otro fallo (afirmaciones sin evidencia) no se
-  // reintenta: volver a preguntar produce otra invención más cara.
-  const soloEtiqueta = errors.length === 1 && /^recommendedType inválido/.test(errors[0] ?? '');
-  if (soloEtiqueta) {
+  // Un error de etiqueta o de estructura no justifica perder la corrida: se pide
+  // corregir solo eso, una vez. Cualquier otro fallo (afirmaciones sin
+  // evidencia) no se reintenta: volver a preguntar produce otra invención más
+  // cara.
+  const corregible = errors.length > 0 && errors.every((e) => /^recommendedType inválido|^el outline|^H2 repetidos|^interlinks|^faltan interlinks|^una comparativa/.test(e));
+  if (corregible) {
     const correccion = await completer(cfg, {
       system: SYSTEM,
-      user:
-        `${buildUserPrompt(alert, market, evidence)}\n\n` +
-        'CORRECCIÓN OBLIGATORIA: el campo "recommendedType" debe ser exactamente uno de ' +
-        'INTERVENIR, CREAR_CON_ACTIVO, TECHNICAL_REPAIR o DESCARTAR. ' +
-        'Devuelve el mismo JSON con ese campo corregido y nada más cambiado.',
+      user: pedir(
+        `\n\nCORRECCIÓN OBLIGATORIA (devuelve el mismo JSON, cambiando solo lo que falla):\n- ${errors.join('\n- ')}`,
+      ),
       level: 'low',
       json: true,
       temperature: 0,
@@ -346,12 +436,22 @@ export async function generateBrief(
     if (correccion.ok) {
       const segundo = extractJson(correccion.text);
       if (segundo !== null) {
-        const r2 = validateBrief(segundo, validIds);
-        if (r2.brief) return { ok: true, brief: r2.brief, rejectedClaims: r2.rejectedClaims, evidence, llm: correccion };
-        return { ok: false, rejectedClaims: r2.rejectedClaims, evidence, llm: correccion, error: r2.errors.join(' | ') };
+        const r2 = validateBrief(segundo, validIds, opcionesValidacion);
+        if (r2.brief) return { ok: true, brief: r2.brief, rejectedClaims: r2.rejectedClaims, avisos: avisosDe(r2.brief), evidence, llm: correccion };
+        return { ok: false, rejectedClaims: r2.rejectedClaims, avisos: [], evidence, llm: correccion, error: r2.errors.join(' | ') };
       }
     }
   }
 
-  return { ok: false, rejectedClaims, evidence, llm, error: errors.join(' | ') };
+  return { ok: false, rejectedClaims, avisos: [], evidence, llm, error: errors.join(' | ') };
+}
+
+/** Lo que cumple el contrato pero conviene dejar dicho en el log. */
+function avisosDe(b: Brief): string[] {
+  const avisos: string[] = [];
+  const largos = b.outline.filter((x) => x.h2.length > 70);
+  if (largos.length > 0) avisos.push(`H2 demasiado largo para el SERP: ${largos.map((x) => `${x.h2} (${x.h2.length})`).join(', ')}`);
+  if (b.outline.length < 4) avisos.push(`outline corto: ${b.outline.length} H2`);
+  if (b.faqs.length < 3) avisos.push(`pocas preguntas frecuentes: ${b.faqs.length}`);
+  return avisos;
 }
