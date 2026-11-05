@@ -998,9 +998,16 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
   // El cuerpo NO se toca: se publica el mismo HTML que está vivo. El postflight
   // compara antes y después y, al ser idéntico, no hay activo que se pueda perder.
   const violacionesPlan = planActual ? validarPlanCumplido(planActual, snapAntes.activos, snapAntes.activos) : [];
+  if (violacionesPlan.length > 0) await fallar('publicación', new Error(violacionesPlan.map((v) => `${v.codigo}: ${v.detalle}`).join(' | ')));
+
+  // Aquí NO se escribe HTML: no hay integridad que proteger. Si el HTML vivo
+  // trae etiquetas desbalanceadas se avisa, pero no bloquea un cambio de título
+  // y meta (bloquearlo dejaría esa URL sin intervenir para siempre, y el cuerpo
+  // no es esta intervención quien lo rompe).
   const integridadViva = revisarHtml(snapAntes.html);
-  const problemas = [...integridadViva.problemas.map((p) => `integridad HTML: ${p}`), ...violacionesPlan.map((v) => `${v.codigo}: ${v.detalle}`)];
-  if (problemas.length > 0) await fallar('publicación', new Error(problemas.join(' | ')));
+  if (!integridadViva.ok) {
+    log(`  aviso: el HTML vivo ya viene desbalanceado (${integridadViva.problemas.join(' · ')}); esta intervención no lo toca`);
+  }
 
   const dirTitulos = join(ROOT, 'data', 'propuestas', `${marketId}-${snapAntes.slug}`);
   mkdirSync(dirTitulos, { recursive: true });
