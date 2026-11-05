@@ -27,6 +27,8 @@ import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/p
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { esTemaComparativo } from '../src/jobs/completitud.ts';
+import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
+import { generateTitleMeta } from '../src/llm/titulos.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
@@ -958,6 +960,114 @@ if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url)
   } else {
     await fallar('contenido', new Error('no se pudo leer la entrada viva: sin BEFORE no hay plan de edición'));
   }
+}
+
+// ── Alcance: la hipótesis decide cuánto se toca ────────────────────────────
+const cambioMinimo = efecto.hipotesis?.cambioMinimo ?? '';
+const alcance = alcanceDeIntervencion(cambioMinimo);
+log(`alcance: ${alcance}${cambioMinimo ? ` · ${cambioMinimo}` : ' · sin cambio declarado'}`);
+
+// MINIMAL = solo el fragmento que se ve en Google (título y meta). Reescribir el
+// cuerpo cambia tablas y listas que el plan pedía conservar; el gate de
+// preservación lo bloquea y el artículo se pagó para nada (5-nov: 110/100 de
+// SEO, 5 bloques protegidos fuera del plan, cero escrituras).
+if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
+  const titulos = await generateTitleMeta(cfgLlm, {
+    consulta: elegida.c.query,
+    tituloActual: snapAntes.title,
+    mercado: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
+    fragmento: snapAntes.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+  });
+  if (titulos.llm?.usage) {
+    const u = titulos.llm.usage;
+    log(`  título y meta: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens en ${titulos.intentos} intento(s)`);
+    acumularTokens((u.promptTokens ?? 0) + (u.completionTokens ?? 0));
+  }
+  if (!titulos.ok) {
+    await fallar('contenido', new Error(`no se pudo generar un título y una meta válidos: ${titulos.error}`));
+  }
+  const tituloNuevo = titulos.title!;
+  const metaNueva = titulos.metaDescription!;
+
+  // El cuerpo NO se toca: se publica el mismo HTML que está vivo. El postflight
+  // compara antes y después y, al ser idéntico, no hay activo que se pueda perder.
+  const violacionesPlan = planActual ? validarPlanCumplido(planActual, snapAntes.activos, snapAntes.activos) : [];
+  const integridadViva = revisarHtml(snapAntes.html);
+  const problemas = [...integridadViva.problemas.map((p) => `integridad HTML: ${p}`), ...violacionesPlan.map((v) => `${v.codigo}: ${v.detalle}`)];
+  if (problemas.length > 0) await fallar('publicación', new Error(problemas.join(' | ')));
+
+  const dirTitulos = join(ROOT, 'data', 'propuestas', `${marketId}-${snapAntes.slug}`);
+  mkdirSync(dirTitulos, { recursive: true });
+  writeFileSync(
+    join(dirTitulos, 'titulos.json'),
+    JSON.stringify({ antes: { title: snapAntes.title }, despues: { title: tituloNuevo, metaDescription: metaNueva }, consulta: elegida.c.query }, null, 2),
+    'utf8',
+  );
+  log(`  antes: «${snapAntes.title}» (${snapAntes.title.length})`);
+  log(`  ahora: «${tituloNuevo}» (${tituloNuevo.length})`);
+  log(`  meta: ${metaNueva.length} caracteres · cuerpo intacto (${snapAntes.caracteres} caracteres)`);
+
+  const r = await escribirPublicacion({
+    wpCfg,
+    slug: snapAntes.slug,
+    postTypes: market.wpPostTypes ?? ['posts'],
+    modo: 'intervencion',
+    live: {
+      postId: snapAntes.postId ?? 0,
+      url: snapAntes.url,
+      slug: snapAntes.slug,
+      status: 'publish',
+      title: snapAntes.title,
+      html: snapAntes.html,
+      modifiedGmt: snapAntes.modifiedGmt,
+    },
+    html: snapAntes.html,
+    titulo: tituloNuevo,
+    meta: { title: tituloNuevo, description: metaNueva },
+    campos: { titulo: tituloNuevo, extracto: metaNueva, metaTitulo: tituloNuevo, metaDescripcion: metaNueva },
+    ...(planActual ? { plan: planActual } : {}),
+    notificar: avisar,
+  });
+
+  const estadoJob = r.ok ? 'hecho' : 'fallido';
+  job = touch(
+    job,
+    'publicado',
+    {
+      status: estadoJob,
+      decision: elegida.decision,
+      reason: elegida.motivo,
+      result: {
+        alcance,
+        modo: 'titulos',
+        consulta: elegida.c.query,
+        url: snapAntes.url,
+        antes: { title: snapAntes.title },
+        despues: { title: tituloNuevo, metaDescription: metaNueva },
+        tokens: { entrada: titulos.llm?.usage?.promptTokens ?? 0, salida: titulos.llm?.usage?.completionTokens ?? 0 },
+        publicacion: r,
+      },
+      ...(r.ok ? {} : { error: r.error ?? 'la publicación no devolvió POSTFLIGHT_PASS' }),
+    },
+    new Date(),
+  );
+  state.jobs[job.id] = job;
+  saveState(STATE_PATH, state);
+
+  log(r.ok ? `publicado (título y meta): ${r.link ?? snapAntes.url}` : `publicación FALLÓ: ${r.error}`);
+  await avisar(
+    [
+      `${r.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${estadoJob} · solo título y meta`,
+      '',
+      `«${snapAntes.title}»`,
+      `→ «${tituloNuevo}»`,
+      `${metaNueva}`,
+      '',
+      `${snapAntes.url}`,
+      `Alcance: MINIMAL (cuerpo intacto) · ${titulos.llm?.usage ? `${(titulos.llm.usage.promptTokens ?? 0) + (titulos.llm.usage.completionTokens ?? 0)} tokens` : 'sin gasto'}`,
+    ].join('\n'),
+  );
+  process.exit(r.ok ? 0 : 1);
 }
 
 // ── Autorreparación: generar → evaluar → corregir SOLO lo que falta ────────
