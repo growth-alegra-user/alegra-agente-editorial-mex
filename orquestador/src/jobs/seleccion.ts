@@ -113,7 +113,11 @@ export type ConfigSeleccion = {
 };
 
 export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
-  cooldownDias: 15,
+  // 45 días, no 15: una intervención necesita tiempo para posicionar. Volver a
+  // tocar la misma URL antes de que Google la reindexe y reasigne posiciones
+  // mide ruido y quema el trabajo anterior. A los 45 días, si el KPI no se
+  // movió, el caso no es «reintervenir»: es auditar por qué no movió.
+  cooldownDias: 45,
   // Calibrados sobre lo que la escala puede alcanzar hoy sin señales de negocio
   // ni AEO (máximo realista 65). Un umbral por encima del máximo no filtra:
   // paraliza.
@@ -124,6 +128,27 @@ export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
   volumenMinimoAhrefs: 500,
   usarVolumenAhrefs: false,
 };
+
+/**
+ * CTR y posición de la PÁGINA: suma de sus consultas. Es lo que decide si una
+ * intervención anterior sirvió, no el promedio de una consulta suelta.
+ */
+export function ctrDePagina(p: PerfilUrl): { impresiones: number; clics: number; ctr: number; posicion: number } {
+  let impresiones = 0;
+  let clics = 0;
+  let ponderada = 0;
+  for (const c of p.consultas) {
+    impresiones += c.impressions;
+    clics += c.clicks;
+    ponderada += c.position * c.impressions;
+  }
+  return {
+    impresiones,
+    clics,
+    ctr: impresiones > 0 ? clics / impresiones : 0,
+    posicion: impresiones > 0 ? ponderada / impresiones : 0,
+  };
+}
 
 /** CTR esperado por posición: contexto, nunca un 1,04 % aislado. */
 export function ctrEsperado(posicion: number): number {
@@ -271,8 +296,8 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
       cambioMinimo: `reescribir el title y la meta descripción de esta URL para la consulta «${objetivo.query}»`,
       porQue: `la posición ${objetivo.position.toFixed(1)} ya está ganada: las impresiones no se convierten por la promesa del resultado, no por falta de contenido`,
       noTocar: ['URL', 'slug', 'cuerpo del artículo'],
-      kpi: `CTR de la URL para «${objetivo.query}» a 28 días (objetivo ≥ ${(esperado * 100).toFixed(1)} %)`,
-      revisionDias: 15,
+      kpi: `CTR de la URL para «${objetivo.query}» a 45 días (objetivo ≥ ${(esperado * 100).toFixed(1)} %)`,
+      revisionDias: 45,
     };
   }
 
@@ -284,8 +309,8 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
       cambioMinimo: `reescribir el title y la meta descripción para «${objetivo.query}» y reforzar esa consulta en el primer párrafo`,
       porQue: `hay demanda comprobada en el mercado y la página no la está captando`,
       noTocar: ['URL', 'slug', 'resto del cuerpo'],
-      kpi: `clics de la URL para «${objetivo.query}» a 28 días`,
-      revisionDias: 15,
+      kpi: `clics de la URL para «${objetivo.query}» a 45 días`,
+      revisionDias: 45,
     };
   }
 
@@ -328,14 +353,29 @@ export function evaluarUrl(
   }
 
   const ultimo = perfil.ultimaIntervencion ?? intervenidas.get(perfil.url);
-  if (ultimo) {
-    const dias = diasDesde(ultimo, hoy);
-    if (dias < cfg.cooldownDias) {
+  const diasDesdeUltima = ultimo ? diasDesde(ultimo, hoy) : null;
+  if (diasDesdeUltima !== null && diasDesdeUltima < cfg.cooldownDias) {
+    return {
+      estado: 'DEFERRED_BY_COOLDOWN',
+      url: perfil.url,
+      esperaDias: cfg.cooldownDias - diasDesdeUltima,
+      motivo: `intervenida hace ${diasDesdeUltima} días: se deja posicionar (${cfg.cooldownDias - diasDesdeUltima} días más)`,
+    };
+  }
+
+  // Ya pasó el plazo y la página sigue sin recibir clics para su posición.
+  // Reintervenir sería apostar a la misma hipótesis que no funcionó: el caso es
+  // de auditoría (página, SERP y snippet) antes de volver a escribir.
+  if (diasDesdeUltima !== null) {
+    const pagina = ctrDePagina(perfil);
+    if (pagina.impresiones >= cfg.impresionesMinimas && pagina.ctr < ctrEsperado(pagina.posicion) * 0.4) {
       return {
-        estado: 'DEFERRED_BY_COOLDOWN',
+        estado: 'AUDIT_REQUIRED',
         url: perfil.url,
-        esperaDias: cfg.cooldownDias - dias,
-        motivo: `intervenida hace ${dias} días`,
+        motivo:
+          `intervenida hace ${diasDesdeUltima} días y el CTR sigue en ${(pagina.ctr * 100).toFixed(2)} % ` +
+          `para posición ${pagina.posicion.toFixed(1)} (esperado ≈ ${(ctrEsperado(pagina.posicion) * 100).toFixed(1)} %): ` +
+          'auditar página, SERP y snippet antes de volver a tocar',
       };
     }
   }
