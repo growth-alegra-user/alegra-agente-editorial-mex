@@ -24,7 +24,7 @@ import {
   type ValidationResult,
 } from './seo.ts';
 import { checkCompleteness, type CompletenessResult } from './completeness.ts';
-import { esAprobado, puntuarSeo, type PuntajeSeo } from './rankmath-score.ts';
+import { bloqueantesDe, esAprobado, puntuarSeo, type PuntajeSeo } from './rankmath-score.ts';
 import {
   aeoEstructural,
   clasificarTipoEditorial,
@@ -162,7 +162,13 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
           {
             id: 'seo_score',
             nivel: 'MUST_COVER',
-            descripcion: `puntuación SEO ${seo.total}/100 (mínimo ${minimoSeo}); falla ${seo.fallidos.map((f) => f.id).join(', ')}`,
+            descripcion: (() => {
+              const bloqueantes = bloqueantesDe(seo);
+              const detalle = bloqueantes.length > 0
+                ? `bloqueante: ${bloqueantes.map((f) => `${f.id} (${f.detalle})`).join(', ')}`
+                : `falla ${seo.fallidos.map((f) => f.id).join(', ')}`;
+              return `puntuación SEO ${seo.total}/100 (mínimo ${minimoSeo}); ${detalle}`;
+            })(),
           },
         ]
       : []),

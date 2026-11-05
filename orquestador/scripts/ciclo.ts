@@ -22,7 +22,7 @@ import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/
 import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
-import { esAprobado } from '../src/drafts/rankmath-score.ts';
+import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
@@ -1341,7 +1341,11 @@ if (!evaluacion.ok) for (const e of evaluacion.errores) log(`   ✖ ${e}`);
 // Rank Math no expone su nota por la API: la paridad la calcula evaluarArticulo
 // sobre el mismo HTML que se publica, con el mínimo como puerta del bucle.
 const puntaje = evaluacion.seo;
-log(`Rank Math (paridad): ${puntaje?.total ?? 0}/100 · mínimo ${MINIMO_SEO} · ${puntaje && esAprobado(puntaje, MINIMO_SEO) ? 'OK' : 'INSUFICIENTE'}`);
+const bloqueantesSeo = puntaje ? bloqueantesDe(puntaje) : [];
+log(
+  `Rank Math (paridad): ${puntaje?.total ?? 0}/100 · mínimo ${MINIMO_SEO} · ${puntaje && esAprobado(puntaje, MINIMO_SEO) ? 'OK' : 'INSUFICIENTE'}` +
+    (bloqueantesSeo.length > 0 ? ` · bloqueante: ${bloqueantesSeo.map((f) => `${f.id} (${f.detalle})`).join(' · ')}` : ''),
+);
 if (puntaje && puntaje.fallidos.length > 0) {
   log(`   falla: ${puntaje.fallidos.map((f) => `${f.id} (${f.detalle})`).join(' · ')}`);
 }

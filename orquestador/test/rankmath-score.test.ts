@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { puntuarSeo, esAprobado } from '../src/drafts/rankmath-score.ts';
+import { puntuarSeo, esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
 
 const cuerpo = (palabras: number): string => `<p>${'texto de relleno '.repeat(Math.ceil(palabras / 3))}</p>`;
 
@@ -8,7 +8,7 @@ const bueno = {
   html: [
     '<p>El certifica es la herramienta del SAT para validar la e.firma.</p>',
     '<h2>Que es certifica y para que sirve</h2>',
-    '<p>Certifica permite descargar la constancia de situación fiscal.</p>',
+    '<p>Que es certifica y para que sirve: permite descargar la constancia de situación fiscal.</p>',
     '<table><tr><td>a</td></tr></table>',
     '<h2>Como se instala</h2><h3>Requisitos</h3>',
     '<h2>Errores frecuentes</h2>',
@@ -64,4 +64,24 @@ test('la puntuación es auditable: cada chequeo dice qué falta', () => {
     assert.ok(c.puntos >= 0);
   }
   assert.equal(p.maximo, 100);
+});
+
+test('una densidad fuera de rango bloquea aunque la nota supere el mínimo', () => {
+  // El caso que se publicó como «104/100 · OK» con la línea «falla: densidad».
+  const p = puntuarSeo({
+    ...bueno,
+    html: `${bueno.html}<p>${'que es certifica '.repeat(10)}</p>`,
+    palabras: 980,
+  });
+  assert.ok(p.total >= 76, `la nota debería seguir siendo alta: ${p.total}`);
+  assert.ok(p.fallidos.some((f) => f.id === 'densidad'), p.fallidos.map((f) => f.id).join(','));
+  assert.equal(esAprobado(p), false);
+  assert.deepEqual(bloqueantesDe(p).map((f) => f.id), ['densidad']);
+});
+
+test('un fallo que no es bloqueante no tumba una nota aprobada', () => {
+  // Sin H3 y sin enlaces externos: son avisos, no defectos de publicación.
+  const p = puntuarSeo({ ...bueno, html: bueno.html.replace('<h3>Requisitos</h3>', '') });
+  assert.ok(p.fallidos.some((f) => f.id === 'h3_presentes'));
+  assert.equal(esAprobado(p), true, `no debería bloquear: ${p.total}`);
 });
