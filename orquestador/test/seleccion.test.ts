@@ -168,7 +168,8 @@ test('13. una intervención pendiente de medición no se repite', () => {
 
   const reciente = evaluarUrl(perfil(), HOY, CONFIG_POR_DEFECTO, new Map([[IE, hace(3)]]));
   assert.equal(reciente.estado, 'DEFERRED_BY_COOLDOWN');
-  assert.equal(reciente.esperaDias, 12);
+  // 45 días de enfriamiento: 3 ya pasaron.
+  assert.equal(reciente.esperaDias, 42);
 });
 
 test('14. la hipótesis genérica de refrescar es rechazada', () => {

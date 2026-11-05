@@ -30,6 +30,7 @@ el ciclo es un trabajo que arranca, produce y muere. Los tres leen y escriben
 LITELLM_BASE_URL            LITELLM_API_KEY        EDITORIAL_MODEL_ALIAS
 EDITORIAL_MODEL_ALIAS_ARTICULO                     AHREFS_API_TOKEN
 EDITORIAL_MODEL_ALIAS_REPARACION                   EDITORIAL_REPARACION_INTENTOS
+EDITORIAL_COOLDOWN_DIAS     EDITORIAL_MINIMO_SEO   EDITORIAL_TOKENS_DIA
 GSC_SA_PATH                 WP_USER                WP_APP_PASSWORD
 GCHAT_WEBHOOK_URL           APP_SECRET             APPROVAL_BASE_URL
 APPROVAL_ACTOR              DATABASE_URL           REDIS_URL
@@ -43,6 +44,23 @@ bucle `generar → evaluar → reparar`; `1` lo apaga.
 `EDITORIAL_MODEL_ALIAS_TITULOS` (por defecto el de reparación, o `alegra-fast`)
 es el alias de la intervención mínima: cuando la hipótesis es de CTR solo se
 reescriben título y meta, con una llamada corta y sin tocar el cuerpo.
+`EDITORIAL_COOLDOWN_DIAS` (por defecto **45**) son los días que una URL queda
+intocable después de intervenirla: una página necesita reindexarse y reposicionar
+antes de que medirla diga algo. Al vencer el plazo, si el CTR sigue muy por
+debajo de lo esperado para su posición, la URL no se vuelve a intervenir: pasa a
+`AUDIT_REQUIRED` (auditar página, SERP y snippet antes de escribir).
+
+### Saber si el cron corrió
+
+Cada corrida deja un latido en `data/estado/corridas/<mercado>.json` (inicio,
+disparador `cron` o `manual`, fin, resultado y último paso) y una línea en
+`data/estado/corridas.log`. Una Scheduled Task que falla no avisa: si quieres
+comprobar que el disparador automático funciona, mira ese archivo.
+
+```
+cat /app/data/estado/corridas/mx.json
+tail -5 /app/data/estado/corridas.log
+```
 
 ### El volumen de `/app/data` no es opcional
 
@@ -50,7 +68,7 @@ El contenedor se recrea en cada despliegue: **sin un volumen persistente en
 `/app/data` se pierde todo** lo que hace valiosa una corrida:
 
 - el estado de los trabajos (`data/estado`), que es lo que evita repetir trabajo
-  y lo que sostiene el reloj de 15 días por URL;
+  y lo que sostiene el reloj de 45 días por URL;
 - los **respaldos antes de tocar una entrada** (`data/intervenciones`): sin ellos
   no hay vuelta atrás;
 - el contador de tokens del día;

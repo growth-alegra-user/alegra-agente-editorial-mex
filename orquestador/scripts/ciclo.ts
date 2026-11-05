@@ -30,6 +30,7 @@ import { esTemaComparativo } from '../src/jobs/completitud.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
 import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
+import { disparadorDe, registrarFin, registrarInicio } from '../src/jobs/latido.ts';
 import { fetchRevisions } from '../src/drafts/intervene.ts';
 import { generateSeccion } from '../src/llm/seccion.ts';
 import { generateTitleMeta } from '../src/llm/titulos.ts';
@@ -139,6 +140,25 @@ if (flag('limpiar') && existsSync(STATE_PATH)) rmSync(STATE_PATH);
 // sobre lo ya producido en este mercado.
 const state: State = loadState(STATE_PATH);
 
+// Latido: deja constancia de cada corrida (cuándo, quién la lanzó, cómo acabó).
+// El cron de Coolify no avisa cuando falla y un mes en silencio se confunde con
+// «no había nada que hacer».
+const ARCHIVO_LATIDO = join(ROOT, 'data', 'estado', 'corridas', `${marketId}.json`);
+const HISTORIAL_CORRIDAS = join(ROOT, 'data', 'estado', 'corridas.log');
+const DISPARADOR = disparadorDe(Boolean(process.stdout.isTTY));
+let pasoActual = 'inicio';
+registrarInicio(ARCHIVO_LATIDO, { market: marketId, disparador: DISPARADOR });
+process.on('exit', (codigo) => {
+  try {
+    // El último paso conocido es lo que dice dónde se quedó la corrida; el job
+    // lo lleva actualizado en cada `touch`.
+    const paso = pasoActual !== 'inicio' ? pasoActual : (job?.step ?? 'inicio');
+    registrarFin(ARCHIVO_LATIDO, HISTORIAL_CORRIDAS, codigo === 0 ? 'ok' : 'fallido', paso);
+  } catch {
+    /* el latido nunca tumba una corrida */
+  }
+});
+
 const { markets } = loadMarkets('config/markets');
 const market = getMarket(markets, marketId);
 // En modo offline no se llama a nadie: no se exige la clave del gateway.
@@ -153,6 +173,7 @@ const cfgArticulo: LlmConfig = {
 };
 
 const log = (m: string): void => console.log(m);
+log(`disparador: ${DISPARADOR}${DISPARADOR === 'cron' ? ' (sin terminal: Scheduled Task)' : ' (terminal interactiva)'}`);
 
 // Aviso al chat. Nunca puede tumbar una corrida: si el webhook falla, se
 // registra en consola y el trabajo sigue su curso.
@@ -375,7 +396,10 @@ const idDe = (o: { decision: string; c: { query: string } }) =>
 // Una URL intervenida no se vuelve a tocar en 15 días: hay que dejar que Google
 // reevalúe el cambio. Sin esta espera, cada corrida reescribía la misma entrada
 // y el rendimiento no se podía medir.
-const ENFRIAMIENTO_DIAS = 15;
+// Días que se deja vivir una URL después de intervenirla. 45 por decisión
+// editorial: una página necesita reindexarse y reposicionar antes de que valga
+// la pena medirla, y volver antes solo mide el ruido de la transición.
+const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 45));
 const ultimaIntervencion = new Map<string, string>();
 for (const j of Object.values(state.jobs)) {
   if (j.kind !== 'intervencion' || j.status !== 'hecho') continue;
@@ -487,7 +511,7 @@ const perfiles = resolverCanibalizacion(marcarCanibalizacion(
 // Configuración editorial del mercado: umbrales, mínimo de evidencia y si se
 // admite el volumen de Ahrefs cuando GSC no llega (Venezuela).
 const editorial = (market as unknown as { editorial?: Partial<typeof CONFIG_POR_DEFECTO> }).editorial ?? {};
-const cfgSel = { ...CONFIG_POR_DEFECTO, ...editorial };
+const cfgSel = { ...CONFIG_POR_DEFECTO, ...editorial, cooldownDias: ENFRIAMIENTO_DIAS };
 for (const p of perfiles) {
   const vols = p.consultas.map((c) => volumenes.get(c.query.toLowerCase()) ?? 0);
   const maximo = vols.reduce((a, b) => Math.max(a, b), 0);
@@ -557,8 +581,8 @@ if (urlObjetivo) {
             cambioMinimo: 'title y meta descripción de esta URL',
             porQue: `la URL ya recibe ${ev.impresiones.toLocaleString('es-MX')} impresiones y deja ${pot} clics/mes sobre la mesa`,
             noTocar: ['contenido del artículo', 'tablas', 'imágenes', 'enlaces internos'],
-            kpi: `CTR de la URL a 28 días (objetivo ≥ 3 %)`,
-            revisionDias: 15,
+            kpi: `CTR de la URL a 45 días (objetivo ≥ 3 %)`,
+            revisionDias: 45,
           },
         } as unknown as typeof d;
       }
@@ -684,6 +708,7 @@ state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
 
 const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido'): Promise<never> => {
+  pasoActual = `falló en ${paso}: ${err.message}`;
   const j = touch(job, paso, { status: estado, error: err.message, reason: 'tarea no completada' }, new Date());
   state.jobs[j.id] = j;
   saveState(STATE_PATH, state);
