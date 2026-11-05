@@ -51,7 +51,9 @@ function adaptadoresReales(e: {
     async escribir(postId, html, meta) {
       const campos = { ...e.campos, ...(e.sinContenido ? {} : { html }), ...(meta?.title ? { metaTitulo: meta.title } : {}) };
       const r = e.modo === 'nuevo' ? await crearEntrada(e.wpCfg, campos as never) : await actualizarEntrada(e.wpCfg, postId, campos as never);
-      return r.ok ? { ok: true } : { ok: false, ...(r.error ? { error: r.error } : {}) };
+      return r.ok
+        ? { ok: true, ...(r.postId ? { postId: r.postId } : {}), ...(r.link ? { link: r.link } : {}) }
+        : { ok: false, ...(r.error ? { error: r.error } : {}) };
     },
     async restaurar(snap) {
       const r = await actualizarEntrada(e.wpCfg, snap.postId, { titulo: snap.title, html: snap.html } as never);
@@ -155,12 +157,14 @@ export async function escribirPublicacion(e: {
   });
 
   const ok = r.estado === 'POSTFLIGHT_PASS';
+  const postIdFinal = r.postId ?? antes.postId;
+  const linkFinal = r.link ?? antes.url;
   return {
     ok,
     estado: r.estado,
     modo: e.modo,
-    ...(antes.postId ? { postId: antes.postId } : {}),
-    ...(ok && antes.url ? { link: antes.url } : {}),
+    ...(postIdFinal ? { postId: postIdFinal } : {}),
+    ...(ok && linkFinal ? { link: linkFinal } : {}),
     ...(ok ? {} : { error: `${r.estado}: ${r.detalle[0] ?? 'sin detalle'}` }),
     metricas: r.metricas,
     detalle: r.detalle,

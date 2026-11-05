@@ -40,13 +40,13 @@ type Falso = {
 
 function falso(e: { inicial?: Snapshot; escribe?: (html: string) => Snapshot | null | Promise<Snapshot | null>; fallaRestaurar?: boolean } = {}): Falso {
   const base = e.inicial ?? snap();
-  const estado = { html: base.html, modifiedGmt: base.modifiedGmt, title: base.title, slug: base.slug };
+  const estado = { html: base.html, modifiedGmt: base.modifiedGmt, title: base.title, slug: base.slug, postId: base.postId };
   const cuenta = { lecturas: 0, escrituras: 0, restauraciones: 0, borradores: 0, notificaciones: 0 };
 
   const ad: Adaptadores = {
     async leer() {
       cuenta.lecturas += 1;
-      return snap({ html: estado.html, modifiedGmt: estado.modifiedGmt, title: estado.title, slug: estado.slug });
+      return snap({ html: estado.html, modifiedGmt: estado.modifiedGmt, title: estado.title, slug: estado.slug, postId: estado.postId });
     },
     async escribir(_id, html) {
       cuenta.escrituras += 1;
@@ -56,7 +56,9 @@ function falso(e: { inicial?: Snapshot; escribe?: (html: string) => Snapshot | n
       estado.modifiedGmt = r.modifiedGmt;
       estado.title = r.title;
       estado.slug = r.slug;
-      return { ok: true };
+      estado.postId = r.postId;
+      // Como WordPress: la creación devuelve el id de la entrada nueva.
+      return { ok: true, ...(r.postId ? { postId: r.postId } : {}), ...(r.url ? { link: r.url } : {}) };
     },
     async restaurar(s) {
       cuenta.restauraciones += 1;
@@ -250,4 +252,7 @@ test('una entrada NUEVA que conserva todo pasa el postflight', async () => {
     nuevo: true,
   });
   assert.equal(r.estado, 'POSTFLIGHT_PASS', r.detalle.join(' | '));
+  // El id de la entrada nueva no existe en el BEFORE: lo aporta leer después de
+  // escribir. Sin él, el ciclo publicaba y registraba `id undefined`.
+  assert.equal(r.postId, 999);
 });
