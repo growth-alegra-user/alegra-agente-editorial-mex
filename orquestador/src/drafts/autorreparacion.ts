@@ -4,7 +4,7 @@
  */
 
 export type Falta = { id: string; nivel: string; descripcion?: string };
-export type Intento = { n: number; error: string[]; tokens?: number };
+export type Intento = { n: number; error: string[]; tokens?: number; modelo?: 'principal' | 'barato' };
 
 export type OpcionesReparacion = {
   /** Fallos bloqueantes del primer intento. */
@@ -25,17 +25,32 @@ const NIVEL: Record<string, string> = {
   CONDITIONAL: 'si aplica',
 };
 
+const PESO: Record<string, number> = { MUST_COVER: 0, SHOULD_COVER: 1, CONDITIONAL: 2 };
+
 /**
  * Instrucción que recibe el modelo en el segundo intento. Es deliberadamente
  * corta: describe sólo lo que falta y prohíbe reescribir lo que ya funciona.
+ * Los MUST_COVER van primero y se declaran bloqueantes: son los que impiden
+ * publicar, y mezclarlos con los recomendados hace que el modelo reparta
+ * esfuerzo donde no cambia la decisión.
  */
 export function instruccionReparacion(o: OpcionesReparacion): string {
-  const faltan = o.faltantes.map((f) => `- ${f.id} (${NIVEL[f.nivel] ?? f.nivel})${f.descripcion ? `: ${f.descripcion}` : ''}`);
+  const faltan = [...o.faltantes]
+    .sort((a, b) => (PESO[a.nivel] ?? 9) - (PESO[b.nivel] ?? 9))
+    .map((f) => `- ${f.id} (${NIVEL[f.nivel] ?? f.nivel})${f.descripcion ? `: ${f.descripcion}` : ''}`);
+  const obligatorios = o.faltantes.filter((f) => f.nivel === 'MUST_COVER');
   const errores = (o.errores ?? []).map((e) => `- ${e}`);
   const protegidos = o.protegidos ?? [];
   return [
     'CORRECCIÓN PUNTUAL — el artículo ya está escrito y NO se reescribe.',
     '',
+    ...(obligatorios.length > 0
+      ? [
+          `BLOQUEANTES (${obligatorios.length}): sin estos el artículo no se publica.`,
+          ...obligatorios.map((f) => `- ${f.id}${f.descripcion ? `: ${f.descripcion}` : ''}`),
+          '',
+        ]
+      : []),
     'Falta cubrir:',
     ...faltan,
     ...(errores.length > 0 ? ['', 'Corrige también:', ...errores] : []),
@@ -43,7 +58,7 @@ export function instruccionReparacion(o: OpcionesReparacion): string {
     'Cómo hacerlo:',
     '- Añade o ajusta únicamente las secciones necesarias para cubrir lo que falta.',
     '- Conserva el resto del artículo tal como está: títulos, tablas, listas, ejemplos y enlaces.',
-    '- Cada dato nuevo debe apoyarse en una fuente oficial del mercado y decir su vigencia.',
+    '- Cada dato nuevo debe apoyarse en una fuente verificable (el portal oficial del mercado o, en una comparativa, la página del producto) y decir su vigencia.',
     ...(protegidos.length > 0 ? ['', 'No toques estos bloques:', ...protegidos.map((p) => `- ${p}`)] : []),
     '',
     'Devuelve el artículo completo con la corrección integrada, sin comentarios.',
@@ -101,6 +116,7 @@ export async function repararHastaAprobar<T>(e: {
     intentos.push({
       n,
       error: [...(v.faltantes ?? []).map((f) => f.id), ...(v.errores ?? [])],
+      modelo,
     });
     if (v.ok) {
       return { ok: true, valor: ultimo, intentos, agotado: false, motivo: `aprobado en el intento ${n}` };

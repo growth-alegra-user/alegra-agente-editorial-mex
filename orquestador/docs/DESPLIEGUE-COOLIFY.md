@@ -29,10 +29,17 @@ el ciclo es un trabajo que arranca, produce y muere. Los tres leen y escriben
 ```
 LITELLM_BASE_URL            LITELLM_API_KEY        EDITORIAL_MODEL_ALIAS
 EDITORIAL_MODEL_ALIAS_ARTICULO                     AHREFS_API_TOKEN
+EDITORIAL_MODEL_ALIAS_REPARACION                   EDITORIAL_REPARACION_INTENTOS
 GSC_SA_PATH                 WP_USER                WP_APP_PASSWORD
 GCHAT_WEBHOOK_URL           APP_SECRET             APPROVAL_BASE_URL
 APPROVAL_ACTOR              DATABASE_URL           REDIS_URL
 ```
+
+`EDITORIAL_MODEL_ALIAS_REPARACION` (por defecto `alegra-fast`) es el alias del
+**último** intento de redacción: los dos primeros escriben y corrigen con el
+alias del artículo, el tercero solo corrige los bloques que faltan.
+`EDITORIAL_REPARACION_INTENTOS` (por defecto 3) es el número de intentos del
+bucle `generar → evaluar → reparar`; `1` lo apaga.
 
 Fuentes de datos del agente: **Ahrefs** (volumen, dificultad, SERP) y **Search
 Console** (clics, impresiones, posición). DataForSEO se retiró por completo: no

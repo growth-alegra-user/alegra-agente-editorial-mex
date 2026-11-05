@@ -12,6 +12,7 @@ import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
 import { renderDraft, type DraftContent } from './render.ts';
 import { checkCompleteness, classifyShape } from './completeness.ts';
+import { esTemaComparativo } from '../jobs/completitud.ts';
 import { INSTRUCCIONES_MD, markdownToDraft, parseHybrid } from './markdown.ts';
 import { validateDraft, type MarketScope, type SeoRules, DEFAULT_RULES, type ValidationResult, countWords, extractHeadings, countKeyword } from './seo.ts';
 import { slugOfUrl } from './plan.ts';
@@ -124,13 +125,27 @@ export type DraftRequest = {
    */
   baseline?: { title: string; words: number; h2: number; h3: number; excerpt: string };
   rules?: SeoRules;
+  /**
+   * Instrucción quirúrgica de reparación: solo los bloques que faltan. La
+   * escribe el bucle de autorreparación; nunca pide reescribir el artículo.
+   */
+  correccion?: string;
+  /**
+   * Llamadas al modelo que hace esta generación. El ciclo de reparación pone 1:
+   * el reintento lo decide él, para poder cambiar de alias en el último.
+   */
+  intentosMaximos?: number;
 };
 
 export function marketScope(market: Market): MarketScope {
   return { host: market.host, pathPrefix: market.basePath };
 }
 
-function buildUserPrompt(req: DraftRequest): string {
+/**
+ * Prompt del redactor. Se exporta para poder probar que pide lo mismo que mide
+ * el validador (una comparativa exige enlaces de producto, no fuente oficial).
+ */
+export function buildUserPrompt(req: DraftRequest): string {
   const { market, alert } = req;
   const lines: string[] = [];
 
@@ -191,6 +206,24 @@ function buildUserPrompt(req: DraftRequest): string {
     lines.push('');
   }
 
+  // En una comparativa la evidencia son las páginas de los productos, no un
+  // portal oficial del ramo (que además no existe). Si el prompt pide fuente
+  // oficial y la matriz pide enlaces de producto, el artículo falla siempre.
+  const tema = `${alert.demand?.primaryQuery ?? ''} ${slugOfUrl(alert.url)}`;
+  if (esTemaComparativo(tema)) {
+    lines.push('TIPO DE CONTENIDO: COMPARATIVA (lo verifica el gate de completitud)');
+    lines.push('- Compara dos o más productos o servicios; NO es una guía fiscal.');
+    lines.push('- OBLIGATORIO: una tabla comparativa con criterios explícitos (precio, funciones, soporte, país).');
+    lines.push('- OBLIGATORIO: enlaza al menos DOS páginas de producto (los sitios de los productos comparados), con su nombre como ancla.');
+    lines.push('- NO busques ni cites una fuente oficial del Estado: en una comparativa de software esa fuente no existe y no se exige.');
+    lines.push('');
+  }
+
+  if (req.correccion) {
+    lines.push(req.correccion);
+    lines.push('');
+  }
+
   lines.push('Escribe el artículo completo siguiendo el contrato JSON.');
   return lines.join('\n');
 }
@@ -245,13 +278,20 @@ ${req.planTexto}`;
   }
   if (formatoMd) user = `${user}\n${INSTRUCCIONES_MD}`;
   let ultimoError = '';
+  // El bucle de reparación del ciclo manda 1: el reintento lo decide él y el
+  // último intento cambia de alias. Con más de 1 se multiplican las llamadas
+  // (2 internas × 3 externas) y se paga el artículo tres veces.
+  const maxIntentos = Math.max(1, req.intentosMaximos ?? MAX_INTENTOS_REDACCION);
+  let ultimoContenido: DraftContent | undefined;
+  let ultimoHtml: string | undefined;
+  let ultimaValidacion: ValidationResult | undefined;
 
-  for (let intento = 1; intento <= MAX_INTENTOS_REDACCION; intento += 1) {
+  for (let intento = 1; intento <= maxIntentos; intento += 1) {
     // El alias de este gateway razona antes de escribir: con un techo bajo se
     // gasta todo el presupuesto pensando y devuelve el JSON cortado o vacío
     // (finish=length). El techo debe cubrir razonamiento + artículo.
     const t0 = Date.now();
-    console.log(`  intento ${intento}/${MAX_INTENTOS_REDACCION} · pidiendo el artículo al modelo…`);
+    console.log(`  intento ${intento}/${maxIntentos} · pidiendo el artículo al modelo…`);
     const latido = setInterval(() => {
       console.log(`  · esperando al modelo (${Math.round((Date.now() - t0) / 1000)} s)`);
     }, 20000);
@@ -398,6 +438,9 @@ ${req.planTexto}`;
       }
     }
     const validation = validateDraft(html, parsed, scope, rules);
+    ultimoContenido = parsed;
+    ultimoHtml = html;
+    ultimaValidacion = validation;
 
     // Completitud: se exige por estructura según la forma (pilar o satélite),
     // no por número de caracteres. El conteo se informa, no decide.
@@ -448,5 +491,16 @@ Cómo corregir:
 Devuelve el JSON completo, corregido.`;
   }
 
-  return { ok: false, attempts: MAX_INTENTOS_REDACCION, error: ultimoError, llm: llmCalls };
+  // Se devuelve también el último artículo, aunque no haya pasado: el ciclo de
+  // reparación necesita evaluarlo y, si se agotan los intentos, queda el HTML
+  // para guardarlo como borrador en vez de perder lo escrito.
+  return {
+    ok: false,
+    attempts: maxIntentos,
+    error: ultimoError,
+    ...(ultimoContenido ? { content: ultimoContenido } : {}),
+    ...(ultimoHtml ? { html: ultimoHtml } : {}),
+    ...(ultimaValidacion ? { validation: ultimaValidacion } : {}),
+    llm: llmCalls,
+  };
 }
