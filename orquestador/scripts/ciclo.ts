@@ -19,7 +19,16 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/ahrefs.ts';
-import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, motivoParaSaltar, pisablePorPotencial, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
+import {
+  elegirTrabajoDelDia,
+  elegirContinuo,
+  evaluarUrl,
+  motivoParaSaltar,
+  pisablePorPotencial,
+  resolverCanibalizacion,
+  CONFIG_POR_DEFECTO,
+  type Decision,
+} from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
 import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
@@ -564,10 +573,30 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
 const urlObjetivo = elegida.decision === 'INTERVENIR' ? elegida.best : undefined;
 const norm = (u: string): string => u.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
 const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === norm(urlObjetivo)) : [];
-let decision = elegirTrabajoDelDia(
-  urlObjetivo ? (perfilesObjetivo.length > 0 ? perfilesObjetivo : []) : perfiles,
-  now, cfgSel, ultimaIntervencion,
-);
+// Si el embudo eligió CREAR (hay hueco de contenido), evaluar páginas aquí anula
+// esa decisión: Panamá, 6-nov, eligió crear «cufe» con 1.100 búsquedas/mes y la
+// corrida terminó cambiando el título de «ruc-panama». Cada cosa manda en su
+// terreno: hueco → artículo nuevo; consulta con URL → esa URL.
+const embudoQuiereCrear = elegida.decision === 'CREAR_CON_ACTIVO' && !urlObjetivo;
+let decision: Decision = embudoQuiereCrear
+  ? ({
+      estado: 'CREATE_CANDIDATE',
+      motivo: elegida.motivo,
+      hipotesis: {
+        problema: `no existe una pieza que responda a «${elegida.c.query}»`,
+        consulta: elegida.c.query,
+        cambioMinimo: `crear un artículo que responda a «${elegida.c.query}» con la keyword en título, H1 y primer párrafo`,
+        porQue: elegida.motivo,
+        noTocar: ['URL de las entradas existentes'],
+        kpi: 'impresiones y clics de la URL nueva a 90 días',
+        revisionDias: 90,
+      },
+    } as unknown as Decision)
+  : elegirTrabajoDelDia(
+      urlObjetivo ? (perfilesObjetivo.length > 0 ? perfilesObjetivo : []) : perfiles,
+      now, cfgSel, ultimaIntervencion,
+    );
+if (embudoQuiereCrear) log(`  el embudo eligió crear contenido para «${elegida.c.query}»: no se evalúan páginas de otras consultas`);
 if (urlObjetivo) {
   if (perfilesObjetivo.length === 0) {
     decision = { estado: 'NEEDS_DATA', url: urlObjetivo, motivo: `la consulta ganadora «${elegida.c.query}» apunta a una URL sin datos page+query en GSC: no se reescribe a ciegas` };
@@ -744,7 +773,10 @@ if (decision.estado === 'UPDATE_CANDIDATE' && decision.url) {
 sep('3. Estado del trabajo');
 
 // (el estado se cargó antes de priorizar, para calcular la mezcla editorial)
-const kind = elegida.decision === 'INTERVENIR' ? 'intervencion' : 'nuevo';
+// El tipo de trabajo sale de la decisión FINAL. Con `elegida.decision` pasaba
+// esto: el embudo decía CREAR, la evaluación de páginas cambiaba a UPDATE y el
+// trabajo quedaba registrado como `pa::nuevo::cufe` publicando `ruc-panama`.
+const kind = decision.estado === 'UPDATE_CANDIDATE' ? 'intervencion' : 'nuevo';
 const base = createJob(marketId, kind, elegida.c.query, now);
 const previo = state.jobs[base.id];
 
