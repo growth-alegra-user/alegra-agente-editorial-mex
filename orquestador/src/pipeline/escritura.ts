@@ -48,7 +48,11 @@ export type Estado =
 
 export type Adaptadores = {
   leer: (slug: string) => Promise<Snapshot | null>;
-  escribir: (postId: number, html: string, meta?: Snapshot['meta']) => Promise<{ ok: boolean; error?: string }>;
+  escribir: (
+    postId: number,
+    html: string,
+    meta?: Snapshot['meta'],
+  ) => Promise<{ ok: boolean; error?: string; postId?: number; link?: string }>;
   restaurar: (snap: Snapshot) => Promise<{ ok: boolean; error?: string }>;
   aBorrador?: (postId: number) => Promise<{ ok: boolean; error?: string }>;
   notificar: (texto: string) => Promise<void>;
@@ -63,6 +67,10 @@ export type Resultado = {
   metricas: Metricas;
   detalle: string[];
   activosGuardados: number;
+  /** Id de la entrada escrita: en una entrada nueva el BEFORE no lo tiene. */
+  postId?: number;
+  /** Enlace publicado, si el adaptador lo devolvió. */
+  link?: string;
 };
 
 /**
@@ -206,7 +214,7 @@ export async function escribirConGarantias(args: {
   }
 
   // 5. Escritura (una sola).
-  let w: { ok: boolean; error?: string };
+  let w: { ok: boolean; error?: string; postId?: number; link?: string };
   try {
     w = await ad.escribir(base.liveSnapshot.postId, propuesta.html, propuesta.meta);
   } catch (err) {
@@ -235,7 +243,17 @@ export async function escribirConGarantias(args: {
   if (errores.length === 0) {
     metricas.notificaciones += 1;
     await ad.notificar(`POSTFLIGHT_PASS · ${publicado.url || base.liveSnapshot.slug}`);
-    return { estado: 'POSTFLIGHT_PASS', metricas, detalle, activosGuardados: antes.length };
+    // El id de una entrada recién creada solo lo conoce la escritura: el BEFORE
+    // no existía. Sin esto, el ciclo publicaba y no sabía qué había publicado.
+    const creado = w.postId ?? publicado.postId;
+    return {
+      estado: 'POSTFLIGHT_PASS',
+      metricas,
+      detalle,
+      activosGuardados: antes.length,
+      ...(creado ? { postId: creado } : {}),
+      ...(w.link ?? publicado.url ? { link: w.link ?? publicado.url } : {}),
+    };
   }
 
   detalle.push(...errores);
