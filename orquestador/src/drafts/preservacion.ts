@@ -38,6 +38,50 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex').
 
 const texto = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** Quita comentarios, normaliza atributos y espacios: marcado comparable. */
+const marcado = (html: string): string =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/\s*=\s*/g, '=')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/** Descodifica las entidades que WordPress cambia al re-serializar. */
+const sinEntidades = (s: string): string =>
+  s
+    // Numéricas primero: WordPress guarda `&` como `&#038;` y las tildes como
+    // `&#8217;`, y sin esto el mismo texto da dos firmas distintas.
+    .replace(/&#(x?)([0-9a-f]+);/gi, (_m, hex: string, num: string) => {
+      const code = Number.parseInt(num, hex ? 16 : 10);
+      return Number.isFinite(code) && code > 0 && code < 0x10000 ? String.fromCharCode(code) : ' ';
+    })
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/**
+ * Firma de un activo por su CONTENIDO, no por su marcado.
+ *
+ * WordPress re-serializa el contenido al guardar (comentarios de bloque,
+ * entidades, atributos, saltos de línea). Si el id se calcula sobre el HTML
+ * crudo, el mismo bloque cambia de id y el gate lo lee como «desapareció»:
+ * bloquea la escritura, restaura el contenido y el trabajo se pierde aunque el
+ * artículo esté intacto. Por eso el id depende de lo que el lector ve.
+ */
+const firma = (html: string): string => {
+  const contenido = sinEntidades(texto(html));
+  // Un bloque sin texto (iframe, formulario) se identifica por su marcado, que
+  // también se normaliza para que el orden de atributos no cuente.
+  return sha(contenido.length >= 12 ? contenido : marcado(html));
+};
+
 const DOMINIOS_OFICIALES =
   /(dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|sat\.gob\.mx|dof\.gob\.mx|seniat\.gob\.ve|bcv\.org\.ve|dgii\.gov\.do|hacienda\.go\.cr|dian\.gov\.co)/i;
 
@@ -54,10 +98,10 @@ export function inventarioActivos(html: string): Activo[] {
   for (const m of html.matchAll(/<table[\s\S]*?<\/table>/gi)) {
     const trozo = m[0];
     activos.push({
-      assetId: `tabla-${sha(trozo)}`,
+      assetId: `tabla-${firma(trozo)}`,
       tipo: 'TABLA',
       politica: 'PROTECTED',
-      hash: sha(trozo),
+      hash: firma(trozo),
       ...(encabezadoEn(m.index ?? 0) ? { encabezado: encabezadoEn(m.index ?? 0) as string } : {}),
       muestra: `${(trozo.match(/<tr/gi) ?? []).length} filas · ${texto(trozo).slice(0, 60)}`,
     });
@@ -68,35 +112,39 @@ export function inventarioActivos(html: string): Activo[] {
     const trozo = m[0];
     const tipo: TipoActivo = /^<form/i.test(trozo) ? 'FORMULARIO' : /^</i.test(trozo) ? 'HERRAMIENTA' : 'HERRAMIENTA';
     activos.push({
-      assetId: `herramienta-${sha(trozo)}`,
+      assetId: `herramienta-${firma(trozo)}`,
       tipo,
       politica: 'PROTECTED',
-      hash: sha(trozo),
+      hash: firma(trozo),
       muestra: texto(trozo).slice(0, 60) || trozo.slice(0, 60),
     });
   }
 
-  // Enlaces oficiales: fuentes y citas normativas.
+  // Enlaces oficiales: fuentes y citas normativas. La URL es la identidad.
   for (const m of html.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
     const url = m[1] ?? '';
     if (!DOMINIOS_OFICIALES.test(url)) continue;
+    const clave = sinEntidades(url).replace(/\/+$/, '');
     activos.push({
-      assetId: `fuente-${sha(url)}`,
+      assetId: `fuente-${sha(clave)}`,
       tipo: 'ENLACE_OFICIAL',
       politica: 'PROTECTED',
-      hash: sha(url),
+      hash: sha(clave),
       muestra: texto(m[2] ?? '').slice(0, 60),
       enlace: url,
     });
   }
 
-  // Imágenes con contenido funcional (capturas de trámites).
+  // Imágenes con contenido funcional (capturas de trámites). La identidad es el
+  // src: el orden de atributos y el tamaño no cambian el activo.
   for (const m of html.matchAll(/<img[^>]*>/gi)) {
+    const src = /src="([^"]+)"/i.exec(m[0])?.[1] ?? '';
+    const clave = src ? sinEntidades(src) : marcado(m[0]);
     activos.push({
-      assetId: `imagen-${sha(m[0])}`,
+      assetId: `imagen-${sha(clave)}`,
       tipo: 'IMAGEN',
       politica: 'PRESERVE_BY_DEFAULT',
-      hash: sha(m[0]),
+      hash: sha(clave),
       muestra: (/alt="([^"]*)"/i.exec(m[0])?.[1] ?? 'imagen sin alt').slice(0, 60),
     });
   }
@@ -107,10 +155,10 @@ export function inventarioActivos(html: string): Activo[] {
     const items = (trozo.match(/<li/gi) ?? []).length;
     if (items < 3) continue;
     activos.push({
-      assetId: `lista-${sha(trozo)}`,
+      assetId: `lista-${firma(trozo)}`,
       tipo: 'LISTA',
       politica: 'PRESERVE_BY_DEFAULT',
-      hash: sha(trozo),
+      hash: firma(trozo),
       ...(encabezadoEn(m.index ?? 0) ? { encabezado: encabezadoEn(m.index ?? 0) as string } : {}),
       muestra: `${items} elementos · ${texto(trozo).slice(0, 50)}`,
     });
@@ -121,10 +169,10 @@ export function inventarioActivos(html: string): Activo[] {
     const trozo = m[0];
     if (/wp:(table|image|list|embed)/i.test(trozo)) continue;
     activos.push({
-      assetId: `desconocido-${sha(trozo)}`,
+      assetId: `desconocido-${firma(trozo)}`,
       tipo: 'BLOQUE_DESCONOCIDO',
       politica: 'UNKNOWN_PROTECTED',
-      hash: sha(trozo),
+      hash: firma(trozo),
       muestra: texto(trozo).slice(0, 60) || 'bloque de Gutenberg',
     });
   }

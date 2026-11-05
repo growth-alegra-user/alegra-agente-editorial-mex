@@ -28,6 +28,8 @@ import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/draf
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { esTemaComparativo } from '../src/jobs/completitud.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
+import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
+import { generateSeccion } from '../src/llm/seccion.ts';
 import { generateTitleMeta } from '../src/llm/titulos.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
@@ -1106,6 +1108,138 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
       `${snapAntes.url}`,
       `Alcance: MINIMAL (cuerpo intacto) · ${titulos.llm?.usage ? `${(titulos.llm.usage.promptTokens ?? 0) + (titulos.llm.usage.completionTokens ?? 0)} tokens` : 'sin gasto'}`,
       `Rank Math: ${metaRank.ok ? 'meta título y descripción guardados' : `NO se guardó (${metaRank.error})`}`,
+    ].join('\n'),
+  );
+  process.exit(r.ok ? 0 : 1);
+}
+
+// SECTION = una sección del cuerpo, no el artículo. El modelo entrega la
+// estructura de ese bloque y el sistema lo inserta en el HTML vivo: lo que el
+// plan pide conservar nunca pasa por el modelo, así que no puede perderse.
+if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
+  const bloquesVivos = dividirEnBloques(snapAntes.html);
+  const pista = `${cambioMinimo} ${efecto.hipotesis?.problema ?? ''}`.trim();
+  const objetivo = elegirBloque(snapAntes.html, pista);
+  const bloqueActual = objetivo ? bloquesVivos.find((b) => b.ancla === objetivo.ancla) : undefined;
+  log(
+    objetivo
+      ? `sección objetivo: «${objetivo.ancla}» (coincidencia ${objetivo.puntuacion.toFixed(2)})`
+      : 'sección objetivo: ninguna coincide con la hipótesis → se añade al final',
+  );
+
+  const gen = await generateSeccion(cfgArticulo, {
+    consulta: elegida.c.query,
+    titulo: snapAntes.title,
+    url: snapAntes.url,
+    modo: objetivo ? 'reemplazar' : 'agregar',
+    ...(objetivo ? { anclaActual: objetivo.ancla } : {}),
+    ...(bloqueActual ? { textoActual: bloqueActual.html } : {}),
+    instruccion: [efecto.hipotesis?.problema, cambioMinimo].filter(Boolean).join(' · ') || 'mejorar la sección para responder mejor a la consulta',
+    anclasExistentes: bloquesVivos.map((b) => b.ancla).filter((a): a is string => Boolean(a)),
+    pais: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),
+  });
+  if (gen.llm?.usage) {
+    const u = gen.llm.usage;
+    log(`  sección: ${u.promptTokens ?? 0}+${u.completionTokens ?? 0} tokens en ${gen.intentos} intento(s)`);
+    acumularTokens((u.promptTokens ?? 0) + (u.completionTokens ?? 0));
+  }
+  if (!gen.ok || !gen.seccion) await fallar('contenido', new Error(`no se pudo escribir la sección: ${gen.error ?? 'sin sección'}`));
+  const seccion = gen.seccion!;
+
+  const fragmento = renderSeccion(seccion);
+  const editado = objetivo
+    ? reemplazarSeccion(snapAntes.html, objetivo.ancla!, fragmento)
+    : agregarSeccion(snapAntes.html, fragmento);
+  if (!editado.ok) {
+    await fallar('contenido', new Error(editado.error ?? 'no se pudo aplicar la sección'));
+  }
+
+  const integridad = revisarHtml(editado.html);
+  if (!integridad.ok) await fallar('publicación', new Error(`integridad HTML: ${integridad.problemas.join(' · ')}`));
+
+  const activosDespues = inventarioActivos(editado.html);
+  const gate = gateRegresion(snapAntes.activos, activosDespues);
+  if (gate.bloqueado) {
+    await fallar('publicación', new Error(`el gate de preservación bloquea la edición: ${gate.bloqueos.map((b) => `${b.codigo}: ${b.detalle}`).join(' | ')}`));
+  }
+  const violaciones = planActual ? validarPlanCumplido(planActual, snapAntes.activos, activosDespues) : [];
+  if (violaciones.length > 0) {
+    await fallar('publicación', new Error(violaciones.map((v) => `${v.codigo}: ${v.detalle}`).join(' | ')));
+  }
+
+  const palabras = seccion.paragraphs.join(' ').split(/\s+/).filter(Boolean).length;
+  log(`  «${seccion.h2}» · ${palabras} palabras de prosa${seccion.component ? ` · componente ${seccion.component.type}` : ''}`);
+  log(`  cuerpo: ${snapAntes.caracteres} → ${editado.html.length} caracteres · ${gate.conservados} activo(s) conservado(s)`);
+
+  const dirSeccion = join(ROOT, 'data', 'propuestas', `${marketId}-${snapAntes.slug}`);
+  mkdirSync(dirSeccion, { recursive: true });
+  writeFileSync(join(dirSeccion, 'seccion.json'), JSON.stringify({ objetivo, seccion, consulta: elegida.c.query }, null, 2), 'utf8');
+  writeFileSync(join(dirSeccion, 'articulo-editado.html'), editado.html, 'utf8');
+
+  const r = await escribirPublicacion({
+    wpCfg,
+    slug: snapAntes.slug,
+    postTypes: market.wpPostTypes ?? ['posts'],
+    modo: 'intervencion',
+    live: {
+      postId: snapAntes.postId ?? 0,
+      url: snapAntes.url,
+      slug: snapAntes.slug,
+      status: 'publish',
+      title: snapAntes.title,
+      html: snapAntes.html,
+      modifiedGmt: snapAntes.modifiedGmt,
+    },
+    html: editado.html,
+    titulo: snapAntes.title,
+    // El título y la meta no cambian: en una intervención de sección el snippet
+    // ya es el bueno y Rank Math no se toca.
+    campos: { titulo: snapAntes.title },
+    ...(planActual ? { plan: planActual } : {}),
+    notificar: avisar,
+  });
+
+  if (!r.ok) {
+    log(`  publicación sin POSTFLIGHT_PASS: ${r.estado}`);
+    for (const d of r.detalle.slice(0, 4)) log(`   ✖ ${d}`);
+    await fallar('publicación', new Error(`la publicación no quedó en POSTFLIGHT_PASS (${r.estado}): ${r.error ?? 'sin detalle'}. ${r.detalle.slice(0, 3).join(' · ')}`));
+  }
+
+  job = touch(
+    job,
+    'publicado',
+    {
+      status: 'hecho',
+      decision: elegida.decision,
+      reason: elegida.motivo,
+      result: {
+        alcance,
+        modo: 'seccion',
+        consulta: elegida.c.query,
+        url: snapAntes.url,
+        seccion: { ancla: objetivo?.ancla ?? null, h2: seccion.h2, componente: seccion.component?.type ?? null, palabras },
+        activos: { antes: snapAntes.activos.length, despues: activosDespues.length, conservados: gate.conservados },
+        tokens: { entrada: gen.llm?.usage?.promptTokens ?? 0, salida: gen.llm?.usage?.completionTokens ?? 0 },
+        publicacion: r,
+      },
+    },
+    new Date(),
+  );
+  state.jobs[job.id] = job;
+  saveState(STATE_PATH, state);
+
+  log(r.ok ? `publicado (sección «${seccion.h2}»): ${r.link ?? snapAntes.url}` : `publicación FALLÓ: ${r.error}`);
+  await avisar(
+    [
+      `${r.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${r.ok ? 'hecho' : 'fallido'} · sección editada`,
+      '',
+      `${snapAntes.title}`,
+      `Sección: «${seccion.h2}»${objetivo ? '' : ' (nueva)'}`,
+      `${palabras} palabras · ${snapAntes.caracteres} → ${editado.html.length} caracteres`,
+      `Bloques conservados: ${gate.conservados} de ${snapAntes.activos.length}`,
+      '',
+      `${snapAntes.url}`,
+      `Alcance: SECTION · ${(gen.llm?.usage?.promptTokens ?? 0) + (gen.llm?.usage?.completionTokens ?? 0)} tokens`,
     ].join('\n'),
   );
   process.exit(r.ok ? 0 : 1);

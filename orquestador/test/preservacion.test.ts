@@ -143,3 +143,28 @@ test('caso Panamá: la versión genérica queda bloqueada por completo', () => {
   assert.ok(codigos.has('CONTENT_REGRESSION'));
   assert.equal(r.eliminados >= 5, true);
 });
+
+test('el id del activo no cambia cuando WordPress re-serializa el contenido', () => {
+  const tabla = '<table><tr><td>Precio</td><td>$590 &amp; IVA</td></tr><tr><td>RFC</td><td>5</td></tr></table>';
+  // Misma tabla guardada por WordPress: comentarios de bloque, otra sangría y
+  // entidades cambiadas. El activo es el mismo para el lector.
+  const reserializada =
+    '<!-- wp:table -->\n<table  class="wp-block-table">\n  <tr>\n    <td>Precio</td>\n    <td>$590 &#038; IVA</td>\n  </tr>\n  <tr><td>RFC</td><td>5</td></tr>\n</table>\n<!-- /wp:table -->';
+
+  const a = inventarioActivos(tabla).find((x) => x.tipo === 'TABLA');
+  const b = inventarioActivos(reserializada).find((x) => x.tipo === 'TABLA');
+  assert.ok(a && b);
+  assert.equal(b.assetId, a.assetId, 'el mismo contenido debe dar el mismo id');
+
+  const r = gateRegresion(inventarioActivos(tabla), inventarioActivos(reserializada));
+  assert.equal(r.bloqueado, false, JSON.stringify(r.bloqueos));
+});
+
+test('si el contenido del activo cambia de verdad, el id cambia y el gate lo ve', () => {
+  const antes = '<table><tr><td>Precio</td><td>$590</td></tr></table>';
+  const despues = '<table><tr><td>Precio</td><td>$990</td></tr></table>';
+  const a = inventarioActivos(antes).find((x) => x.tipo === 'TABLA')!;
+  const b = inventarioActivos(despues).find((x) => x.tipo === 'TABLA')!;
+  assert.notEqual(b.assetId, a.assetId);
+  assert.equal(gateRegresion(inventarioActivos(antes), inventarioActivos(despues)).bloqueado, true);
+});
