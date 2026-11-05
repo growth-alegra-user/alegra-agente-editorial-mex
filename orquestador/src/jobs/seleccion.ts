@@ -130,6 +130,31 @@ export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
 };
 
 /**
+ * ¿Por qué NO se puede usar este candidato como alternativa? null = sí se puede.
+ *
+ * Al bajar a la siguiente consulta hay que saltarse lo que ya se hizo y lo que
+ * está en enfriamiento. Sin esta guarda, la corrida bajaba a una consulta ya
+ * intervenida y se detenía en «ya existe y está hecho»: cero acción diaria.
+ */
+export function motivoParaSaltar(
+  e: { yaHecha: boolean; esperaDias: number | null; repetir: boolean },
+): string | null {
+  if (e.repetir) return null;
+  if (e.yaHecha) return 'ya está hecho';
+  if (e.esperaDias !== null) return `en enfriamiento (${e.esperaDias} días)`;
+  return null;
+}
+
+/**
+ * El atajo por clics potenciales solo corrige un «no» blando del selector.
+ * `DEFERRED_BY_COOLDOWN`, `AUDIT_REQUIRED`, `NEEDS_DATA` y `NEEDS_HUMAN_REVIEW`
+ * son respuestas, no ruido: pisarlas convertía un enfriamiento en reintervención.
+ */
+export function pisablePorPotencial(estado: EstadoSeleccion): boolean {
+  return estado === 'NO_ACTION' || estado === 'MAINTAIN';
+}
+
+/**
  * CTR y posición de la PÁGINA: suma de sus consultas. Es lo que decide si una
  * intervención anterior sirvió, no el promedio de una consulta suelta.
  */

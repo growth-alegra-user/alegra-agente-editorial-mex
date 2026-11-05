@@ -19,7 +19,7 @@ import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/ahrefs.ts';
-import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
+import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, motivoParaSaltar, pisablePorPotencial, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
 import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
@@ -403,8 +403,12 @@ const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS
 const ultimaIntervencion = new Map<string, string>();
 for (const j of Object.values(state.jobs)) {
   if (j.kind !== 'intervencion' || j.status !== 'hecho') continue;
-  const link = (j.result as { publicacion?: { link?: string } } | undefined)?.publicacion?.link;
-  const clave = link ?? `q:${j.target.toLowerCase()}`;
+  const r = j.result as { publicacion?: { link?: string }; url?: string } | undefined;
+  // La clave es la URL de la entrada, no la consulta: el enfriamiento protege
+  // una PÁGINA. Si el job guardó la url del snapshot, esa manda; el enlace de la
+  // publicación es el siguiente candidato y la consulta solo el último recurso
+  // (cuando la entrada aún no existía).
+  const clave = r?.url ?? r?.publicacion?.link ?? `q:${j.target.toLowerCase()}`;
   const previo = ultimaIntervencion.get(clave);
   if (!previo || j.updatedAt > previo) ultimaIntervencion.set(clave, j.updatedAt);
 }
@@ -562,6 +566,14 @@ if (urlObjetivo) {
     for (const op of orden) {
       if (op.decision !== 'INTERVENIR' || !op.best) continue;
       if (urlObjetivo && norm(String(op.best)) === norm(urlObjetivo)) continue;
+      // Lo ya hecho y lo que está en enfriamiento no es una alternativa: sin
+      // esta guarda la corrida bajaba a una consulta ya intervenida y moría en
+      // «ya existe y está hecho», con cero acción y cero gasto útil.
+      const salto = motivoParaSaltar({ yaHecha: yaHechas.has(idDe(op)), esperaDias: enEspera(op), repetir: flag('repetir') });
+      if (salto) {
+        log(`  se salta «${op.c.query}»: ${salto}`);
+        continue;
+      }
       const perfil = perfiles.find((p) => norm(p.url) === norm(String(op.best)));
       if (!perfil) continue;
       // El índice de utilidad antiguo puntúa con criterios que casi siempre dan
@@ -570,7 +582,11 @@ if (urlObjetivo) {
       const ev = { clics: op.c.clicks, impresiones: op.c.impressions, ctr: op.c.ctr, posicion: op.c.position ?? 0 };
       const pot = potencialClics(ev);
       let d = evaluarUrl(perfil, now, cfgSel, ultimaIntervencion);
-      if (!(d.estado === 'UPDATE_CANDIDATE' && d.hipotesis) && pot >= UMBRAL_POTENCIAL && ev.posicion > 0) {
+      // El fallback por potencial solo corrige un «no» blando del selector. Un
+      // DEFERRED_BY_COOLDOWN, un AUDIT_REQUIRED o un NEEDS_DATA son respuestas,
+      // no ruido: pisarlas era reintervenir lo que acababa de intervenirse.
+      const pisaElSelector = pisablePorPotencial(d.estado);
+      if (pisaElSelector && !(d.estado === 'UPDATE_CANDIDATE' && d.hipotesis) && pot >= UMBRAL_POTENCIAL && ev.posicion > 0) {
         d = {
           estado: 'UPDATE_CANDIDATE',
           url: perfil.url,

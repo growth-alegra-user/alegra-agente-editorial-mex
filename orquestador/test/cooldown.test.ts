@@ -10,7 +10,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CONFIG_POR_DEFECTO, ctrDePagina, ctrEsperado, evaluarUrl, type PerfilUrl } from '../src/jobs/seleccion.ts';
+import {
+  CONFIG_POR_DEFECTO,
+  ctrDePagina,
+  ctrEsperado,
+  evaluarUrl,
+  motivoParaSaltar,
+  pisablePorPotencial,
+  type PerfilUrl,
+} from '../src/jobs/seleccion.ts';
 
 const HOY = new Date('2026-11-05T12:00:00Z');
 const IE = 'https://blog.alegra.com/mexico/que-es-certifica/';
@@ -86,4 +94,32 @@ test('el CTR de la página suma sus consultas y pondera la posición', () => {
 
 test('el umbral de auditoría es contextual a la posición', () => {
   assert.ok(ctrEsperado(6.4) > ctrEsperado(12));
+});
+
+// ── Descenso a la siguiente consulta ────────────────────────────────────────
+// El fallo real del 5-nov: la corrida bajó a «contalink» (ya intervenida) y se
+// detuvo en «ya existe y está hecho», con cero acción y cero gasto útil.
+
+test('un candidato ya hecho no es una alternativa: se salta', () => {
+  assert.equal(motivoParaSaltar({ yaHecha: true, esperaDias: null, repetir: false }), 'ya está hecho');
+});
+
+test('un candidato en enfriamiento no es una alternativa: dice cuánto falta', () => {
+  assert.equal(motivoParaSaltar({ yaHecha: false, esperaDias: 35, repetir: false }), 'en enfriamiento (35 días)');
+});
+
+test('un candidato libre sí se puede usar', () => {
+  assert.equal(motivoParaSaltar({ yaHecha: false, esperaDias: null, repetir: false }), null);
+});
+
+test('--repetir fuerza a trabajar sobre lo hecho', () => {
+  assert.equal(motivoParaSaltar({ yaHecha: true, esperaDias: 10, repetir: true }), null);
+});
+
+test('el atajo por potencial no pisa un enfriamiento ni una auditoría', () => {
+  assert.equal(pisablePorPotencial('NO_ACTION'), true);
+  assert.equal(pisablePorPotencial('MAINTAIN'), true);
+  for (const estado of ['DEFERRED_BY_COOLDOWN', 'AUDIT_REQUIRED', 'NEEDS_DATA', 'NEEDS_HUMAN_REVIEW'] as const) {
+    assert.equal(pisablePorPotencial(estado), false, `${estado} no se puede pisar`);
+  }
 });
