@@ -972,7 +972,13 @@ log(`alcance: ${alcance}${cambioMinimo ? ` · ${cambioMinimo}` : ' · sin cambio
 // preservación lo bloquea y el artículo se pagó para nada (5-nov: 110/100 de
 // SEO, 5 bloques protegidos fuera del plan, cero escrituras).
 if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
-  const titulos = await generateTitleMeta(cfgLlm, {
+  // Título y meta es una tarea corta: el alias rápido la hace igual de bien y
+  // razona mucho menos que el del artículo. El techo holgado va dentro.
+  const cfgTitulos: LlmConfig = {
+    ...cfgArticulo,
+    alias: process.env.EDITORIAL_MODEL_ALIAS_TITULOS ?? process.env.EDITORIAL_MODEL_ALIAS_REPARACION ?? 'alegra-fast',
+  };
+  const titulos = await generateTitleMeta(cfgTitulos, {
     consulta: elegida.c.query,
     tituloActual: snapAntes.title,
     mercado: NOMBRE_PAIS[marketId] ?? marketId.toUpperCase(),

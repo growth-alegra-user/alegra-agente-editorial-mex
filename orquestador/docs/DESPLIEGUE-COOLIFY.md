@@ -40,6 +40,9 @@ APPROVAL_ACTOR              DATABASE_URL           REDIS_URL
 alias del artículo, el tercero solo corrige los bloques que faltan.
 `EDITORIAL_REPARACION_INTENTOS` (por defecto 3) es el número de intentos del
 bucle `generar → evaluar → reparar`; `1` lo apaga.
+`EDITORIAL_MODEL_ALIAS_TITULOS` (por defecto el de reparación, o `alegra-fast`)
+es el alias de la intervención mínima: cuando la hipótesis es de CTR solo se
+reescriben título y meta, con una llamada corta y sin tocar el cuerpo.
 
 ### El volumen de `/app/data` no es opcional
 
