@@ -142,6 +142,49 @@ function buildUserPrompt(alert: ScoredAlert, market: Market, evidence: EvidenceI
   return lines.join('\n');
 }
 
+/**
+ * El modelo a veces traduce la etiqueta o la escribe a su manera («INTERVENE»,
+ * «optimizar», «create»). Es un rótulo, no un brief malo: se normaliza al
+ * vocabulario propio y solo se rechaza lo que no se reconoce. Rechazar el
+ * brief entero por una palabra tira la corrida después de haber pagado Ahrefs
+ * y Search Console.
+ */
+const SINONIMOS_TIPO: Record<string, Brief['recommendedType']> = {
+  INTERVENIR: 'INTERVENIR',
+  INTERVENE: 'INTERVENIR',
+  INTERVENIR_URL: 'INTERVENIR',
+  OPTIMIZAR: 'INTERVENIR',
+  OPTIMIZE: 'INTERVENIR',
+  OPTIMIZACION: 'INTERVENIR',
+  UPDATE: 'INTERVENIR',
+  ACTUALIZAR: 'INTERVENIR',
+  MEJORAR: 'INTERVENIR',
+  CREAR_CON_ACTIVO: 'CREAR_CON_ACTIVO',
+  CREAR: 'CREAR_CON_ACTIVO',
+  CREATE: 'CREAR_CON_ACTIVO',
+  CREATE_WITH_ASSET: 'CREAR_CON_ACTIVO',
+  CREAR_CON_LEAD_MAGNET: 'CREAR_CON_ACTIVO',
+  TECHNICAL_REPAIR: 'TECHNICAL_REPAIR',
+  REPARACION_TECNICA: 'TECHNICAL_REPAIR',
+  REPARAR_TECNICO: 'TECHNICAL_REPAIR',
+  DESCARTAR: 'DESCARTAR',
+  DISCARD: 'DESCARTAR',
+  NO_ACTION: 'DESCARTAR',
+};
+
+/** Devuelve la etiqueta canónica, o null si no se reconoce ninguna. */
+export function normalizarTipoRecomendado(value: unknown): Brief['recommendedType'] | null {
+  if (typeof value !== 'string') return null;
+  const clave = value
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return SINONIMOS_TIPO[clave] ?? null;
+}
+
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
@@ -177,10 +220,9 @@ export function validateBrief(
 
   if (causes.length === 0) errors.push('ninguna afirmación quedó respaldada por evidencia verificable');
 
-  const recommendedType = o.recommendedType;
-  const allowed = ['INTERVENIR', 'CREAR_CON_ACTIVO', 'TECHNICAL_REPAIR', 'DESCARTAR'];
-  if (typeof recommendedType !== 'string' || !allowed.includes(recommendedType)) {
-    errors.push(`recommendedType inválido: ${String(recommendedType)}`);
+  const recommendedType = normalizarTipoRecomendado(o.recommendedType);
+  if (recommendedType === null) {
+    errors.push(`recommendedType inválido: ${String(o.recommendedType)}`);
   }
 
   const confidenceRaw = Number(o.confidence);
@@ -282,8 +324,34 @@ export async function generateBrief(
   }
 
   const { brief, rejectedClaims, errors } = validateBrief(parsed, validIds);
-  if (!brief) {
-    return { ok: false, rejectedClaims, evidence, llm, error: errors.join(' | ') };
+  if (brief) return { ok: true, brief, rejectedClaims, evidence, llm };
+
+  // Un error de etiqueta no justifica perder la corrida: se pide corregir solo
+  // ese campo, una vez. Cualquier otro fallo (afirmaciones sin evidencia) no se
+  // reintenta: volver a preguntar produce otra invención más cara.
+  const soloEtiqueta = errors.length === 1 && /^recommendedType inválido/.test(errors[0] ?? '');
+  if (soloEtiqueta) {
+    const correccion = await completer(cfg, {
+      system: SYSTEM,
+      user:
+        `${buildUserPrompt(alert, market, evidence)}\n\n` +
+        'CORRECCIÓN OBLIGATORIA: el campo "recommendedType" debe ser exactamente uno de ' +
+        'INTERVENIR, CREAR_CON_ACTIVO, TECHNICAL_REPAIR o DESCARTAR. ' +
+        'Devuelve el mismo JSON con ese campo corregido y nada más cambiado.',
+      level: 'low',
+      json: true,
+      temperature: 0,
+      maxTokens: 9000,
+    });
+    if (correccion.ok) {
+      const segundo = extractJson(correccion.text);
+      if (segundo !== null) {
+        const r2 = validateBrief(segundo, validIds);
+        if (r2.brief) return { ok: true, brief: r2.brief, rejectedClaims: r2.rejectedClaims, evidence, llm: correccion };
+        return { ok: false, rejectedClaims: r2.rejectedClaims, evidence, llm: correccion, error: r2.errors.join(' | ') };
+      }
+    }
   }
-  return { ok: true, brief, rejectedClaims, evidence, llm };
+
+  return { ok: false, rejectedClaims, evidence, llm, error: errors.join(' | ') };
 }
