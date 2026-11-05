@@ -93,4 +93,19 @@ export function puntuarSeo(e: EntradaPuntaje): PuntajeSeo {
   };
 }
 
-export const esAprobado = (p: PuntajeSeo, minimo = 76): boolean => p.total >= minimo;
+/**
+ * Chequeos que bloquean por sí solos aunque el total supere el mínimo.
+ *
+ * Solo entran los que NINGUNA otra puerta mide. Título, meta, keyword y
+ * longitudes ya son errores de `validateDraft`; repetirlos aquí crearía un
+ * segundo camino de fallo para el mismo defecto. La densidad, en cambio, el
+ * validador del artículo la trata como **aviso** (>3 %) y este score como rango
+ * (0,5-2,5 %): sin esta lista, un artículo con 5 % de densidad se publicaba con
+ * «104/100 · OK» y la línea «falla: densidad» justo debajo.
+ */
+export const BLOQUEANTES: ReadonlySet<string> = new Set(['densidad']);
+
+export const bloqueantesDe = (p: PuntajeSeo): Chequeo[] => p.fallidos.filter((f) => BLOQUEANTES.has(f.id));
+
+/** Una nota alta no es una puerta: el mínimo y los bloqueantes mandan. */
+export const esAprobado = (p: PuntajeSeo, minimo = 76): boolean => p.total >= minimo && bloqueantesDe(p).length === 0;
