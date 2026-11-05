@@ -18,7 +18,7 @@ import { getMarket, loadMarkets } from '../src/markets.ts';
 import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
-import { keywordOverview, serpTop } from '../src/connectors/ahrefs.ts';
+import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/ahrefs.ts';
 import { elegirTrabajoDelDia, elegirContinuo, evaluarUrl, resolverCanibalizacion, CONFIG_POR_DEFECTO } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
 import { efectoDe } from '../src/pipeline/decidir.ts';
@@ -47,6 +47,7 @@ import { revisarHtml } from '../src/drafts/integridad.ts';
 import { subirMedia, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
 import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
 import { slugExists } from '../src/drafts/wp-draft.ts';
+import { guardarBrief, guardarCache, leerBriefReutilizable, leerCacheFresca, rutaBriefCache } from '../src/jobs/cache.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
   loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
@@ -252,16 +253,29 @@ const oportunidades: Oportunidad[] = [];
 // Volumen: UNA sola llamada para todas las candidatas (antes era una por cada
 // una). Ahrefs cobra por petición, no por keyword.
 const volumenes = new Map<string, number | null>();
+// El volumen de Ahrefs se cobra por fila devuelta: lo pedido se guarda 24 h,
+// igual que el SERP. Reintentar el mismo día no vuelve a costar unidades.
+const CACHE_VOLUMEN = join(ROOT, 'data', 'cache', 'volumen');
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
 } else {
   // Solo Ahrefs: una llamada para todas las consultas. Da volumen, dificultad,
   // potencial de tráfico e intenciones. Si no responde, se decide sin volumen y
   // el log lo dice: nunca se inventa una cifra.
-  const ah = await keywordOverview(candidatas.map((c) => c.query), marketId);
+  const claves = candidatas.map((c) => c.query);
+  const archivoVolumen = join(
+    CACHE_VOLUMEN,
+    `${marketId}-${createHash('sha1').update([...claves].sort().join('|')).digest('hex').slice(0, 16)}.json`,
+  );
+  const guardado = leerCacheFresca<{ at: number; rows: AhrefsKeyword[]; units?: number }>(archivoVolumen);
+  const ah = guardado
+    ? { ok: true as const, rows: guardado.rows, units: guardado.units ?? 0, origen: 'caché' as const }
+    : { ...(await keywordOverview(claves, marketId)), origen: 'Ahrefs' as const };
+  if (ah.ok && !guardado) guardarCache(archivoVolumen, { rows: ah.rows, units: ah.units ?? 0 });
   if (ah.ok) {
     for (const r of ah.rows) volumenes.set(r.keyword.toLowerCase(), r.volume);
-    log(`  volumen: Ahrefs · ${ah.rows.length} consulta(s)${ah.units > 0 ? ` · ${ah.units} unidades` : ''}`);
+    const costo = ah.origen === 'caché' ? ' · de caché, 0 unidades' : ah.units && ah.units > 0 ? ` · ${ah.units} unidades` : '';
+    log(`  volumen: ${ah.origen === 'caché' ? 'Ahrefs cacheado' : 'Ahrefs'} · ${ah.rows.length} consulta(s)${costo}`);
   } else {
     log(`  AVISO: Ahrefs no respondió (${ah.error ?? 'sin detalle'}) → se prioriza sin volumen`);
   }
@@ -737,14 +751,28 @@ const alerta = {
 
 let briefMd: string;
 let briefConfianza: number | null = null;
+let briefReutilizado = false;
 if (sinFuente) {
   // Sin fuente no se prohíbe escribir: se prohíbe inventar cifras.
   log('el brief llevará la limitación de fuentes para que el redactor no invente datos');
 }
 
+// El brief es la llamada más cara antes del artículo y no cambia dentro del
+// día: si la corrida anterior murió después (artículo, validación, publicación),
+// se reutiliza en vez de volver a pagarla. Solo sirve para la MISMA consulta y
+// la MISMA URL: uno de «contalink» usado en «constancia fiscal» es peor que
+// ninguno.
+const archivoBrief = rutaBriefCache(join(ROOT, 'data', 'estado', 'briefs'), job.id);
+const briefGuardado = leerBriefReutilizable(archivoBrief, { query: elegida.c.query, url: alerta.url });
+
 if (offline) {
   briefMd = fx!.briefMarkdown;
   log('brief: reproducido desde el artefacto guardado (no se llamó al modelo)');
+} else if (briefGuardado) {
+  briefMd = briefGuardado.briefMd;
+  briefConfianza = briefGuardado.confianza;
+  briefReutilizado = true;
+  log(`brief reutilizado del intento anterior (${new Date(briefGuardado.at).toISOString().slice(0, 16).replace('T', ' ')}) · 0 tokens`);
 } else {
   const brief = await generateBrief(cfgLlm, alerta, market);
 if (brief.llm?.usage) {
@@ -780,6 +808,9 @@ if (brief.llm?.usage) {
   '## Datos que faltan',
   ...b.missingData.map((m) => `- ${m}`),
 ].join('\n');
+  // Se guarda SIN la limitación de fuentes: esa se añade en cada corrida según
+  // lo que respondieron los portales ese día.
+  guardarBrief(archivoBrief, { query: elegida.c.query, url: alerta.url, briefMd, confianza: b.confidence });
   log(`brief listo · ${b.causes.length} causas · ${b.outline.length} secciones · confianza ${Math.round(b.confidence * 100)}%`);
 }
 
@@ -795,7 +826,7 @@ if (sinFuente) {
   ].join('\n');
 }
 
-job = touch(job, 'brief', { status: 'en_curso', result: { briefConfianza, reproducido: offline } }, new Date());
+job = touch(job, 'brief', { status: 'en_curso', result: { briefConfianza, reproducido: offline, briefReutilizado } }, new Date());
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
 

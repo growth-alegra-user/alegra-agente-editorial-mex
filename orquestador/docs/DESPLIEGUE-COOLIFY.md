@@ -41,6 +41,28 @@ alias del artículo, el tercero solo corrige los bloques que faltan.
 `EDITORIAL_REPARACION_INTENTOS` (por defecto 3) es el número de intentos del
 bucle `generar → evaluar → reparar`; `1` lo apaga.
 
+### El volumen de `/app/data` no es opcional
+
+El contenedor se recrea en cada despliegue: **sin un volumen persistente en
+`/app/data` se pierde todo** lo que hace valiosa una corrida:
+
+- el estado de los trabajos (`data/estado`), que es lo que evita repetir trabajo
+  y lo que sostiene el reloj de 15 días por URL;
+- los **respaldos antes de tocar una entrada** (`data/intervenciones`): sin ellos
+  no hay vuelta atrás;
+- el contador de tokens del día;
+- la caché de lo que se paga (brief de 24 h y volumen de Ahrefs de 24 h). Si el
+  contenedor arranca vacío, el reintento de una corrida vuelve a pagar el brief
+  completo y otra vez las unidades de Ahrefs.
+
+En Coolify: **Persistent Storage → Add**, nombre `editorial-data`, destino
+`/app/data`. El `docker-compose.yml` del repositorio ya lo declara; si la
+aplicación se despliega como Dockerfile suelto, hay que crearlo a mano.
+
+Verificación sin gastar tokens: dentro del contenedor, `echo ok > /app/data/prueba.txt`,
+redesplegar y `cat /app/data/prueba.txt`. Si el archivo sigue ahí, el volumen está
+montado; si no aparece, no lo está.
+
 Fuentes de datos del agente: **Ahrefs** (volumen, dificultad, SERP) y **Search
 Console** (clics, impresiones, posición). DataForSEO se retiró por completo: no
 hay variables, ni conector, ni host en la lista blanca.
