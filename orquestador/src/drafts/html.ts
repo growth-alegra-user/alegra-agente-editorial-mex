@@ -114,6 +114,28 @@ export function interlink(url: string, title: string): string {
 </aside>`;
 }
 
+/** 5.b Enlaces a las páginas de los productos comparados.
+ *
+ * En una comparativa la evidencia son las fichas de cada producto, no un portal
+ * oficial del ramo. Las URLs no las propone el modelo: salen del SERP real (o
+ * del sitio de Alegra en el mercado), así que nunca hay enlaces inventados.
+ */
+export function enlacesProductos(items: Array<{ url: string; title: string }>): string {
+  const lis = items
+    .slice(0, 4)
+    .map(
+      (i) =>
+        `    <li style="margin:6px 0;"><a href="${esc(i.url)}" rel="nofollow noopener" target="_blank" style="color:${P.azul};font-weight:700;text-decoration:underline;">${esc(i.title)}</a></li>`,
+    )
+    .join('\n');
+  return `<aside style="background-color:${P.fondo};border:1px solid ${P.borde};border-radius:12px;padding:18px 20px;margin:26px 0;">
+  <p style="margin:0 0 8px 0;color:${P.azul};font-weight:800;font-size:15px;">🔗 Fichas de los productos comparados</p>
+  <ul style="margin:0;padding-left:20px;color:${P.texto};font-size:15px;line-height:1.7;">
+${lis}
+  </ul>
+</aside>`;
+}
+
 /** 6. #TipAlegra. Solo cuando una funcionalidad real resuelve el problema. */
 export function tipAlegra(text: string): string {
   return `<aside style="background-color:${P.tipFondo};padding:20px;border-radius:10px;margin:30px 0;border-left:4px solid ${P.aqua};">
@@ -232,6 +254,7 @@ export type ComponentSpec =
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'nota'; text: string; sourceUrl: string; sourceTitle: string }
   | { type: 'interlink'; url: string; title: string }
+  | { type: 'enlaces'; items: Array<{ url: string; title: string }> }
   | { type: 'tip'; text: string }
   | { type: 'cta'; text: string; url: string }
   | { type: 'resumen'; items: string[] }
@@ -251,6 +274,8 @@ export function renderComponent(c: ComponentSpec): string {
       return notaImportante(c.text, c.sourceUrl, c.sourceTitle);
     case 'interlink':
       return interlink(c.url, c.title);
+    case 'enlaces':
+      return enlacesProductos(c.items);
     case 'tip':
       return tipAlegra(c.text);
     case 'cta':

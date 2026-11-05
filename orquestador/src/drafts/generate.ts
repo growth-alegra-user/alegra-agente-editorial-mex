@@ -126,6 +126,12 @@ export type DraftRequest = {
   baseline?: { title: string; words: number; h2: number; h3: number; excerpt: string };
   rules?: SeoRules;
   /**
+   * Páginas de los productos comparados, con URL real (SERP o sitio del
+   * mercado). En una comparativa las exige el gate y el modelo no puede
+   * inventarlas: las añade el generador como bloque `enlaces`.
+   */
+  enlacesProductos?: Array<{ url: string; title: string }>;
+  /**
    * Instrucción quirúrgica de reparación: solo los bloques que faltan. La
    * escribe el bucle de autorreparación; nunca pide reescribir el artículo.
    */
@@ -214,7 +220,8 @@ export function buildUserPrompt(req: DraftRequest): string {
     lines.push('TIPO DE CONTENIDO: COMPARATIVA (lo verifica el gate de completitud)');
     lines.push('- Compara dos o más productos o servicios; NO es una guía fiscal.');
     lines.push('- OBLIGATORIO: una tabla comparativa con criterios explícitos (precio, funciones, soporte, país).');
-    lines.push('- OBLIGATORIO: enlaza al menos DOS páginas de producto (los sitios de los productos comparados), con su nombre como ancla.');
+    lines.push('- OBLIGATORIO: explica los criterios y recomienda por escenario (a quién le conviene cada uno).');
+    lines.push('- Las fichas con los enlaces a las páginas de cada producto LAS AÑADE EL SISTEMA con URLs reales: no escribas enlaces externos ni inventes URLs.');
     lines.push('- NO busques ni cites una fuente oficial del Estado: en una comparativa de software esa fuente no existe y no se exige.');
     lines.push('');
   }
@@ -423,8 +430,24 @@ ${req.planTexto}`;
       };
     }
 
-    let html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
+    // Comparativa: las fichas de los productos las añade el sistema con URLs
+    // reales (SERP o sitio del mercado). El modelo tiene prohibido inventar
+    // enlaces externos y el gate las exige como MUST_COVER, así que sin este
+    // bloque el artículo fallaría siempre por algo que el modelo no produce.
+    if ((req.enlacesProductos?.length ?? 0) > 0 && !parsed.sections.some((s) => s.component?.type === 'enlaces')) {
+      const items = req.enlacesProductos!;
+      const conTabla = parsed.sections.find((s) => s.component?.type === 'table');
+      if (conTabla) {
+        conTabla.extra = [...(conTabla.extra ?? []), { type: 'enlaces', items }];
+      } else {
+        const libre = parsed.sections.find((s) => !s.component) ?? parsed.sections.at(-1);
+        if (libre && !libre.component) libre.component = { type: 'enlaces', items };
+        else if (libre) libre.extra = [...(libre.extra ?? []), { type: 'enlaces', items }];
+      }
+      console.log(`  comparativa: se añaden ${items.length} ficha(s) de producto con URL real`);
+    }
 
+    let html = renderDraft(parsed, { ...(req.leadMagnetUrl ? { leadMagnetUrl: req.leadMagnetUrl } : {}) });
     // Si tras el saneado siguen faltando enlaces internos (todas las secciones ya
     // tienen su tarjeta), se añade un cierre «Sigue leyendo» con URLs reales del
     // mercado. Es lo que haría un editor, y cumple el mínimo sin inventar nada.

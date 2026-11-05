@@ -116,6 +116,7 @@ const COMPONENT_MARKERS: Array<[string, string]> = [
   ['background-color:#eefaf6', 'tip'],
   ['margin:30px 0;text-align:center', 'cta'],
   ['👓 En resumen', 'resumen'],
+  ['🔗 Fichas de los productos comparados', 'enlaces'],
 ];
 
 /** Componentes detectados por tipo. Sirve para decir CUÁLES sobran. */
@@ -138,13 +139,15 @@ export function detectComponents(html: string): Record<string, number> {
  */
 export function countComponents(html: string): number {
   const found = detectComponents(html);
+  // «En resumen» y las fichas de producto los pone el sistema, no el modelo:
+  // no compiten con el presupuesto de componentes del artículo.
   return Object.entries(found)
-    .filter(([k]) => k !== 'resumen')
+    .filter(([k]) => k !== 'resumen' && k !== 'enlaces')
     .reduce((sum, [, v]) => sum + v, 0);
 }
 
 export function describeComponents(html: string): string {
-  const found = Object.entries(detectComponents(html)).filter(([k]) => k !== 'resumen');
+  const found = Object.entries(detectComponents(html)).filter(([k]) => k !== 'resumen' && k !== 'enlaces');
   return found.length > 0 ? found.map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(', ') : 'ninguno';
 }
 
