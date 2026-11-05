@@ -16,7 +16,7 @@ import { loadEnv, getGscAccessToken, ROOT } from '../src/auth.ts';
 import { getMarket, loadMarkets } from '../src/markets.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { windowEndingAt, reportingCutoff } from '../src/core/periods.ts';
-import { agruparPorUrl, clasificar, resumen, tablaMarkdown, type ChequeoUrl } from '../src/jobs/urlsRojas.ts';
+import { agruparPorUrl, claveDeUrl, clasificar, resumen, tablaMarkdown, type ChequeoUrl } from '../src/jobs/urlsRojas.ts';
 
 const arg = (n: string, d?: string) => {
   const p = process.argv.find((a) => a.startsWith(`--${n}=`));
@@ -40,6 +40,10 @@ const { token } = await getGscAccessToken(ahora);
 const window = windowEndingAt(reportingCutoff(ahora, 3), dias);
 console.log(`ventana: ${window.start} → ${window.end}`);
 
+// Dos consultas, no una: con page×query el límite de filas se llena de consultas
+// y desaparecen páginas del ranking (Venezuela pasó de 12.308 a 18). El ranking
+// se pide solo por página; la consulta de cada URL se pide aparte y solo sirve
+// para saber qué tema la sostenía si hay que restaurarla.
 const gsc = await querySearchAnalytics({
   accessToken: token,
   siteUrl: market.gscProperty,
@@ -61,6 +65,27 @@ const filas = (gsc.rows ?? []).map((f) => {
     clics: Number(r.clicks ?? 0),
   };
 });
+
+// La consulta que más impresiones trae a cada URL: el tema si hay que restaurarla.
+const consultaDe = new Map<string, { consulta: string; impresiones: number }>();
+const gscConsultas = await querySearchAnalytics({
+  accessToken: token,
+  siteUrl: market.gscProperty,
+  window,
+  dimensions: ['page', 'query'],
+  rowLimit: 25_000,
+  maxRows: 50_000,
+});
+for (const f of gscConsultas.rows ?? []) {
+  const r = f as { page?: string; query?: string; keys?: string[]; impressions?: number };
+  const url = String(r.page ?? r.keys?.[0] ?? '');
+  const consulta = String(r.query ?? r.keys?.[1] ?? '');
+  if (!url || !consulta) continue;
+  const impresiones = Number(r.impressions ?? 0);
+  const clave = claveDeUrl(url);
+  const previo = consultaDe.get(clave);
+  if (!previo || impresiones > previo.impresiones) consultaDe.set(clave, { consulta, impresiones });
+}
 
 // Solo el blog del mercado: `sc-domain:alegra.com` devuelve todas las subsedes
 // (Colombia, Costa Rica, México…), así que el filtro es por ruta, no por host.
@@ -90,7 +115,14 @@ for (const [i, f] of delBlog.entries()) {
   } catch {
     http = 0;
   }
-  chequeos.push({ ...f, estado: clasificar(http, f.url, destino), http, ...(destino ? { destino } : {}) });
+  const consulta = consultaDe.get(claveDeUrl(f.url))?.consulta;
+  chequeos.push({
+    ...f,
+    estado: clasificar(http, f.url, destino),
+    http,
+    ...(destino ? { destino } : {}),
+    ...(consulta ? { consulta } : {}),
+  });
   await new Promise((r) => setTimeout(r, 250));
 }
 process.stdout.write('\r' + ' '.repeat(40) + '\r');
