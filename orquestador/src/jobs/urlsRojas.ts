@@ -19,7 +19,12 @@ export type ChequeoUrl = {
   estado: EstadoUrl;
   http?: number;
   destino?: string;
+  /** Consulta que más impresiones trae a la página; es el tema si hay que restaurarla. */
+  consulta?: string;
 };
+
+/** Clave de agrupación: sin esquema, sin barra final y sin ancla. */
+export const claveDeUrl = (u: string): string => sinEsquema(u.split('#')[0] ?? u);
 
 const sinEsquema = (u: string): string =>
   u
@@ -55,12 +60,11 @@ export const esRedirigida = (c: ChequeoUrl): boolean => c.estado === 'redirigida
 export function agruparPorUrl(
   filas: Array<{ url: string; impresiones: number; clics: number }>,
 ): Array<{ url: string; impresiones: number; clics: number }> {
-  const sinAncla = (u: string): string => u.split('#')[0] ?? u;
   const mapa = new Map<string, { url: string; impresiones: number; clics: number }>();
   for (const f of filas) {
     if (!f.url) continue;
-    const base = sinAncla(f.url);
-    const clave = sinEsquema(base);
+    const base = f.url.split('#')[0] ?? f.url;
+    const clave = claveDeUrl(base);
     const previo = mapa.get(clave);
     if (previo) {
       previo.impresiones += f.impresiones;

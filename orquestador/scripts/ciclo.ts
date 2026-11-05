@@ -47,6 +47,7 @@ import { generateSeccion } from '../src/llm/seccion.ts';
 import { generateTitleMeta } from '../src/llm/titulos.ts';
 import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type PlanEdicion } from '../src/drafts/planEdicion.ts';
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
+import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '../src/jobs/restauracion.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief, type Brief } from '../src/llm/brief.ts';
@@ -450,13 +451,56 @@ const enEspera = (o: { best: string | null; c: { query: string } }): number | nu
   return dias < ENFRIAMIENTO_DIAS ? Math.ceil(ENFRIAMIENTO_DIAS - dias) : null;
 };
 
-const pendientes = conMezcla.filter((o) => {
+let pendientes = conMezcla.filter((o) => {
   if (yaHechas.has(idDe(o)) && !flag('repetir')) return false;
   if (agotadas.has(idDe(o)) && !flag('repetir')) return false;
   if (o.decision === 'INTERVENIR' && !flag('repetir') && enEspera(o) !== null) return false;
   return true;
 });
 const apartadas = conMezcla.filter((o) => !pendientes.includes(o));
+
+// ── Restauración: una URL con historial que hoy responde 404 ───────────────
+// Va antes del ranking porque una página muerta no compite con una oportunidad
+// de CTR: la tapa. El estado lo escribe scripts/urls-rojas.ts y solo vale si es
+// reciente: publicar sobre una comprobación vieja puede duplicar una página que
+// ya se arregló.
+const estadoRojas = (() => {
+  try {
+    return JSON.parse(
+      readFileSync(join(ROOT, 'data', 'estado', 'urls-rojas', `${marketId}.json`), 'utf8'),
+    ) as EstadoUrlsRojas;
+  } catch {
+    return null;
+  }
+})();
+const restauracion = elegirRestauracion(estadoRojas);
+if (restauracion && !forzar) {
+  log('');
+  log(`RESTAURACIÓN: ${explicarRestauracion(restauracion)}`);
+  pendientes.unshift({
+    c: {
+      query: restauracion.consulta,
+      impressions: restauracion.impresiones,
+      clicks: restauracion.clics,
+      ctr: restauracion.impresiones > 0 ? restauracion.clics / restauracion.impresiones : 0,
+      position: 0,
+    },
+    veredicto: 'ROTA',
+    decision: 'CREAR_CON_ACTIVO',
+    motivo: `restaurar la URL rota (HTTP ${restauracion.http ?? 404}) que acumulaba ${Math.round(restauracion.impresiones)} impresiones: se publica en el mismo slug`,
+    volumen: null,
+    serpRank: null,
+    prioridad: restauracion.impresiones,
+    prioridadAjustada: restauracion.impresiones,
+    best: null,
+    funnel: 'TOFU',
+    mixedTool: false,
+    bucket: 'tofu',
+  } as unknown as (typeof pendientes)[number]);
+} else if (restauracion) {
+  log(`
+RESTAURACIÓN disponible (${restauracion.url}), pero se pidió --forzar: manda el forzado`);
+}
 
 // Modo plan: muestra el ranking y se detiene antes de crear trabajo, investigar
 // o redactar. Sirve para decidir el tema del día sin gastar en el modelo.
@@ -917,7 +961,7 @@ const alerta = {
   kind: elegida.decision === 'INTERVENCION' ? 'CTR_COLLAPSE' : 'THIN_TRACTION',
   marketId,
   // Sin barra entre basePath y slug la URL salía pegada (/panamafactura-...).
-  url: elegida.best ?? `${baseUrl}${elegida.c.query.replace(/\s+/g, '-')}/`,
+  url: restauracion?.url ?? elegida.best ?? `${baseUrl}${elegida.c.query.replace(/\s+/g, '-')}/`,
   current: { clicks: elegida.c.clicks, impressions: elegida.c.impressions, ctr: elegida.c.ctr, position: elegida.c.position ?? 0 },
   previous: null,
   severity: 'AMARILLO',
@@ -1571,24 +1615,25 @@ log(
 );
 // El brief ya quedó contado cuando se pagó; aquí se suma la redacción.
 acumularTokens(uso.entrada + uso.salida);
-const slug = kind === 'nuevo'
-  // En contenido nuevo la URL forma parte del SEO: se busca una long tail que
-  // describa la intención (qué es, cómo se hace, paso a paso) y que contenga la
-  // keyword. Si el modelo ya propuso una que la incluye, se respeta.
-  ? (() => {
-      const kw = contenido.primaryKeyword
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-      const propuesto = (contenido.slug ?? '').toLowerCase().trim();
-      const raiz = kw.split('-')[0] ?? kw;
-      if (propuesto.includes(raiz) && propuesto.length > kw.length + 2) return propuesto;
-      const prefijo = elegida.funnel === 'MOFU' ? 'como' : elegida.funnel === 'BOFU' ? 'precio-de' : 'que-es';
-      return `${prefijo}-${kw}`;
-    })()
-  : contenido.slug;
+// Restaurar no elige slug: se publica en la URL que ya tenía historial. Cambiarlo
+// tiraría a la basura lo que Google sabe de la página.
+// En contenido nuevo la URL forma parte del SEO: se busca una long tail que
+// describa la intención (qué es, cómo se hace, paso a paso) y que contenga la
+// keyword. Si el modelo ya propuso una que la incluye, se respeta.
+const slugDerivado = (() => {
+  const kw = contenido.primaryKeyword
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const propuesto = (contenido.slug ?? '').toLowerCase().trim();
+  const raiz = kw.split('-')[0] ?? kw;
+  if (propuesto.includes(raiz) && propuesto.length > kw.length + 2) return propuesto;
+  const prefijo = elegida.funnel === 'MOFU' ? 'como' : elegida.funnel === 'BOFU' ? 'precio-de' : 'que-es';
+  return `${prefijo}-${kw}`;
+})();
+const slug = kind === 'nuevo' ? (restauracion?.slug ?? slugDerivado) : contenido.slug;
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
 
