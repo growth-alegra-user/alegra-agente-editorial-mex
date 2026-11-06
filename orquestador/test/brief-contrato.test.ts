@@ -162,3 +162,23 @@ test('un brief válido no gasta una segunda llamada', async () => {
   const b: Brief = r.brief!;
   assert.equal(b.outline[0]?.h3[0], 'Para quién es cada sistema');
 });
+
+test('el brief debe asignar cada secundaria a una sola sección', () => {
+  const outline = [
+    { h2: 'Contalink y Alegra: qué es cada uno', purpose: 'situar', h3: ['Para quién es'], keywords: ['software de contabilidad'] },
+    { h2: 'Precios y planes en México', purpose: 'comparar coste', h3: ['Qué incluye'], keywords: ['precio contalink'] },
+    { h2: 'Facturación y soporte', purpose: 'comparar operación', h3: [], keywords: ['facturacion electronica mexico'] },
+  ];
+  const ok = validateBrief({ ...brief(), outline }, ids, { secundarias: ['software de contabilidad', 'precio contalink'] });
+  assert.equal(ok.errors.length, 0, `sin asignaciones pendientes: ${ok.errors.join(' · ')}`);
+
+  const falta = validateBrief({ ...brief(), outline }, ids, { secundarias: ['software de contabilidad', 'opinion de cumplimiento'] });
+  assert.match(falta.errors.join(' '), /«opinion de cumplimiento» no está asignada/);
+
+  const doble = validateBrief(
+    { ...brief(), outline: outline.map((o, i) => (i === 2 ? { ...o, keywords: [...o.keywords, 'precio contalink'] } : o)) },
+    ids,
+    { secundarias: ['precio contalink'] },
+  );
+  assert.match(doble.errors.join(' '), /asignada a 2 secciones/);
+});

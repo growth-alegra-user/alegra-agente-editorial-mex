@@ -73,14 +73,14 @@ export type OpcionesEvaluacion = {
   terminologia?: { usar: string[]; nunca: string[] };
   /**
    * Puertas de la etapa 5: respuesta directa, keyword en el H1, H1 distinto del
-   * meta título, un solo H1, tabla o cálculo y fuente externa. Las activa el
-   * ciclo; por defecto no, para no cambiar el comportamiento de otros usos.
+   * meta título, un solo H1, tabla o cálculo y fuente externa. Se activan desde
+   * el ciclo; por defecto no, para no cambiar el comportamiento de los tests.
    */
   puertas?: boolean;
 };
 
 /** Esqueleto aprobado en el brief: el artículo debe respetar sus H2. */
-export type OutlineBrief = { h2: string; h3?: string[] };
+export type OutlineBrief = { h2: string; h3?: string[]; keywords?: string[] };
 
 /**
  * ¿El artículo respeta el esqueleto del brief?
@@ -215,6 +215,9 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
           metaTitulo: o.contenido.title,
           keyword: o.contenido.primaryKeyword,
           secundarias: o.contenido.secondaryKeywords,
+          ...(o.outline && o.outline.some((x) => (x.keywords ?? []).length > 0)
+            ? { asignaciones: o.outline.map((x) => ({ h2: x.h2, keywords: x.keywords ?? [] })).filter((x) => x.keywords.length > 0) }
+            : {}),
         })
       : null;
   for (const b of puertas?.bloqueantes ?? []) errores.push(`puerta: ${b}`);

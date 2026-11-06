@@ -17,6 +17,11 @@ export type EntradaPuertas = {
   metaTitulo: string;
   keyword: string;
   secundarias?: string[];
+  /**
+   * Asignación del brief: qué secundaria se resuelve en qué sección. Si viene,
+   * se exige que la keyword esté DENTRO de esa sección y no suelta por el texto.
+   */
+  asignaciones?: Array<{ h2: string; keywords: string[] }>;
 };
 
 export type SalidaPuertas = {
@@ -68,6 +73,33 @@ export function primerParrafo(html: string): string {
 
 /** Texto sin etiquetas pero CON signos: para detectar cálculos (%) y fórmulas. */
 const textoConSignos = (t: string): string => t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Palabras significativas de un texto ya normalizado. */
+const palabrasClave = (t: string): string[] => norm(t).split(' ').filter((w) => w.length > 3);
+
+/**
+ * Texto de la sección cuyo H2 corresponde al del brief: desde ese H2 hasta el
+ * siguiente. Se compara por palabras y no por la frase exacta, porque el
+ * redactor puede ajustar artículos o preposiciones sin salirse del contrato.
+ */
+export function textoDeSeccion(html: string, h2: string): string {
+  const buscadas = palabrasClave(h2);
+  if (buscadas.length === 0) return '';
+  const marcas = [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((m) => ({
+    texto: m[1] ?? '',
+    desde: m.index ?? 0,
+    hasta: (m.index ?? 0) + m[0].length,
+  }));
+  const indice = marcas.findIndex((m) => {
+    const t = norm(m.texto);
+    const comunes = buscadas.filter((w) => t.includes(w)).length;
+    return comunes >= 2 && comunes / buscadas.length >= 0.6;
+  });
+  if (indice < 0) return '';
+  const desde = marcas[indice]!.hasta;
+  const hasta = marcas[indice + 1]?.desde ?? html.length;
+  return norm(html.slice(desde, hasta));
+}
 
 const contar = (html: string, etiqueta: string): number =>
   (html.match(new RegExp(`<${etiqueta}\\b`, 'gi')) ?? []).length;
@@ -128,6 +160,21 @@ export function evaluarPuertas(o: EntradaPuertas): SalidaPuertas {
   });
   if (externos.length === 0) {
     bloqueantes.push('no enlaza ninguna fuente externa: falta la referencia oficial');
+  }
+
+  // 6.b La asignación del brief se cumple o no se publica: si una secundaria se
+  //     prometió en una sección y no está ahí, el artículo quedó a medias.
+  for (const asig of o.asignaciones ?? []) {
+    const texto = textoDeSeccion(o.html, asig.h2);
+    if (!texto) {
+      bloqueantes.push(`falta la sección «${asig.h2}» que el brief fijó para "${asig.keywords.join('", "')}"`);
+      continue;
+    }
+    for (const k of asig.keywords) {
+      if (!cubreConcepto(texto, k, 0.8)) {
+        bloqueantes.push(`la keyword «${k}» no aparece en su sección «${asig.h2}»`);
+      }
+    }
   }
 
   // 7. Las secundarias tienen que existir en el cuerpo. Dónde va cada una lo

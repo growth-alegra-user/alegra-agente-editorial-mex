@@ -64,3 +64,45 @@ test('una secundaria ausente es aviso, no bloqueo', () => {
   assert.deepEqual(r.bloqueantes, []);
   assert.match(r.avisos.join(' '), /resico 2026/);
 });
+
+test('cada secundaria se exige en la sección que asignó el brief', () => {
+  const html = [
+    '<h1>Cómo cambiar mi régimen fiscal en el SAT</h1>',
+    '<p>Para cambiar tu régimen fiscal en el SAT necesitas tu RFC activo, la e.firma vigente y presentar el aviso de actualización de actividades económicas antes del 31 de enero. El trámite es gratuito.</p>',
+    '<h2>Requisitos para el cambio de régimen</h2>',
+    '<p>Necesitas el aviso de actualización y la e.firma vigente para presentarlo en el portal.</p>',
+    '<h2>Qué pasa con tus facturas</h2>',
+    '<p>Los CFDI emitidos antes del cambio siguen siendo válidos.</p>',
+    '<table><tr><td>Régimen</td><td>Límite</td></tr></table>',
+    '<p>Fuente: <a href="https://www.sat.gob.mx/">SAT</a></p>',
+  ].join('');
+
+  const bien = evaluarPuertas({
+    html,
+    h1: 'Cómo cambiar mi régimen fiscal en el SAT',
+    metaTitulo: 'Cambiar régimen fiscal SAT 2026: pasos y requisitos',
+    keyword: 'cambiar regimen fiscal sat',
+    asignaciones: [{ h2: 'Requisitos para el cambio de régimen', keywords: ['aviso de actualizacion'] }],
+  });
+  assert.deepEqual(bien.bloqueantes, []);
+
+  // la misma keyword prometida en otra sección: no se publica
+  const mal = evaluarPuertas({
+    html,
+    h1: 'Cómo cambiar mi régimen fiscal en el SAT',
+    metaTitulo: 'Cambiar régimen fiscal SAT 2026: pasos y requisitos',
+    keyword: 'cambiar regimen fiscal sat',
+    asignaciones: [{ h2: 'Qué pasa con tus facturas', keywords: ['aviso de actualizacion'] }],
+  });
+  assert.match(mal.bloqueantes.join(' '), /aviso de actualizacion.*no aparece en su sección/);
+
+  // sección que el brief pidió y no existe
+  const sin = evaluarPuertas({
+    html,
+    h1: 'Cómo cambiar mi régimen fiscal en el SAT',
+    metaTitulo: 'Cambiar régimen fiscal SAT 2026: pasos y requisitos',
+    keyword: 'cambiar regimen fiscal sat',
+    asignaciones: [{ h2: 'Costos y plazos del trámite', keywords: ['aviso de actualizacion'] }],
+  });
+  assert.match(sin.bloqueantes.join(' '), /falta la sección/);
+});
