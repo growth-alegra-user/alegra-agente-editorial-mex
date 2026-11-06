@@ -51,6 +51,7 @@ import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '
 import { buscarRota } from '../src/jobs/urlsRojas.ts';
 import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
+import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief, type Brief } from '../src/llm/brief.ts';
@@ -898,6 +899,65 @@ if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDID
     now, cfgSel, ultimaIntervencion,
   );
   if (continuo) decision = continuo;
+}
+
+// ── 2.b-bis NO CREAR SI LA CONSULTA YA TIENE DUEÑO ──────────────────────────
+/**
+ * Crear una URL para una consulta que ya atiende una entrada es duplicarla.
+ * Caso real: el ciclo iba a crear «seniat rif» mientras
+ * /venezuela/como-renovar-o-actualizar-el-rif-en-seniat/ acumula 243.232
+ * impresiones en posicion 6,8.
+ *
+ * Ventana de 90 dias, no la de 28 de oportunidad: esa entrada murio hace dos
+ * meses y en 28 dias no tiene impresiones, pero sigue siendo la duena. Con la
+ * ventana corta el guardian no la veia y la corrida creaba un duplicado.
+ *
+ * Solo lee Search Console. Si la comprobacion falla, no se crea: sin dato, la
+ * opcion segura es no escribir.
+ */
+if (decision.estado === 'CREATE_CANDIDATE' && !offline) {
+  try {
+    const { token: tokenD } = await getGscAccessToken(now);
+    const r = await querySearchAnalytics({
+      accessToken: tokenD,
+      siteUrl: market.gscProperty,
+      window: windowEndingAt(reportingCutoff(now, 3), 90),
+      dimensions: ['page'],
+      queryEquals: elegida.c.query,
+      rowLimit: 1_000,
+      maxRows: 5_000,
+    });
+    const dueno = elegirDueno((r.rows ?? []) as Array<Record<string, unknown>>, {
+      basePath: market.basePath || '/',
+      host: market.host,
+    });
+
+    if (dueno) {
+      log('');
+      log(`DUEÑO EXISTENTE: ${explicarDueno(dueno)}`);
+      log(`No se crea «${elegida.c.query}»: ya tiene URL. Lo que toca es intervenirla, no duplicarla.`);
+      if (!flag('dry-run'))
+        await avisar(
+          [
+            `🛑 ${marketId.toUpperCase()} · no se crea`,
+            '',
+            `Consulta: «${elegida.c.query}»`,
+            `Ya la atiende: ${dueno.url}`,
+            `${dueno.impresiones.toLocaleString('es-MX')} impresiones · posición ${dueno.posicion.toFixed(1)}`,
+            '',
+            'Se detuvo la creación para no abrir una URL que compita con la que ya existe. Tokens: 0.',
+          ].join(String.fromCharCode(10)),
+        );
+      saveState(STATE_PATH, state);
+      process.exit(0);
+    }
+  } catch (e) {
+    log('');
+    log(`dueño: no se pudo comprobar (${e instanceof Error ? e.message : String(e)})`);
+    log('No se crea por precaución: sin dato no se abre una URL nueva. Tokens: 0.');
+    saveState(STATE_PATH, state);
+    process.exit(0);
+  }
 }
 
 const efecto = efectoDe(decision);

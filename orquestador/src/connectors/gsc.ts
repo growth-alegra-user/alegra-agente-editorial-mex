@@ -106,6 +106,8 @@ export type QueryOptions = {
   dimensions: Array<'page' | 'query' | 'country' | 'device'>;
   /** Filtro de prefijo de ruta. Se valida después por host. */
   pageContains?: string;
+  /** Consulta exacta (dimension query, operator equals). Solo lectura. */
+  queryEquals?: string;
   rowLimit?: number;
   maxRows?: number;
 };
@@ -128,11 +130,12 @@ export async function querySearchAnalytics(opts: QueryOptions): Promise<GscFetch
       startRow,
       dataState: 'final',
     };
-    if (opts.pageContains) {
-      payload.dimensionFilterGroups = [
-        { groupType: 'and', filters: [{ dimension: 'page', operator: 'contains', expression: opts.pageContains }] },
-      ];
-    }
+    // Filtros de lectura. `pageContains` ya existia; `queryEquals` se anade
+    // para preguntar «quien atiende esta consulta» sin traerse el mercado entero.
+    const filtros: Array<Record<string, string>> = [];
+    if (opts.pageContains) filtros.push({ dimension: 'page', operator: 'contains', expression: opts.pageContains });
+    if (opts.queryEquals) filtros.push({ dimension: 'query', operator: 'equals', expression: opts.queryEquals });
+    if (filtros.length > 0) payload.dimensionFilterGroups = [{ groupType: 'and', filters: filtros }];
 
     const res = await guardedFetch(`${API}/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, {
       method: 'POST',
