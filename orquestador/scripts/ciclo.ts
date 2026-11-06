@@ -18,6 +18,7 @@ import { getMarket, loadMarkets } from '../src/markets.ts';
 import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
+import type { GscRow } from '../src/core/types.ts';
 import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/ahrefs.ts';
 import {
   elegirTrabajoDelDia,
@@ -638,28 +639,59 @@ if (flag('plan')) {
   // evaluacion que corta la corrida real antes de pedirle nada al modelo.
   if (siguiente && siguiente.decision === 'INTERVENIR' && siguiente.best && !offline) {
     try {
-      const dirigida = new URL(siguiente.best).pathname.replace(/\/+$/, '');
-      const slugVivo = dirigida.split('/').filter(Boolean).pop() ?? '';
       const { token } = await getGscAccessToken(now);
+
+      // Quien atiende de verdad la consulta: la misma correccion que aplica la
+      // corrida real. Aqui solo se muestra, para verlo sin gastar.
+      const ruta = (u: string): string => u.replace(/^https?:\/\/[^/]+/i, '').replace(/\/+$/, '').toLowerCase();
+      let objetivo = siguiente.best;
+      try {
+        const rq = await querySearchAnalytics({
+          accessToken: token,
+          siteUrl: market.gscProperty,
+          window: windowEndingAt(reportingCutoff(now, 3), 90),
+          dimensions: ['page'],
+          queryEquals: siguiente.c.query,
+          rowLimit: 1_000,
+          maxRows: 5_000,
+        });
+        const duenoPlan = elegirDueno((rq.rows ?? []) as Array<Record<string, unknown>>, {
+          basePath: market.basePath || '/',
+          host: market.host,
+        });
+        if (duenoPlan && ruta(duenoPlan.url) !== ruta(siguiente.best)) {
+          objetivo = duenoPlan.url;
+          log(
+            `OBJETIVO (plan): el dueño de «${siguiente.c.query}» es ${duenoPlan.url} ` +
+              `(${duenoPlan.impresiones.toLocaleString('es-MX')} impresiones · posición ${duenoPlan.posicion.toFixed(1)}); ` +
+              `el selector propone ${siguiente.best}`,
+          );
+        }
+      } catch {
+        log('OBJETIVO (plan): no se pudo comprobar el dueño');
+      }
+
       const comun = {
         accessToken: token,
         siteUrl: market.gscProperty,
         dimensions: ['page', 'query'] as Array<'page' | 'query'>,
-        pageContains: dirigida,
+        pageContains: new URL(objetivo).pathname.replace(/\/+$/, ''),
         rowLimit: 2_000,
         maxRows: 5_000,
       };
       const rAct = await querySearchAnalytics({ ...comun, window });
       const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
       const rPrev = await querySearchAnalytics({ ...comun, window: anterior });
+      const slugVivo = new URL(objetivo).pathname.split('/').filter(Boolean).pop() ?? '';
       const vivo = wpCfg ? await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes) : null;
       const ev1 = evidenciaDesdeFilas({
         market: marketId,
-        url: siguiente.best,
+        url: objetivo,
         filasActuales: (rAct.rows ?? []) as Array<Record<string, unknown>>,
         filasPrevias: (rPrev.rows ?? []) as Array<Record<string, unknown>>,
         html: vivo?.content,
       });
+
       if (ev1.consultas.length === 0) {
         log('ETAPA 1: la URL no devuelve filas propias en Search Console — no se filtra');
       } else {
@@ -702,11 +734,56 @@ if (!elegida) {
 log(`\nELEGIDA: «${elegida.c.query}» → ${elegida.decision} (prioridad ${elegida.prioridadAjustada})`);
 log(`motivo: ${elegida.motivo}`);
 
+// ── 1.b EL DUEÑO DE LA CONSULTA, NO EL PARECIDO DE SLUG ────────────────────
+/**
+ * El selector proponia la URL cuyo titulo o slug se parece a la consulta. Caso
+ * real: «facturador gratuito» apuntaba a /panama/alternativas-al-facturador-gratuito
+ * (7 impresiones en 90 dias) mientras la duena de esas busquedas es
+ * /panama/facturador-gratuito-dgi (4.839). Intervenir la equivocada explica por
+ * que el CTR no se movia.
+ *
+ * Aqui se pregunta a Search Console quien recibe las impresiones de la consulta,
+ * con ventana de 90 dias y solo el blog del mercado.
+ */
+const rutaComparable = (u: string): string =>
+  u.replace(/^https?:\/\/[^/]+/i, '').replace(/\/+$/, '').toLowerCase();
+
+const duenioDeLaConsulta = await (async () => {
+  if (offline || !wpCfg || elegida.decision !== 'INTERVENIR') return null;
+  try {
+    const { token } = await getGscAccessToken(now);
+    const r = await querySearchAnalytics({
+      accessToken: token,
+      siteUrl: market.gscProperty,
+      window: windowEndingAt(reportingCutoff(now, 3), 90),
+      dimensions: ['page'],
+      queryEquals: elegida.c.query,
+      rowLimit: 1_000,
+      maxRows: 5_000,
+    });
+    return elegirDueno((r.rows ?? []) as Array<Record<string, unknown>>, {
+      basePath: market.basePath || '/',
+      host: market.host,
+    });
+  } catch (e) {
+    log(`dueño de la consulta: no se pudo comprobar (${e instanceof Error ? e.message : String(e)}) — se usa la URL del selector`);
+    return null;
+  }
+})();
+
+if (duenioDeLaConsulta && elegida.best && rutaComparable(duenioDeLaConsulta.url) !== rutaComparable(elegida.best)) {
+  log(
+    `OBJETIVO CORREGIDO: «${elegida.c.query}» lo atiende ${duenioDeLaConsulta.url} ` +
+      `(${duenioDeLaConsulta.impresiones.toLocaleString('es-MX')} impresiones · posición ${duenioDeLaConsulta.posicion.toFixed(1)}); ` +
+      `el selector proponía ${elegida.best}`,
+  );
+}
+
 // ── 2.b UTILIDAD Y CANIBALIZACIÓN (bloque 3) ───────────────────────────────
 sep('2.b Utilidad y canibalización');
 
-const paginaActual = offline
-  ? { rows: [] as never[] }
+const paginaActual: { rows: GscRow[] } = offline
+  ? { rows: [] }
   : await (async () => {
       const { token } = await getGscAccessToken(now);
       return querySearchAnalytics({
@@ -715,8 +792,8 @@ const paginaActual = offline
         rowLimit: 25000, maxRows: 25000,
       });
     })();
-const paginaPrevia = offline
-  ? { rows: [] as never[] }
+const paginaPrevia: { rows: GscRow[] } = offline
+  ? { rows: [] }
   : await (async () => {
       const { token } = await getGscAccessToken(now);
       const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
@@ -726,6 +803,36 @@ const paginaPrevia = offline
         rowLimit: 25000, maxRows: 25000,
       });
     })();
+
+// La tabla del mercado trae 25.000 filas: la URL duena puede quedar fuera del
+// corte. Sin filas propias, evaluarUrl responde NEEDS_DATA y no hay intervencion.
+if (
+  duenioDeLaConsulta &&
+  !offline &&
+  !paginaActual.rows.some((r) => rutaComparable(String(r.page ?? '')) === rutaComparable(duenioDeLaConsulta.url))
+) {
+  try {
+    const { token } = await getGscAccessToken(now);
+    const rutaDuenia = new URL(duenioDeLaConsulta.url).pathname.replace(/\/+$/, '');
+    const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
+    const pedir = (w: typeof window) =>
+      querySearchAnalytics({
+        accessToken: token,
+        siteUrl: market.gscProperty,
+        window: w,
+        dimensions: ['page', 'query'],
+        pageContains: rutaDuenia,
+        rowLimit: 2_000,
+        maxRows: 5_000,
+      });
+    const [propiaAct, propiaPrev] = await Promise.all([pedir(window), pedir(anterior)]);
+    paginaActual.rows.push(...propiaAct.rows);
+    paginaPrevia.rows.push(...propiaPrev.rows);
+    log(`filas propias de la URL dueña: ${propiaAct.rows.length}`);
+  } catch (e) {
+    log(`filas de la URL dueña: no se pudieron traer (${e instanceof Error ? e.message : String(e)})`);
+  }
+}
 
 const perfiles = resolverCanibalizacion(marcarCanibalizacion(
   construirPerfiles({
@@ -770,7 +877,8 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
 // va sobre SU url. Antes el selector puntuaba todas las páginas y devolvía otra
 // distinta: la consulta era «constancia fiscal» y se reescribía «comprobante de
 // pago». La consulta y la URL nunca pueden venir de sitios diferentes.
-const urlObjetivo = elegida.decision === 'INTERVENIR' ? elegida.best : undefined;
+const urlObjetivo =
+    elegida.decision === 'INTERVENIR' ? (duenioDeLaConsulta?.url ?? elegida.best) : undefined;
 const norm = (u: string): string => u.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
 const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === norm(urlObjetivo)) : [];
 // Si el embudo eligió CREAR (hay hueco de contenido), evaluar páginas aquí anula
