@@ -67,7 +67,7 @@ import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
 import { subirMedia, guardarMetaSeo, asegurarEtiquetas, actualizarEntrada } from '../src/drafts/publicar.ts';
 import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
-import { accionSobreExistente, buscarEntradaPorSlug, leerEntrada, publicarEntrada } from '../src/drafts/wp-draft.ts';
+import { accionSobreExistente, buscarEntradaPorSlug, publicarEntrada } from '../src/drafts/wp-draft.ts';
 import { guardarBrief, guardarCache, leerBriefReutilizable, leerCacheFresca, rutaBriefCache } from '../src/jobs/cache.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -540,7 +540,6 @@ if (restauracion && !forzar) {
     if (flag('plan')) {
       log('  PLAN: se publicaría ese borrador y se escribiría Rank Math. Cero tokens.');
     } else if (wpCfg) {
-      const datos = await leerEntrada(wpCfg, entradaRestaurable.id);
       const publicado = await publicarEntrada(wpCfg, entradaRestaurable.id);
       if (!publicado.ok) {
         log(`  ✖ no se pudo publicar: ${publicado.error}`);
@@ -550,10 +549,10 @@ if (restauracion && !forzar) {
         process.exit(1);
       }
       let meta = 'Rank Math: sin título que copiar';
-      if (datos) {
+      if (entradaRestaurable.title) {
         const rm = await guardarMetaSeo(wpCfg, entradaRestaurable.id, {
-          titulo: datos.title,
-          descripcion: datos.excerpt || datos.title,
+          titulo: entradaRestaurable.title,
+          descripcion: entradaRestaurable.excerpt || entradaRestaurable.title,
           keyword: restauracion.consulta,
         });
         meta = rm.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${rm.error}`;
