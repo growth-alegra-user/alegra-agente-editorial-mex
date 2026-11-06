@@ -168,8 +168,8 @@ export function decidirEstrategia(ev: EvidenciaEtapa1): Veredicto {
         tendencia,
       },
       motivos: [
-        `publicada hace ${ev.diasPublicada} días: todavía no hay señal (CTR ${(ctr * 100).toFixed(2)} % y posición ${posicion.toFixed(1)} con ${Math.round(total.impresiones)} impresiones no dicen nada antes de indexar)`,
-        `se revisa cuando cumpla ${MINIMO_MADURACION_DIAS} días: antes, cualquier «arreglo» sería a ciegas`,
+        `lleva ${ev.diasPublicada} días desde el último cambio (publicación o edición) y la ventana de maduración es de 0 a ${MINIMO_MADURACION_DIAS}: todavía no hay señal, así que CTR ${(ctr * 100).toFixed(2)} %, posición ${posicion.toFixed(1)} y ${Math.round(total.impresiones)} impresiones no dicen nada`,
+        `vuelve al ciclo en ${MINIMO_MADURACION_DIAS - ev.diasPublicada} días: antes, cualquier «arreglo» sería a ciegas`,
       ],
       tituloRecomendado: null,
     };

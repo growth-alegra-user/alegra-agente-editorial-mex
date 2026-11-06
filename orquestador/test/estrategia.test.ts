@@ -169,7 +169,7 @@ test('la etapa 1 no se juzga antes de indexar', async () => {
   });
   const v = decidirEstrategia(nueva);
   assert.equal(v.decision, 'MANTENER');
-  assert.match(v.motivos.join(' '), /hace 4 días/);
+  assert.match(v.motivos.join(' '), /lleva 4 días desde el último cambio/);
   assert.equal(v.alcance, null, 'no se pide alcance para un articulo sin senal');
 
   // Ya madura: el mismo CTR si es un problema
