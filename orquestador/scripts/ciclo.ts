@@ -245,6 +245,7 @@ const inventario: InventoryItem[] = inv.articles.map((a) => ({
   title: a.slug.replace(/-/g, ' '),
   ...(a.type ? { type: a.type } : {}),
   ...(a.modified ? { modified: a.modified } : {}),
+  ...(a.date ? { date: a.date } : {}),
 }));
 log(`inventario: ${inv.total} entradas`);
 
@@ -610,13 +611,57 @@ for (const r of paginaActual.rows) {
   if (imp > (maximoDuenio.get(q) ?? 0)) maximoDuenio.set(q, imp);
 }
 
-const colaB = colaDeCreacion(
-  // Ni ya trabajada, ni respondida por una entrada existente. «certifica» tenía
-  // 19.308 impresiones y su página 23 porque es nueva: mirando solo impresiones
-  // parecía demanda libre y se habría creado un duplicado.
-  desdeGscTodas.filter((c) => !consultaResuelta(c.query) && !inventarioResponde(c.query, 0.5)),
-  { duenio: (q) => maximoDuenio.get(q.toLowerCase()) ?? 0, yaTrabajadas: new Set(), max: 12 },
-);
+// Cola B: demanda que de verdad no atendemos. Consultas con 500+ impresiones
+// donde estamos por debajo del puesto 12, sin lo ya trabajado, sin lo que el
+// inventario responde y sin variantes de piezas recién publicadas o editadas:
+// mirando solo impresiones, «certifica sat descargar» (1.292) parecía demanda
+// libre y era una variante de un artículo de hace cuatro días.
+const palabrasDePiezasRecientes = new Set<string>();
+for (const i of inventario) {
+  const fecha = [i.date, i.modified].filter((f): f is string => Boolean(f)).sort().at(-1);
+  if (!fecha) continue;
+  const dias = Math.floor((now.getTime() - new Date(fecha).getTime()) / 86_400_000);
+  if (!Number.isFinite(dias) || dias >= MINIMO_MADURACION_DIAS) continue;
+  for (const w of String(i.slug ?? '').toLowerCase().split('-')) if (w.length > 4) palabrasDePiezasRecientes.add(w);
+}
+const compiteConPiezaReciente = (query: string): boolean =>
+  query
+    .toLowerCase()
+    .split(' ')
+    .some((w) => w.length > 4 && palabrasDePiezasRecientes.has(w));
+
+const colaB = huecosDeContenido((gsc.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 12, top: 40 })
+  .filter((h) => !consultaResuelta(h.consulta))
+  .filter((h) => !inventarioResponde(h.consulta, 0.5))
+  .filter((h) => !compiteConPiezaReciente(h.consulta))
+  .slice(0, 12)
+  .map((h) => ({
+    tipo: 'CREAR' as const,
+    url: undefined as string | undefined,
+    query: h.consulta,
+    impresiones: h.impresiones,
+    clics: 0,
+    ctr: 0,
+    posicion: 0,
+    prioridad: h.impresiones,
+    motivo: `${h.impresiones.toLocaleString('es-MX')} impresiones y estamos por debajo del puesto 12: no la atendemos`,
+  }));
+
+// Un tema pedido a mano entra siempre: es una orden editorial, no una inferencia.
+const colaBTemas = temasNuevos
+  .filter((t) => !consultaResuelta(t))
+  .map((t) => ({
+    tipo: 'CREAR' as const,
+    url: undefined as string | undefined,
+    query: t,
+    impresiones: 0,
+    clics: 0,
+    ctr: 0,
+    posicion: 0,
+    prioridad: 0,
+    motivo: 'tema pedido a mano: se produce aunque Search Console no lo vea todavía',
+  }));
+colaB.unshift(...colaBTemas);
 
 // Racha de los últimos trabajos completados, leída del estado: no hace falta
 // guardar nada nuevo.
@@ -639,12 +684,16 @@ const { intervencionesSeguidas, creacionesSeguidas } = (() => {
   return { intervencionesSeguidas: intervenciones, creacionesSeguidas: creaciones };
 })();
 
-const turno = elegirTurno({
-  intervencionesSeguidas,
-  creacionesSeguidas,
-  candidatasA: colaA.length,
-  candidatasB: colaB.length,
-});
+// Un tema pedido a mano manda sobre la rotación.
+const turno =
+  temasNuevos.length > 0
+    ? { turno: 'CREAR' as const, motivo: `tema pedido a mano: «${temasNuevos[0]}»` }
+    : elegirTurno({
+        intervencionesSeguidas,
+        creacionesSeguidas,
+        candidatasA: colaA.length,
+        candidatasB: colaB.length,
+      });
 
 log('');
 log(`colas: intervenir ${colaA.length} · crear ${colaB.length}`);
