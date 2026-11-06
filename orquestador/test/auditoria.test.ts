@@ -31,7 +31,7 @@ const ev = (consultas: EvidenciaEtapa1['consultas'] = []): EvidenciaEtapa1 => ({
 });
 
 const html = [
-  '<p>Las prácticas indebidas al emitir facturas son conductas que el SAT prohíbe.</p>',
+  '<p>Las prácticas indebidas al emitir facturas son conductas que el SAT prohíbe expresamente y que puede sancionar con multas por cada comprobante no emitido.</p>',
   '<h1>Prácticas indebidas al emitir facturas en México</h1>',
   '<h2>Qué dice el SAT</h2><p>El SAT y el CFDI 4.0 se rigen por el RFC y el CFF.</p>',
   '<a href="https://www.sat.gob.mx/noticias/20572">SAT</a>',
@@ -111,7 +111,25 @@ test('sin datos de pago se declara lo que no se pudo verificar', () => {
   assert.ok(a.noVerificable.some((n) => /SERP/.test(n)));
 });
 
-test('el H1 y el primer párrafo se leen del HTML', () => {
+test('el H1 se lee del HTML y cae al título del post si no hay H1', () => {
   assert.match(h1De(html, 'respaldo'), /Prácticas indebidas/);
-  assert.match(primerParrafo(html), /SAT/);
+  assert.equal(h1De('<p>sin encabezado</p>', 'Título del post'), 'Título del post');
+});
+
+test('el primer parrafo es el del articulo, no el de las migas de pan', () => {
+  const conMigas = [
+    '<nav><p>Inicio > Impuestos > ITBMS</p></nav>',
+    '<h1>ITBMS en Panama</h1>',
+    '<p>Cada mes, miles de empresas panamenas presentan su declaracion de ITBMS ante la DGI y necesitan hacerlo bien.</p>',
+  ].join('');
+  const p1 = primerParrafo(conMigas);
+  assert.match(p1, /ITBMS/, 'un parrafo corto de navegacion no puede hacer saltar el chequeo como falso positivo');
+  assert.doesNotMatch(p1, /Inicio/);
+});
+
+test('la intencion fiscal no queda en ambigua', async () => {
+  const { clasificarIntencion } = await import('../src/jobs/atribucion.ts');
+  assert.equal(clasificarIntencion('itbms'), 'empresarial');
+  assert.equal(clasificarIntencion('cambiar regimen fiscal sat'), 'empresarial');
+  assert.equal(clasificarIntencion('nota de entrega'), 'ambigua', 'un documento operativo no es tema fiscal');
 });

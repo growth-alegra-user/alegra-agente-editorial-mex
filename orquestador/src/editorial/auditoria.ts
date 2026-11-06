@@ -79,9 +79,19 @@ const norm = (s: string): string =>
 
 const textoPlano = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+/**
+ * El primer parrafo del articulo, no el primero del HTML: antes del H1 vienen
+ * migas, avisos y bloques de "resume con IA" que hacian saltar el chequeo de la
+ * keyword como falso positivo.
+ */
 export function primerParrafo(html: string): string {
-  const m = html.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
-  return m ? textoPlano(m[1] ?? '') : '';
+  const desdeH1 = html.search(/<h1\b/i);
+  const cuerpo = desdeH1 >= 0 ? html.slice(desdeH1) : html;
+  for (const m of cuerpo.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+    const t = textoPlano(m[1] ?? '');
+    if (t.length >= 80) return t;
+  }
+  return '';
 }
 
 export function h1De(html: string, respaldo: string): string {

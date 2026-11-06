@@ -86,6 +86,18 @@ export async function leerEvidencia(o: OpcionesEvidencia): Promise<EvidenciaEtap
     }),
   ]);
 
+  // Canibalizacion: hace falta la flota del mercado, no solo esta URL. Sin esta
+  // consulta el aviso salia siempre en «sin riesgo», que es peor que no avisar.
+  const flota = await querySearchAnalytics({
+    accessToken: o.token,
+    siteUrl: o.gscProperty,
+    window: o.ventana,
+    dimensions: ['page', 'query'],
+    pageContains: prefijo,
+    rowLimit: 25_000,
+    maxRows: 25_000,
+  });
+
   const perfiles = marcarCanibalizacion(
     construirPerfiles({
       actual: filasDe((actual.rows ?? []) as Array<Record<string, unknown>>),
@@ -96,6 +108,15 @@ export async function leerEvidencia(o: OpcionesEvidencia): Promise<EvidenciaEtap
       inventario: o.inventario,
     }),
   );
+
+  const perfilesFlota = construirPerfiles({
+    actual: filasDe((flota.rows ?? []) as Array<Record<string, unknown>>),
+    previa: [],
+    marketId: o.marketId,
+    basePath: o.basePath,
+    host: o.host,
+    inventario: o.inventario,
+  });
 
   // Se compara por ruta, no por URL completa: el perfil puede venir con host y
   // el objetivo como slug suelto, y comparando cadenas nunca coincidían.
@@ -128,7 +149,7 @@ export async function leerEvidencia(o: OpcionesEvidencia): Promise<EvidenciaEtap
         posicion: c.prevPosition ?? 0,
       })),
     contenido: null,
-    canibalizacion: canibalizacionDe(perfiles, perfil),
+    canibalizacion: canibalizacionDe(perfilesFlota, perfil),
     diasPublicada: null,
   };
 }

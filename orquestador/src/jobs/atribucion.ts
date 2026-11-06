@@ -21,7 +21,7 @@ export type FilaGsc = {
 const SENALES: Record<Exclude<Intencion, 'ambigua' | 'mixta'>, RegExp> = {
   // «tribut|cfdi|islr|seniat|rif» no estaban y dejaban en «ambigua» consultas
   // fiscales evidentes: «unidad tributaria 2026» no coincidía con ninguna regla.
-  empresarial: /(empresa|empresario|negocio|factur|impuesto|declaraci|flujo de caja|pyme|emprendedor|tribut|cfdi|islr|seniat|rif)/,
+  empresarial: /(empresa|empresario|negocio|factur|impuesto|declaraci|flujo de caja|pyme|emprendedor|tribut|cfdi|islr|seniat|rif|fiscal|r[eé]gimen|itbms|diot|constancia|comprobante|sat)/,
   'tecnico-contable': /(asiento|partida doble|conciliaci|norma de informaci|niif|auditor[ií]a contable|contador p[uú]blico)/,
   'laboral-personal': /(vacaciones|n[oó]mina|liquidaci[oó]n|horas extra|prestaciones|aguinaldo|finiquito)/,
   normativa: /(ley|decreto|resoluci[oó]n|c[oó]digo fiscal|reglamento|reforma)/,
