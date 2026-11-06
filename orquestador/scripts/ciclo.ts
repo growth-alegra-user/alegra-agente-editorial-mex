@@ -42,7 +42,8 @@ import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, rend
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
 import { disparadorDe, registrarFin, registrarInicio } from '../src/jobs/latido.ts';
 import { archivoTokens, hoyIso, leerGastado, sumarGastado } from '../src/jobs/tokens.ts';
-import { construirPareto, huecosDeContenido } from '../src/jobs/pareto.ts';
+import { construirPareto, huecosDeContenido, marcarEstados } from '../src/jobs/pareto.ts';
+import { colaDeCreacion, colaDeIntervencion, elegirTurno } from '../src/jobs/colas.ts';
 import { fetchRevisions } from '../src/drafts/intervene.ts';
 import { generateSeccion } from '../src/llm/seccion.ts';
 import { generateTitleMeta } from '../src/llm/titulos.ts';
@@ -51,6 +52,7 @@ import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '../src/jobs/restauracion.ts';
 import { buscarRota } from '../src/jobs/urlsRojas.ts';
 import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
+import { MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
 import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
@@ -427,8 +429,8 @@ const serpDe = async (query: string): Promise<{ items: Array<{ url: string; posi
 };
 
 // ¿Basta el inventario para decidir, sin pedir el SERP?
-const inventarioResponde = (query: string): boolean =>
-  inventario.some((i) => overlapRatio(query, i.title) >= 0.75 || overlapRatio(query, i.slug.replace(/-/g, ' ')) >= 0.75);
+const inventarioResponde = (query: string, umbral = 0.75): boolean =>
+  inventario.some((i) => overlapRatio(query, i.title) >= umbral || overlapRatio(query, i.slug.replace(/-/g, ' ')) >= umbral);
 
 let serpsPagados = 0;
 for (const c of candidatas) {
@@ -520,6 +522,135 @@ for (const j of Object.values(state.jobs)) {
   const previo = ultimaIntervencion.get(clave);
   if (!previo || j.updatedAt > previo) ultimaIntervencion.set(clave, j.updatedAt);
 }
+
+// ── LAS DOS COLAS Y EL TURNO ────────────────────────────────────────────────
+/**
+ * A · intervenir: páginas con brecha de CTR. La unidad es la URL porque una
+ * consulta la atienden varias páginas y solo una recibe el tráfico.
+ * B · crear: consultas con demanda y sin dueño dentro del blog.
+ *
+ * Se arman antes del plan para que `--plan` muestre la misma decisión que la
+ * corrida real, y no una lista ordenada de otra manera.
+ */
+// El Pareto de la cola A se mide con la MISMA ventana que la etapa 1 (90 días).
+// Con 28 días, Venezuela elegía una página cuyo CTR a 90 días «rinde lo
+// esperado» y la corrida se detenía justo después de elegirla.
+const ventana90 = windowEndingAt(reportingCutoff(now, 3), 90);
+const pagina90: { rows: GscRow[] } = offline
+  ? { rows: [] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window: ventana90,
+        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
+        rowLimit: 25000, maxRows: 25000,
+      });
+    })();
+
+const paretoConEstado = marcarEstados(
+  construirPareto(pagina90.rows as never, { minimoImpresiones: 500, dias: 90, host: market.host }),
+  ultimaIntervencion,
+  { cooldownDias: ENFRIAMIENTO_DIAS, hoy: now },
+);
+
+const yaIntervenidas = new Set([...ultimaIntervencion.keys()].map((u) => u.replace(/\/+$/, '').toLowerCase()));
+// Una página editada hace tres días no entra en la cola: se elegiría, la etapa 1
+// la frenaría por falta de señal y la corrida terminaría sin trabajar nada. La
+// maduración de 0 a 45 días se aplica aquí, con la fecha del último cambio.
+const fechaPorUrl = new Map<string, string>();
+for (const i of inventario) {
+  const fechas = [i.date, i.modified].filter((f): f is string => Boolean(f)).sort();
+  fechaPorUrl.set(i.url.replace(/\/+$/, '').toLowerCase(), fechas.at(-1) ?? '');
+}
+const estaMadura = (url: string): boolean => {
+  const fecha = fechaPorUrl.get(url.replace(/\/+$/, '').toLowerCase());
+  if (!fecha) return true;
+  const dias = Math.floor((now.getTime() - new Date(fecha).getTime()) / 86_400_000);
+  return !Number.isFinite(dias) || dias >= MINIMO_MADURACION_DIAS;
+};
+// El candidato se valida con la MISMA función que después lo va a juzgar. Antes
+// el potencial se calculaba con el Pareto y el veredicto con otra agregación: en
+// Venezuela la cola proponía una página con 54 clics/mes y la etapa 1 la
+// declaraba «rinde lo esperado» en la línea siguiente.
+const diasDesdeFecha = (url: string): number | null => {
+  const fecha = fechaPorUrl.get(url.replace(/\/+$/, '').toLowerCase());
+  if (!fecha) return null;
+  const dias = Math.floor((now.getTime() - new Date(fecha).getTime()) / 86_400_000);
+  return Number.isFinite(dias) ? dias : null;
+};
+
+const colaA = colaDeIntervencion(paretoConEstado, { yaTrabajadas: yaIntervenidas, max: 40 })
+  .filter((c) => !c.url || estaMadura(c.url))
+  .map((c) => {
+    if (!c.url) return { c, veredicto: null };
+    const veredicto = decidirEstrategia(
+      evidenciaDesdeFilas({
+        market: marketId,
+        url: c.url,
+        filasActuales: pagina90.rows as unknown as Array<Record<string, unknown>>,
+        filasPrevias: [],
+        diasPublicada: diasDesdeFecha(c.url),
+      }),
+    );
+    return { c, veredicto };
+  })
+  .filter((x) => x.veredicto?.decision === 'INTERVENIR')
+  .sort((a, b) => (b.veredicto?.metricas.potencial ?? 0) - (a.veredicto?.metricas.potencial ?? 0))
+  .slice(0, 12)
+  .map((x) => ({ ...x.c, prioridad: x.veredicto?.metricas.potencial ?? x.c.prioridad, motivo: x.veredicto?.motivos[0] ?? x.c.motivo }));
+
+// Quién atiende cada consulta dentro del blog: la mayor cantidad de impresiones
+// que una sola URL recibe por ella. Si nadie llega al umbral, la demanda está
+// libre y cabe una URL nueva.
+const maximoDuenio = new Map<string, number>();
+for (const r of paginaActual.rows) {
+  const q = String(r.query ?? '').toLowerCase();
+  if (!q) continue;
+  const imp = Number(r.impressions ?? 0);
+  if (imp > (maximoDuenio.get(q) ?? 0)) maximoDuenio.set(q, imp);
+}
+
+const colaB = colaDeCreacion(
+  // Ni ya trabajada, ni respondida por una entrada existente. «certifica» tenía
+  // 19.308 impresiones y su página 23 porque es nueva: mirando solo impresiones
+  // parecía demanda libre y se habría creado un duplicado.
+  desdeGscTodas.filter((c) => !consultaResuelta(c.query) && !inventarioResponde(c.query, 0.5)),
+  { duenio: (q) => maximoDuenio.get(q.toLowerCase()) ?? 0, yaTrabajadas: new Set(), max: 12 },
+);
+
+// Racha de los últimos trabajos completados, leída del estado: no hace falta
+// guardar nada nuevo.
+const { intervencionesSeguidas, creacionesSeguidas } = (() => {
+  const recientes = Object.values(state.jobs)
+    .filter((j) => j.marketId === marketId && isCompleted(j.status))
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  let intervenciones = 0;
+  let creaciones = 0;
+  for (const j of recientes) {
+    const esIntervencion = j.id.includes('intervencion') || j.kind === 'intervencion';
+    if (esIntervencion) {
+      if (creaciones > 0) break;
+      intervenciones += 1;
+    } else {
+      if (intervenciones > 0) break;
+      creaciones += 1;
+    }
+  }
+  return { intervencionesSeguidas: intervenciones, creacionesSeguidas: creaciones };
+})();
+
+const turno = elegirTurno({
+  intervencionesSeguidas,
+  creacionesSeguidas,
+  candidatasA: colaA.length,
+  candidatasB: colaB.length,
+});
+
+log('');
+log(`colas: intervenir ${colaA.length} · crear ${colaB.length}`);
+if (colaA[0]) log(`  A · ${colaA[0].url?.replace('https://blog.alegra.com', '')} · ${colaA[0].motivo}`);
+if (colaB[0]) log(`  B · «${colaB[0].query}» · ${colaB[0].motivo}`);
+log(turno ? `TURNO: ${turno.turno} (${turno.motivo})` : 'TURNO: ninguna cola tiene candidatas');
 
 const enEspera = (o: { best: string | null; c: { query: string } }): number | null => {
   const clave = o.best ?? `q:${o.c.query.toLowerCase()}`;
@@ -708,29 +839,36 @@ if (flag('plan')) {
   // El plan tiene que mostrar la MISMA elección que hará la corrida real:
   // `pendientes` conserva el orden de entrada y la corrida ordena por
   // prioridadAjustada (crear primero, luego intervenir).
-  const porPrioridad = (lista: typeof pendientes) => [...lista].sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
-  const siguiente =
-    porPrioridad(pendientes.filter((o) => o.decision === 'CREAR_CON_ACTIVO'))[0] ??
-    porPrioridad(pendientes.filter((o) => o.decision === 'INTERVENIR'))[0];
-  if (siguiente) log(`SIGUIENTE: «${siguiente.c.query}» → ${siguiente.decision} (prioridad ${siguiente.prioridadAjustada})`);
-  else log('SIGUIENTE: ninguna (todo lo priorizable ya está hecho; amplía la ventana o revisa el backlog)');
-  // La etapa 1 se adelanta en modo plan para verla sin gastar: es la misma
-  // evaluacion que corta la corrida real antes de pedirle nada al modelo.
-  if (siguiente && siguiente.decision === 'INTERVENIR' && siguiente.best && !offline) {
+    // El siguiente sale del TURNO (cola A o cola B), no del ranking: `--plan` tiene
+  // que enseñar la misma decisión que va a tomar la corrida real.
+  const siguienteCola = turno?.turno === 'CREAR' ? colaB[0] : colaA[0];
+  if (siguienteCola) {
+    log(
+      turno?.turno === 'CREAR'
+        ? `SIGUIENTE: «${siguienteCola.query}» → CREAR (${siguienteCola.prioridad} impresiones libres)`
+        : `SIGUIENTE: ${siguienteCola.url} → INTERVENIR (${siguienteCola.prioridad} clics/mes)`,
+    );
+  } else {
+    log('SIGUIENTE: ninguna de las dos colas tiene candidatas');
+  }
+  // La etapa 1 se adelanta para verla sin gastar. Una creación no tiene URL
+  // todavía: no hay nada que previsualizar.
+  const objetivoEtapa1 = turno?.turno === 'CREAR' ? undefined : siguienteCola?.url;
+  if (objetivoEtapa1 && !offline) {
     try {
       const { token } = await getGscAccessToken(now);
 
       // Quien atiende de verdad la consulta: la misma correccion que aplica la
       // corrida real. Aqui solo se muestra, para verlo sin gastar.
       const ruta = (u: string): string => u.replace(/^https?:\/\/[^/]+/i, '').replace(/\/+$/, '').toLowerCase();
-      let objetivo = siguiente.best;
+      let objetivo = objetivoEtapa1;
       try {
         const rq = await querySearchAnalytics({
           accessToken: token,
           siteUrl: market.gscProperty,
           window: windowEndingAt(reportingCutoff(now, 3), 90),
           dimensions: ['page'],
-          queryEquals: siguiente.c.query,
+          queryEquals: siguienteCola!.query,
           rowLimit: 1_000,
           maxRows: 5_000,
         });
@@ -738,12 +876,12 @@ if (flag('plan')) {
           basePath: market.basePath || '/',
           host: market.host,
         });
-        if (duenoPlan && ruta(duenoPlan.url) !== ruta(siguiente.best)) {
+        if (duenoPlan && ruta(duenoPlan.url) !== ruta(objetivoEtapa1)) {
           objetivo = duenoPlan.url;
           log(
-            `OBJETIVO (plan): el dueño de «${siguiente.c.query}» es ${duenoPlan.url} ` +
+            `OBJETIVO (plan): el dueño de «${siguienteCola!.query}» es ${duenoPlan.url} ` +
               `(${duenoPlan.impresiones.toLocaleString('es-MX')} impresiones · posición ${duenoPlan.posicion.toFixed(1)}); ` +
-              `el selector propone ${siguiente.best}`,
+              `la cola propone ${objetivoEtapa1}`,
           );
         }
       } catch {
@@ -805,9 +943,39 @@ for (const o of conMezcla) {
 
 const crear = pendientes.filter((o) => o.decision === 'CREAR_CON_ACTIVO').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
 const intervenir = pendientes.filter((o) => o.decision === 'INTERVENIR').sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
-let elegida = forzar
-  ? pendientes.find((o) => o.c.query.includes(forzar))
-  : (crear[0] ?? intervenir[0]);
+type OportunidadElegida = (typeof pendientes)[number];
+/** Convierte un candidato de cola en la oportunidad que espera el resto del ciclo. */
+const comoOportunidad = (c: (typeof colaA)[number]): OportunidadElegida => {
+  const esCrear = c.tipo === 'CREAR';
+  return {
+    c: { query: c.query, impressions: c.impresiones, clicks: c.clics, ctr: c.ctr, position: c.posicion },
+    veredicto: esCrear ? 'CREATE' : 'INTERVENE',
+    decision: esCrear ? 'CREAR_CON_ACTIVO' : 'INTERVENIR',
+    motivo: c.motivo,
+    volumen: null,
+    serpRank: null,
+    prioridad: c.prioridad,
+    prioridadAjustada: c.prioridad,
+    best: c.url ?? null,
+    funnel: classifyFunnel(c.query).funnel,
+    mixedTool: false,
+    bucket: 'tofu',
+  } as unknown as OportunidadElegida;
+};
+
+// El turno manda: intervenir trabaja una PÁGINA de la cola A; crear, una consulta
+// libre de la cola B. El embudo sigue decidiendo cuando el turno no tiene
+// candidata, para que una cola vacía no bloquee el día.
+let elegida: OportunidadElegida | undefined = forzar ? pendientes.find((o) => o.c.query.includes(forzar)) : undefined;
+if (!elegida) {
+  const deLaCola = turno?.turno === 'CREAR' ? colaB[0] : colaA[0];
+  if (deLaCola) {
+    elegida = comoOportunidad(deLaCola);
+    log(`  turno aplicado: ${turno?.turno} · «${deLaCola.query}»`);
+  } else {
+    elegida = crear[0] ?? intervenir[0];
+  }
+}
 
 if (!elegida) {
   log('\nNo hay oportunidad accionable en esta ventana: todas quedaron en DESCARTAR, NECESITA_DATOS o ya están hechas.');

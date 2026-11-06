@@ -11,7 +11,11 @@
  * y la decisión del agente no hablen idiomas distintos.
  */
 
-import { ctrEsperado } from './seleccion.ts';
+// La curva de CTR esperado es la acordada con el equipo editorial (2 % en
+// posiciones 4-10), la misma que usa la etapa 1. Con la curva realista de
+// `seleccion` el potencial salía inflado y la cola proponía páginas que la
+// etapa 1 luego declaraba «rinde lo esperado»: dos varas para lo mismo.
+import { ctrEsperado } from './decision.ts';
 
 export type FilaGsc = {
   /** El conector devuelve page/query; `keys` se acepta por si llega en crudo. */

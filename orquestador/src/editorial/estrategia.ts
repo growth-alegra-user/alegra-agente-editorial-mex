@@ -179,6 +179,11 @@ export function decidirEstrategia(ev: EvidenciaEtapa1): Veredicto {
   // fragmento; solo si el rendimiento ya es el esperado se concluye «no tocar».
   const hayOportunidad = potencial >= UMBRAL_POTENCIAL;
   const ctrHundido = esperado > 0 && ctr < esperado * 0.4 && total.impresiones >= 500;
+  // Entre el 40 % y el 70 % de lo esperado no había rama: una URL con 66.000
+  // impresiones y CTR a la mitad caía en «demanda casi nula», que es falso. Si
+  // el CTR está por debajo de lo que corresponde al puesto, hay clics que
+  // recuperar y el fragmento es la primera hipótesis.
+  const ctrBajo = esperado > 0 && ctr < esperado * 0.7 && total.impresiones >= 500;
   const posicionMala = posicion > 10 && total.impresiones >= 500;
   const rinde = esperado > 0 && ctr >= esperado * 0.7 && posicion <= 10 && total.impresiones >= 500;
 
@@ -189,11 +194,13 @@ export function decidirEstrategia(ev: EvidenciaEtapa1): Veredicto {
       `posición ${posicion.toFixed(1)} con ${Math.round(total.impresiones)} impresiones: el contenido no responde lo que Google espera`,
     );
     if (hayOportunidad) motivos.push(`${potencial} clics/mes sobre la mesa`);
-  } else if (ctrHundido) {
+  } else if (ctrHundido || ctrBajo) {
     decision = 'INTERVENIR';
     alcance = 'MINIMAL';
     motivos.push(
-      `CTR ${(ctr * 100).toFixed(2)} % frente a ${(esperado * 100).toFixed(2)} % esperado para la posición ${posicion.toFixed(1)}: el problema es el fragmento en Google`,
+      ctrHundido
+        ? `CTR ${(ctr * 100).toFixed(2)} % frente a ${(esperado * 100).toFixed(2)} % esperado para la posición ${posicion.toFixed(1)}: el fragmento está hundido`
+        : `CTR ${(ctr * 100).toFixed(2)} % frente a ${(esperado * 100).toFixed(2)} % esperado para la posición ${posicion.toFixed(1)}: el fragmento deja clics sobre la mesa`,
     );
     if (hayOportunidad) motivos.push(`${potencial} clics/mes sobre la mesa`);
   } else if (rinde) {
@@ -202,7 +209,7 @@ export function decidirEstrategia(ev: EvidenciaEtapa1): Veredicto {
     );
   } else {
     motivos.push(
-      `demanda casi nula: ${Math.round(total.impresiones)} impresiones en 90 días (${(total.impresiones / 90).toFixed(1)} al día) y ${potencial} clics/mes de potencial`,
+      `demanda insuficiente para concluir: ${Math.round(total.impresiones)} impresiones en 90 días (${(total.impresiones / 90).toFixed(1)} al día) y ${potencial} clics/mes de potencial`,
     );
     if (activo !== 'NINGUNO' && (ev.contenido?.palabras ?? 0) >= 1500) {
       decision = 'INTERVENIR';
