@@ -383,20 +383,30 @@ export function evaluarUrl(
     return { estado: 'NO_ACTION', url: perfil.url, motivo: 'el programa no admite intervención editorial' };
   }
 
-  // Un articulo recien publicado no tiene senal: Google todavia lo esta
-  // indexando y probando. Juzgarlo por CTR y posicion es adivinar (paso con
-  // «certifica», 4 dias en el aire y el agente ya pedia cambiarle el titulo).
-  const publicada = perfil.publicado ?? perfil.modified;
-  if (publicada) {
-    const edad = Math.floor((hoy.getTime() - new Date(publicada).getTime()) / 86_400_000);
-    if (Number.isFinite(edad) && edad >= 0 && edad < cfg.diasMaduracion) {
-      return {
-        estado: 'DEFERRED_BY_COOLDOWN',
-        url: perfil.url,
-        motivo: `publicada hace ${edad} días: todavía no hay señal de indexación (mínimo ${cfg.diasMaduracion})`,
-        esperaDias: cfg.diasMaduracion - edad,
-      };
-    }
+  // Un articulo sin senal no se juzga: ni recien publicado (Google todavia lo
+  // esta indexando) ni recien optimizado (aun no hubo tiempo de ver el efecto).
+  // Cuenta el cambio MAS RECIENTE de los tres: publicacion, edicion en WordPress
+  // y ultima intervencion registrada por el agente. «certifica» tenia 4 dias y el
+  // agente ya pedia cambiarle el titulo con CTR 0,00 %.
+  const diasDe = (iso?: string): number | null => {
+    if (!iso) return null;
+    const d = Math.floor((hoy.getTime() - new Date(iso).getTime()) / 86_400_000);
+    return Number.isFinite(d) ? d : null;
+  };
+  // La intervencion del agente la cubre el enfriamiento de abajo, con su propio
+  // mensaje («se deja posicionar»). Aqui solo publicacion y edicion.
+  const dPublicada = diasDe(perfil.publicado);
+  const dEditada = diasDe(perfil.modified);
+  const cambios = [dPublicada, dEditada].filter((d): d is number => d !== null && d >= 0);
+  if (cambios.length > 0 && Math.min(...cambios) < cfg.diasMaduracion) {
+    const edad = Math.min(...cambios);
+    const cual = dEditada !== null && dEditada === edad ? 'actualizada' : 'publicada';
+    return {
+      estado: 'DEFERRED_BY_COOLDOWN',
+      url: perfil.url,
+      motivo: `${cual} hace ${edad} días: todavía no hay señal (mínimo ${cfg.diasMaduracion} desde el último cambio)`,
+      esperaDias: cfg.diasMaduracion - edad,
+    };
   }
 
   // El ciclo de redacción solo procesa artículos. Las paginas de herramienta

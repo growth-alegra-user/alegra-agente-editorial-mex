@@ -244,7 +244,7 @@ test('un articulo recien publicado no se juzga por CTR ni posicion', () => {
   // «certifica» llevaba 4 dias publicado y el agente ya queria cambiarle el titulo.
   const r = evaluarUrl(perfil({ modified: hace(4), consultas: [{ query: 'certifica', clicks: 0, impressions: 23, ctr: 0, position: 42 }] }), HOY);
   assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
-  assert.match(r.motivo, /publicada hace 4 d/);
+  assert.match(r.motivo, /hace 4 d/);
 });
 
 test('a los 45 dias o mas ya se puede juzgar', () => {
@@ -260,4 +260,23 @@ test('una pagina de herramienta cuenta como articulo', () => {
 test('una calculadora sigue fuera del ciclo', () => {
   const r = evaluarUrl(perfil({ tipo: 'CALCULATOR', modified: hace(400) }), HOY);
   assert.equal(r.estado, 'TOOL_AUDIT_REQUIRED');
+});
+
+test('un articulo recien optimizado tampoco se juzga', () => {
+  // Publicado hace un ano, editado hace 2 dias: las metricas todavia son las de antes.
+  const r = evaluarUrl(perfil({ publicado: hace(400), modified: hace(2) }), HOY);
+  assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
+  assert.match(r.motivo, /actualizada hace 2 d/);
+});
+
+test('una intervencion del agente tambien reinicia los 45 dias', () => {
+  const p = perfil({ publicado: hace(400), modified: hace(300) });
+  const r = evaluarUrl(p, HOY, CONFIG_POR_DEFECTO, new Map([[p.url, hace(3)]]));
+  assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
+  assert.match(r.motivo, /intervenida hace 3 d|actualizada hace/);
+});
+
+test('con el ultimo cambio hace mas de 45 dias vuelve al ciclo', () => {
+  const r = evaluarUrl(perfil({ publicado: hace(400), modified: hace(90) }), HOY);
+  assert.notEqual(r.estado, 'DEFERRED_BY_COOLDOWN');
 });

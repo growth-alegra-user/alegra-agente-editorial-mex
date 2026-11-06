@@ -292,6 +292,53 @@ if (temasNuevos.length > 0) log(`temas nuevos propuestos: ${temasNuevos.length}`
 
 log(`candidatas evaluadas: ${candidatas.length} (de ${gsc.rows?.length ?? 0} filas consulta×país)`);
 
+// ── Página+consulta ANTES de priorizar ─────────────────────────────────────
+/**
+ * La prioridad se medía con las impresiones de la CONSULTA en el mercado.
+ * «certifica» puntuaba 19.308 y la URL que se iba a intervenir tenía 23: esas
+ * búsquedas las atendían otras páginas. Aquí se baja la tabla página+consulta
+ * una sola vez y la prioridad pasa a medirse con lo que la URL recibe.
+ */
+const claveDeUrl = (u: string): string =>
+  u.replace(/^https?:\/\/[^/]+/i, '').replace(/\/+$/, '').toLowerCase();
+
+const paginaActual: { rows: GscRow[] } = offline
+  ? { rows: [] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window,
+        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
+        rowLimit: 25000, maxRows: 25000,
+      });
+    })();
+const paginaPrevia: { rows: GscRow[] } = offline
+  ? { rows: [] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window: anterior,
+        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
+        rowLimit: 25000, maxRows: 25000,
+      });
+    })();
+
+/** Impresiones que esa URL recibe por esa consulta. null = la URL no aparece. */
+const impresionesDeLaUrl = (url: string, consulta: string): number | null => {
+  const objetivo = claveDeUrl(url);
+  const q = consulta.toLowerCase();
+  let total = 0;
+  let visto = false;
+  for (const r of paginaActual.rows) {
+    if (claveDeUrl(String(r.page ?? '')) !== objetivo) continue;
+    visto = true;
+    if (String(r.query ?? '').toLowerCase() === q) total += Number(r.impressions ?? 0);
+  }
+  return visto ? total : null;
+};
+
+
 // ── 2. PRIORIZACIÓN con cobertura ───────────────────────────────────────────
 sep('2. Priorización con evidencia');
 
@@ -380,13 +427,24 @@ for (const c of candidatas) {
     inventory: inventario, serpItems: serp.items.map((i) => ({ url: i.url, rank: i.position })),
   });
   const d = decideFromCoverage(cov, { volume: volumen, minVolume: 500 });
+  if (d.decision === 'INTERVENIR' && cov.best?.url && impresionesDeLaUrl(cov.best.url, c.query) === null) {
+    log(`  · «${c.query}»: ${cov.best.url.replace('https://blog.alegra.com', '')} no está en la tabla página+consulta (corte de 25.000 filas): no se le atribuyen las ${c.impressions} impresiones de la consulta`);
+  }
   const { funnel } = classifyFunnel(c.query);
   const mixedTool = pickTool(catalogo, [c.query]) !== null;
 
   oportunidades.push({
     c, veredicto: cov.verdict, decision: d.decision, motivo: d.reason,
     volumen, serpRank: cov.best?.serpRank ?? null,
-    prioridad: d.decision === 'CREAR_CON_ACTIVO' ? (volumen ?? 0) : d.decision === 'INTERVENIR' ? c.impressions : 0,
+    // Impresiones que la URL recibe por esta consulta, no las de la consulta en el
+    // mercado. Si la URL no aparece en la tabla, no se le atribuye el tráfico de
+    // otras páginas: cuenta como cero y se dice en el log.
+    prioridad:
+      d.decision === 'CREAR_CON_ACTIVO'
+        ? (volumen ?? 0)
+        : d.decision === 'INTERVENIR'
+          ? (cov.best?.url ? (impresionesDeLaUrl(cov.best.url, c.query) ?? 0) : 0)
+          : 0,
     best: cov.best?.url ?? null,
     funnel, mixedTool,
   });
@@ -621,7 +679,7 @@ RESTAURACIÓN disponible (${restauracion.url}), pero se pidió --forzar: manda e
 if (flag('plan')) {
   log('');
   log('RANKING (lo que el motor haría hoy, sin redactar):');
-  for (const o of conMezcla) {
+  for (const o of [...conMezcla].sort((a, b) => b.prioridadAjustada - a.prioridadAjustada)) {
     const espera = o.decision === 'INTERVENIR' ? enEspera(o) : null;
     const marca = yaHechas.has(idDe(o)) ? '· YA HECHO (no se toca)' : espera !== null ? `· EN ESPERA (${espera} días)` : '';
     log(
@@ -632,8 +690,14 @@ if (flag('plan')) {
   }
   log('');
   log(`evaluadas: ${conMezcla.length} · ya trabajadas: ${apartadas.length} · disponibles: ${pendientes.length}`);
-  const siguiente = pendientes[0];
-  if (siguiente) log(`SIGUIENTE: «${siguiente.c.query}» → ${siguiente.decision}`);
+  // El plan tiene que mostrar la MISMA elección que hará la corrida real:
+  // `pendientes` conserva el orden de entrada y la corrida ordena por
+  // prioridadAjustada (crear primero, luego intervenir).
+  const porPrioridad = (lista: typeof pendientes) => [...lista].sort((a, b) => b.prioridadAjustada - a.prioridadAjustada);
+  const siguiente =
+    porPrioridad(pendientes.filter((o) => o.decision === 'CREAR_CON_ACTIVO'))[0] ??
+    porPrioridad(pendientes.filter((o) => o.decision === 'INTERVENIR'))[0];
+  if (siguiente) log(`SIGUIENTE: «${siguiente.c.query}» → ${siguiente.decision} (prioridad ${siguiente.prioridadAjustada})`);
   else log('SIGUIENTE: ninguna (todo lo priorizable ya está hecho; amplía la ventana o revisa el backlog)');
   // La etapa 1 se adelanta en modo plan para verla sin gastar: es la misma
   // evaluacion que corta la corrida real antes de pedirle nada al modelo.
@@ -684,7 +748,10 @@ if (flag('plan')) {
       const rPrev = await querySearchAnalytics({ ...comun, window: anterior });
       const slugVivo = new URL(objetivo).pathname.split('/').filter(Boolean).pop() ?? '';
       const vivo = wpCfg ? await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes) : null;
-      const fechaPlan = vivo?.publicado || vivo?.modified || '';
+      // El cambio mas reciente manda: una pieza publicada en 2023 y editada ayer
+      // tampoco tiene senal todavia.
+      const fechasPlan = [vivo?.publicado, vivo?.modified].filter((f): f is string => Boolean(f));
+      const fechaPlan = fechasPlan.sort().at(-1) ?? '';
       const diasPlan = fechaPlan ? Math.floor((now.getTime() - new Date(fechaPlan).getTime()) / 86_400_000) : null;
       const ev1 = evidenciaDesdeFilas({
         market: marketId,
@@ -785,27 +852,7 @@ if (duenioDeLaConsulta && elegida.best && rutaComparable(duenioDeLaConsulta.url)
 // ── 2.b UTILIDAD Y CANIBALIZACIÓN (bloque 3) ───────────────────────────────
 sep('2.b Utilidad y canibalización');
 
-const paginaActual: { rows: GscRow[] } = offline
-  ? { rows: [] }
-  : await (async () => {
-      const { token } = await getGscAccessToken(now);
-      return querySearchAnalytics({
-        accessToken: token, siteUrl: market.gscProperty, window,
-        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
-        rowLimit: 25000, maxRows: 25000,
-      });
-    })();
-const paginaPrevia: { rows: GscRow[] } = offline
-  ? { rows: [] }
-  : await (async () => {
-      const { token } = await getGscAccessToken(now);
-      const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
-      return querySearchAnalytics({
-        accessToken: token, siteUrl: market.gscProperty, window: anterior,
-        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
-        rowLimit: 25000, maxRows: 25000,
-      });
-    })();
+// (paginaActual y paginaPrevia ya se bajaron antes de priorizar)
 
 // La tabla del mercado trae 25.000 filas: la URL duena puede quedar fuera del
 // corte. Sin filas propias, evaluarUrl responde NEEDS_DATA y no hay intervencion.
@@ -1122,7 +1169,9 @@ if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline)
       });
     const [filaAct, filaPrev] = await Promise.all([consultaE1(window), consultaE1(previaE1)]);
     const vivo = await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes);
-    const fechaViva = vivo?.publicado || vivo?.modified || '';
+    // El cambio mas reciente manda: publicada en 2023 y editada ayer sigue sin senal.
+    const fechasVivas = [vivo?.publicado, vivo?.modified].filter((f): f is string => Boolean(f));
+    const fechaViva = fechasVivas.sort().at(-1) ?? '';
     const diasViva = fechaViva ? Math.floor((now.getTime() - new Date(fechaViva).getTime()) / 86_400_000) : null;
     const ev1 = evidenciaDesdeFilas({
       market: marketId,
