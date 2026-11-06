@@ -88,8 +88,14 @@ REGLAS INNEGOCIABLES
 
 export type BriefCause = { claim: string; evidenceIds: string[] };
 
-/** Un H2 del artículo con sus H3: el esqueleto que el redactor debe seguir. */
-export type BriefOutline = { h2: string; purpose: string; h3: string[] };
+/**
+ * Un H2 del artículo con sus H3: el esqueleto que el redactor debe seguir.
+ *
+ * `keywords` es la asignación que evita la sobreoptimización: cada secundaria se
+ * resuelve en UNA sección concreta, no repartida por el artículo ni metida en un
+ * apartado artificial.
+ */
+export type BriefOutline = { h2: string; purpose: string; h3: string[]; keywords: string[] };
 
 /** Enlace interno con su texto ancla: el brief decide dónde y con qué frase. */
 export type BriefInterlink = { anchor: string; url: string; motivo: string };
@@ -132,11 +138,17 @@ function buildUserPrompt(
     urlsInternas?: Array<{ url: string; title: string }>;
     comparativa?: boolean;
     terminologia?: { usar: string[]; nunca: string[] };
+    /** Secundarias que el brief debe repartir entre sus secciones. */
+    secundarias?: string[];
   } = {},
 ): string {
   const lines: string[] = [];
   lines.push(`MERCADO: ${market.countryCode} (${market.locale}) · tono: ${market.tone.person}, ${market.tone.register}`);
   lines.push(`URL: ${alert.url}`);
+  const secundarias = (opciones.secundarias ?? []).map((x) => x.trim()).filter(Boolean);
+  if (secundarias.length > 0) {
+    lines.push(`KEYWORDS SECUNDARIAS A ASIGNAR (cada una a una sola sección): ${secundarias.map((x) => `«${x}»`).join(' · ')}`);
+  }
   lines.push(`SEÑAL DETECTADA: ${alert.kind} (${alert.severity})`);
   lines.push(`ACCIÓN PROPUESTA POR EL MOTOR: ${alert.action}`);
   lines.push('');
@@ -166,7 +178,7 @@ function buildUserPrompt(
   "confidence": 0.0,
   "risks": ["riesgo"],
   "kpis": ["KPI medible con su horizonte"],
-  "outline": [{ "h2": "encabezado propuesto", "purpose": "qué resuelve", "h3": ["subtítulo dentro de esa sección"] }],
+  "outline": [{ "h2": "encabezado propuesto", "purpose": "qué resuelve", "h3": ["subtítulo dentro de esa sección"], "keywords": ["keyword secundaria que se resuelve AQUÍ"] }],
   "productosComparados": ["nombre comercial del producto comparado"],
   "interlinks": [{ "anchor": "texto ancla de 2-5 palabras", "url": "una URL de la lista de internas", "motivo": "por qué enlaza ahí" }],
   "faqs": ["pregunta frecuente a responder"],
@@ -177,6 +189,12 @@ function buildUserPrompt(
   lines.push('REGLAS DEL ESQUELETO');
   lines.push('- 4 a 6 H2, en el orden en que deben aparecer. El primero responde la consulta sin rodeos.');
   lines.push('- Al menos 3 H2 llevan H3 (uno o dos cada uno). Sin H3 el brief no se acepta.');
+  if ((opciones.secundarias ?? []).length > 0) {
+    lines.push(
+      '- Cada keyword secundaria de la lista se asigna en "keywords" a UNA sola sección: la que de verdad la resuelve. ' +
+        'Ninguna se repite entre secciones y ninguna se queda sin asignar. No inventes secundarias nuevas.',
+    );
+  }
   lines.push('- NO propongas «Preguntas frecuentes»: esa sección la construye el sistema con "faqs".');
   lines.push('- "productosComparados" solo si el artículo compara productos: 2 a 4 nombres comerciales, sin URLs.');
   lines.push(urls.length > 0
@@ -237,7 +255,7 @@ function asStringArray(value: unknown): string[] {
 export function validateBrief(
   raw: unknown,
   validIds: Set<string>,
-  opciones: { urlsPermitidas?: Set<string>; comparativa?: boolean } = {},
+  opciones: { urlsPermitidas?: Set<string>; comparativa?: boolean; secundarias?: string[] } = {},
 ): { brief?: Brief; rejectedClaims: BriefCause[]; errors: string[] } {
   const errors: string[] = [];
   const rejectedClaims: BriefCause[] = [];
@@ -282,6 +300,7 @@ export function validateBrief(
         h2: h2.trim(),
         purpose: typeof purpose === 'string' ? purpose : '',
         h3: asStringArray((h as Record<string, unknown>).h3).map((x) => x.trim()),
+        keywords: asStringArray((h as Record<string, unknown>).keywords).map((x) => x.trim()).filter((x) => x !== ''),
       };
     })
     .filter((x): x is BriefOutline => x !== null);
@@ -298,6 +317,20 @@ export function validateBrief(
     // artículo acaba con dos y el validador lo rechaza.
     errors.push('el outline no debe incluir «Preguntas frecuentes»: esa sección la construye el sistema');
   }
+  // Cada secundaria, en una sola sección. Repartirlas por todo el artículo es
+  // sobreoptimizar; dejarlas sin sección es prometer algo que nadie escribirá.
+  const normSec = (t: string): string =>
+    t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const sec of opciones.secundarias ?? []) {
+    const buscada = normSec(sec);
+    const secciones = new Set(outline.filter((x) => x.keywords.some((k) => normSec(k) === buscada)).map((x) => x.h2));
+    if (secciones.size === 0) {
+      errors.push(`la keyword secundaria «${sec}» no está asignada a ninguna sección`);
+    } else if (secciones.size > 1) {
+      errors.push(`la keyword secundaria «${sec}» está asignada a ${secciones.size} secciones: debe ir en una sola`);
+    }
+  }
+
   if (outline.length > 0 && !outline.some((x) => x.h3.length > 0)) {
     errors.push('el outline no propone ningún H3 dentro de sus secciones');
   }
@@ -387,7 +420,12 @@ export async function generateBrief(
   alert: ScoredAlert,
   market: Market,
   completer: Completer = complete,
-  opciones: { urlsInternas?: Array<{ url: string; title: string }>; comparativa?: boolean } = {},
+  opciones: {
+    urlsInternas?: Array<{ url: string; title: string }>;
+    comparativa?: boolean;
+    terminologia?: { usar: string[]; nunca: string[] };
+    secundarias?: string[];
+  } = {},
 ): Promise<BriefResult> {
   const evidence = buildEvidence(alert);
   // Las únicas URLs internas que el brief puede elegir: las del inventario real
@@ -395,8 +433,19 @@ export async function generateBrief(
   const urlsInternas = (opciones.urlsInternas ?? []).slice(0, 8);
   const urlsPermitidas = new Set(urlsInternas.map((u) => u.url));
   const validIds = new Set(evidence.map((e) => e.id));
-  const opcionesValidacion = { ...(urlsPermitidas.size > 0 ? { urlsPermitidas } : {}), ...(opciones.comparativa ? { comparativa: true } : {}) };
-  const pedir = (extra = ''): string => `${buildUserPrompt(alert, market, evidence, { urlsInternas, comparativa: opciones.comparativa === true })}${extra}`;
+  const secundarias = (opciones.secundarias ?? []).map((x) => x.trim()).filter(Boolean);
+  const opcionesValidacion = {
+    ...(urlsPermitidas.size > 0 ? { urlsPermitidas } : {}),
+    ...(opciones.comparativa ? { comparativa: true } : {}),
+    ...(secundarias.length > 0 ? { secundarias } : {}),
+  };
+  const pedir = (extra = ''): string =>
+    `${buildUserPrompt(alert, market, evidence, {
+      urlsInternas,
+      comparativa: opciones.comparativa === true,
+      ...(opciones.terminologia ? { terminologia: opciones.terminologia } : {}),
+      ...(secundarias.length > 0 ? { secundarias } : {}),
+    })}${extra}`;
 
   const llm = await completer(cfg, {
     system: SYSTEM,
@@ -431,7 +480,9 @@ export async function generateBrief(
   // corregir solo eso, una vez. Cualquier otro fallo (afirmaciones sin
   // evidencia) no se reintenta: volver a preguntar produce otra invención más
   // cara.
-  const corregible = errors.length > 0 && errors.every((e) => /^recommendedType inválido|^el outline|^H2 repetidos|^interlinks|^faltan interlinks|^una comparativa/.test(e));
+  const corregible =
+    errors.length > 0 &&
+    errors.every((e) => /^recommendedType inválido|^el outline|^H2 repetidos|^interlinks|^faltan interlinks|^una comparativa|^la keyword secundaria/.test(e));
   if (corregible) {
     const correccion = await completer(cfg, {
       system: SYSTEM,

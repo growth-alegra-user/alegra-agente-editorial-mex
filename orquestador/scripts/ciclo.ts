@@ -1459,10 +1459,25 @@ if (offline) {
   if (!briefObj) log('  aviso: el brief reutilizado no trae el esqueleto guardado (versión anterior); el artículo no tendrá contrato de estructura');
   log(`brief reutilizado del intento anterior (${new Date(briefGuardado.at).toISOString().slice(0, 16).replace('T', ' ')}) · 0 tokens`);
 } else {
+  // Secundarias que el brief debe repartir entre secciones: las consultas que la
+  // URL ya recibe en Search Console, sin la dueña ni la marca. Se asignan en el
+  // brief para que no acaben repartidas por todo el artículo.
+  const secundariasDelBrief = [
+    ...new Set(
+      (perfilesObjetivo[0]?.consultas ?? [])
+        .filter((c) => c.query.toLowerCase() !== elegida.c.query.toLowerCase())
+        .filter((c) => !/alegra/i.test(c.query))
+        .filter((c) => c.impressions >= 30)
+        .sort((a, b) => b.impressions - a.impressions)
+        .map((c) => c.query),
+    ),
+  ].slice(0, 4);
+
   const brief = await generateBrief(cfgLlm, alerta, market, undefined, {
     urlsInternas: candidatosInternos,
     comparativa: esComparativa,
     ...(market.terminologia ? { terminologia: market.terminologia } : {}),
+    ...(secundariasDelBrief.length > 0 ? { secundarias: secundariasDelBrief } : {}),
   });
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
@@ -2000,7 +2015,9 @@ const reparacion = await repararHastaAprobar<Borrador>({
       ...(restauracion ? { slugFijo: true } : {}),
       ...(market.terminologia ? { terminologia: market.terminologia } : {}),
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
-      ...(briefObj && briefObj.outline.length >= 3 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
+      ...(briefObj && briefObj.outline.length >= 3
+        ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3, keywords: o.keywords })) }
+        : {}),
       // Puertas de la etapa 5: se pueden apagar con EDITORIAL_PUERTAS=0.
       puertas: (process.env.EDITORIAL_PUERTAS ?? '1') !== '0',
     });
