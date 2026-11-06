@@ -25,14 +25,18 @@ commitea; el código solo la lee.
 
 ## Política de datos (decidida el 6-nov-2026)
 
-- **Search Console: sí.** Es la única fuente de demanda. Gratis y es la evidencia
-  de cómo rinde Alegra.
-- **DataForSEO: no.** Prohibido en el pipeline. Se consultó una vez a mano para
-  calibrar y no se vuelve a usar.
-- **Ahrefs: fuera del camino automático.** Si algún día se necesita volumen, se
-  pide a mano y se paga una vez.
-- Consecuencia: un artículo nuevo no se aprueba por «volumen ≥ 500», se aprueba
-  por **impresiones en GSC de consultas que ninguna URL propia cubre**.
+- **Search Console: sí, siempre.** Evidencia de cómo rinde Alegra: clics,
+  impresiones, CTR, posición y consultas. Es la que manda para decidir.
+- **Ahrefs: sí, como hoy.** Una llamada por mercado y día para el volumen, con
+  caché de 24 h. Es la única fuente de volumen del sistema.
+- **DataForSEO: no.** Prohibido en el pipeline, en cualquier etapa y con
+  cualquier justificación. Si alguna vez se necesita, se consulta a mano, fuera
+  del agente, y se paga una vez.
+
+Verificado el 6-nov-2026: el código que corre hoy **no contiene DataForSEO en
+ninguna forma**. El ciclo usa solo `gsc.ts` y `ahrefs.ts`. Las menciones que
+quedan están en documentación antigua y en el texto de la propia skill
+`on-page-seo-auditor`, que se conserva tal cual por ser la fuente original.
 
 ## Regla de escritura
 
