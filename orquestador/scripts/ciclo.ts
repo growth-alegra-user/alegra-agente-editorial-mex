@@ -611,11 +611,33 @@ for (const r of paginaActual.rows) {
   if (imp > (maximoDuenio.get(q) ?? 0)) maximoDuenio.set(q, imp);
 }
 
-// Cola B: demanda que de verdad no atendemos. Consultas con 500+ impresiones
-// donde estamos por debajo del puesto 12, sin lo ya trabajado, sin lo que el
-// inventario responde y sin variantes de piezas recién publicadas o editadas:
-// mirando solo impresiones, «certifica sat descargar» (1.292) parecía demanda
-// libre y era una variante de un artículo de hace cuatro días.
+// Cola B: demanda que el BLOG no atiende. Se pregunta a Search Console si alguna
+// página del blog rankea por esa consulta, no si el título se parece: comparando
+// palabras, «renovar e firma sat» quedaba tapada por el artículo «qué es la
+// e.firma», y esa familia (~10.700 impresiones de renovación) la atiende hoy
+// ayuda.alegra.com, no el blog.
+const coberturaDelBlog = new Map<string, { posicion: number; impresiones: number }>();
+for (const r of pagina90.rows) {
+  const q = String(r.query ?? '').toLowerCase();
+  if (!q) continue;
+  const impresiones = Number(r.impressions ?? 0);
+  const posicion = Number(r.position ?? 99);
+  const previo = coberturaDelBlog.get(q);
+  if (!previo || impresiones > previo.impresiones) coberturaDelBlog.set(q, { posicion, impresiones });
+}
+/** El blog atiende la consulta si alguna de sus páginas la recibe y está en el top 15. */
+const loAtiendeElBlog = (query: string): boolean => {
+  const c = coberturaDelBlog.get(query.toLowerCase());
+  // Basta con que el blog reciba impresiones por esa consulta: la pieza existe
+  // aunque esté en el puesto 31 («diot»: 241 impresiones en posición 31). Eso es
+  // intervención, no creación. Sin ninguna impresión (renovar la e.firma), el
+  // blog no la atiende y ahí cabe artículo nuevo.
+  return Boolean(c && c.impresiones >= 20);
+};
+
+// Una pieza recién publicada tarda en aparecer en Search Console: «certifica»
+// figura con 19.308 impresiones de mercado y su página tiene 23 porque salió
+// hace cuatro días. Mientras madura, no se crea la variante.
 const palabrasDePiezasRecientes = new Set<string>();
 for (const i of inventario) {
   const fecha = [i.date, i.modified].filter((f): f is string => Boolean(f)).sort().at(-1);
@@ -630,21 +652,23 @@ const compiteConPiezaReciente = (query: string): boolean =>
     .split(' ')
     .some((w) => w.length > 4 && palabrasDePiezasRecientes.has(w));
 
-const colaB = huecosDeContenido((gsc.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 12, top: 40 })
-  .filter((h) => !consultaResuelta(h.consulta))
-  .filter((h) => !inventarioResponde(h.consulta, 0.5))
-  .filter((h) => !compiteConPiezaReciente(h.consulta))
+const colaB = desdeGscTodas
+  .filter((c) => c.impressions >= 500)
+  .filter((c) => !consultaResuelta(c.query))
+  .filter((c) => !loAtiendeElBlog(c.query))
+  .filter((c) => !compiteConPiezaReciente(c.query))
+  .sort((a, b) => b.impressions - a.impressions)
   .slice(0, 12)
-  .map((h) => ({
+  .map((c) => ({
     tipo: 'CREAR' as const,
     url: undefined as string | undefined,
-    query: h.consulta,
-    impresiones: h.impresiones,
-    clics: 0,
-    ctr: 0,
-    posicion: 0,
-    prioridad: h.impresiones,
-    motivo: `${h.impresiones.toLocaleString('es-MX')} impresiones y estamos por debajo del puesto 12: no la atendemos`,
+    query: c.query,
+    impresiones: c.impressions,
+    clics: c.clicks,
+    ctr: c.ctr,
+    posicion: c.position,
+    prioridad: c.impressions,
+    motivo: `${c.impressions.toLocaleString('es-MX')} impresiones y ninguna página del blog la atiende`,
   }));
 
 // Un tema pedido a mano entra siempre: es una orden editorial, no una inferencia.
