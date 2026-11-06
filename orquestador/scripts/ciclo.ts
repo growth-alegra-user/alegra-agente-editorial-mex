@@ -474,8 +474,13 @@ const estadoRojas = (() => {
     return null;
   }
 })();
-let restauracion = elegirRestauracion(estadoRojas);
-if (!restauracion && !offline) {
+// Interruptor: EDITORIAL_RESTAURACION=0 apaga la restauración por completo.
+// Publicar un borrador es una decisión editorial; si alguna vez no se quiere,
+// no debería depender de recordar el nombre de una variable.
+const restauracionActiva = (process.env.EDITORIAL_RESTAURACION ?? '1') !== '0';
+let restauracion = restauracionActiva ? elegirRestauracion(estadoRojas) : null;
+if (!restauracionActiva) log('restauración desactivada por EDITORIAL_RESTAURACION=0');
+if (!restauracion && !offline && restauracionActiva) {
   // El archivo del detector puede no existir (contenedor nuevo, o el semanal
   // nunca corrió). El ciclo no espera a nadie: comprueba él mismo las páginas
   // con más impresiones y, si una murió, la restaura en la misma corrida.
