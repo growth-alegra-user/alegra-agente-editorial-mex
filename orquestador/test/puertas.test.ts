@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluarPuertas } from '../src/drafts/puertas.ts';
+
+const bueno = {
+  h1: 'Cómo cambiar mi régimen fiscal en el SAT',
+  metaTitulo: 'Cambiar régimen fiscal SAT 2026: pasos y requisitos',
+  keyword: 'cambiar regimen fiscal sat',
+  html: [
+    '<h1>Cómo cambiar mi régimen fiscal en el SAT</h1>',
+    '<p>Para cambiar tu régimen fiscal en el SAT necesitas tu RFC activo, la e.firma vigente y presentar el aviso de actualización de actividades económicas antes del 31 de enero. El trámite es gratuito y se hace en línea.</p>',
+    '<table><tr><td>Régimen</td><td>Límite</td></tr></table>',
+    '<p>Fuente: <a href="https://www.sat.gob.mx/consulta/12345/que-es-el-rfc">SAT</a></p>',
+  ].join(''),
+  secundarias: ['aviso de actualizacion'],
+};
+
+test('un artículo que cumple todas las puertas pasa', () => {
+  const r = evaluarPuertas(bueno);
+  assert.deepEqual(r.bloqueantes, []);
+});
+
+test('sin tabla, cálculo ni pasos no sale', () => {
+  const r = evaluarPuertas({ ...bueno, html: bueno.html.replace('<table><tr><td>Régimen</td><td>Límite</td></tr></table>', '<p>Más texto sin datos.</p>') });
+  assert.match(r.bloqueantes.join(' '), /tabla, cálculo ni pasos numerados/);
+});
+
+test('un cálculo pasa aunque no haya tabla', () => {
+  const r = evaluarPuertas({
+    ...bueno,
+    html: bueno.html.replace('<table><tr><td>Régimen</td><td>Límite</td></tr></table>', '<p>El cálculo es 16 % de IVA sobre la base.</p>'),
+  });
+  assert.deepEqual(r.bloqueantes, []);
+});
+
+test('el H1 no puede repetir el meta título', () => {
+  const r = evaluarPuertas({ ...bueno, metaTitulo: 'Cómo cambiar mi régimen fiscal en el SAT' });
+  assert.match(r.bloqueantes.join(' '), /idénticos/);
+});
+
+test('dos H1 bloquean', () => {
+  const r = evaluarPuertas({ ...bueno, html: bueno.html + '<h1>Otro título</h1>' });
+  assert.match(r.bloqueantes.join(' '), /2 H1/);
+});
+
+test('el primer párrafo tiene que nombrar la keyword', () => {
+  const r = evaluarPuertas({
+    ...bueno,
+    html: bueno.html.replace(/<p>Para cambiar[^<]*<\/p>/, '<p>Este artículo trata sobre trámites administrativos en general y otras cosas que no responden nada útil al lector que llega buscando ayuda concreta sobre su situación particular en el sistema.</p>'),
+  });
+  assert.match(r.bloqueantes.join(' '), /primer párrafo no responde/);
+});
+
+test('sin fuente externa no sale, y el propio blog no cuenta como fuente', () => {
+  const r = evaluarPuertas({
+    ...bueno,
+    html: bueno.html.replace('https://www.sat.gob.mx/consulta/12345/que-es-el-rfc', 'https://blog.alegra.com/mexico/otro-articulo/'),
+  });
+  assert.match(r.bloqueantes.join(' '), /fuente externa/);
+});
+
+test('una secundaria ausente es aviso, no bloqueo', () => {
+  const r = evaluarPuertas({ ...bueno, secundarias: ['aviso de actualizacion', 'resico 2026'] });
+  assert.deepEqual(r.bloqueantes, []);
+  assert.match(r.avisos.join(' '), /resico 2026/);
+});

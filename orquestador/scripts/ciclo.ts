@@ -2001,6 +2001,8 @@ const reparacion = await repararHastaAprobar<Borrador>({
       ...(market.terminologia ? { terminologia: market.terminologia } : {}),
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
       ...(briefObj && briefObj.outline.length >= 3 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
+      // Puertas de la etapa 5: se pueden apagar con EDITORIAL_PUERTAS=0.
+      puertas: (process.env.EDITORIAL_PUERTAS ?? '1') !== '0',
     });
     ultima.evaluacion = ev;
     log(`  evaluación: ${resumenEvaluacion(ev)} · ${ev.faltantes.length} requisito(s) sin cubrir`);

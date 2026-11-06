@@ -37,6 +37,7 @@ import {
 } from '../jobs/completitud.ts';
 import type { DraftContent } from './render.ts';
 import type { Falta } from './autorreparacion.ts';
+import { evaluarPuertas } from './puertas.ts';
 
 export type OpcionesEvaluacion = {
   /** Mercado, para elegir la matriz de completitud. */
@@ -70,6 +71,12 @@ export type OpcionesEvaluacion = {
    * un error de mercado y bloquea: el lector local lo nota de inmediato.
    */
   terminologia?: { usar: string[]; nunca: string[] };
+  /**
+   * Puertas de la etapa 5: respuesta directa, keyword en el H1, H1 distinto del
+   * meta título, un solo H1, tabla o cálculo y fuente externa. Las activa el
+   * ciclo; por defecto no, para no cambiar el comportamiento de otros usos.
+   */
+  puertas?: boolean;
 };
 
 /** Esqueleto aprobado en el brief: el artículo debe respetar sus H2. */
@@ -198,6 +205,20 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
   // son tan bloqueantes como un dato obligatorio ausente. Se exige solo cuando el
   // brief trae un outline real (tres o más H2): con menos no hay contrato.
   const cobertura = o.outline && o.outline.length >= 3 ? coberturaOutline(html, o.outline) : null;
+
+  // 3.c Puertas de la etapa 5: lo que se puede medir no lo decide el modelo.
+  const puertas =
+    o.puertas && o.contenido
+      ? evaluarPuertas({
+          html,
+          h1: o.contenido.h1,
+          metaTitulo: o.contenido.title,
+          keyword: o.contenido.primaryKeyword,
+          secundarias: o.contenido.secondaryKeywords,
+        })
+      : null;
+  for (const b of puertas?.bloqueantes ?? []) errores.push(`puerta: ${b}`);
+  for (const a of puertas?.avisos ?? []) avisos.push(`puerta: ${a}`);
   for (const h2 of cobertura?.faltan ?? []) errores.push(`falta la sección que pidió el brief: «${h2}»`);
 
   // 4. AEO estructural (medido sin motores) y paridad de Rank Math.
