@@ -112,3 +112,40 @@ test('el documento nombra la decisión y la evidencia', () => {
   assert.match(md, /162/);
   assert.match(md, /0 tablas/);
 });
+
+test('la etapa 1 se puede evaluar con filas dirigidas a la URL', async () => {
+  const { evidenciaDesdeFilas } = await import('../src/editorial/evidencia.ts');
+  const { decidirEstrategia } = await import('../src/editorial/estrategia.ts');
+
+  const fila = (page: string, query: string, clicks: number, impressions: number, position: number) => ({
+    page,
+    query,
+    clicks,
+    impressions,
+    ctr: impressions ? clicks / impressions : 0,
+    position,
+  });
+  const url = 'https://blog.alegra.com/mexico/articulo-sano';
+
+  const sano = evidenciaDesdeFilas({
+    market: 'mx',
+    url,
+    filasActuales: [fila(url + '/', 'consulta sana', 120, 4000, 3.2), fila('https://blog.alegra.com/mexico/otro', 'otra', 90, 3000, 4)],
+    filasPrevias: [fila(url, 'consulta sana', 110, 3800, 3.3)],
+  });
+  assert.equal(sano.consultas.length, 1, 'solo las filas de esa URL');
+  assert.equal(decidirEstrategia(sano).decision, 'MANTENER');
+
+  const hundido = evidenciaDesdeFilas({
+    market: 'mx',
+    url,
+    filasActuales: [fila(url, 'consulta sana', 16, 40000, 5.4)],
+    filasPrevias: [fila(url, 'consulta sana', 40, 30000, 5)],
+  });
+  const v = decidirEstrategia(hundido);
+  assert.equal(v.decision, 'INTERVENIR');
+  assert.equal(v.alcance, 'MINIMAL');
+
+  const sinDatos = evidenciaDesdeFilas({ market: 'mx', url, filasActuales: [], filasPrevias: [] });
+  assert.equal(sinDatos.consultas.length, 0, 'sin filas el ciclo no puede concluir nada');
+});

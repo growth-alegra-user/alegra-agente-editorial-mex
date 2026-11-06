@@ -49,6 +49,8 @@ import { construirPlanEdicion, instruccionesPlan, validarPlanCumplido, type Plan
 import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '../src/jobs/restauracion.ts';
 import { buscarRota } from '../src/jobs/urlsRojas.ts';
+import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
+import { decidirEstrategia } from '../src/editorial/estrategia.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief, type Brief } from '../src/llm/brief.ts';
@@ -631,6 +633,48 @@ if (flag('plan')) {
   const siguiente = pendientes[0];
   if (siguiente) log(`SIGUIENTE: «${siguiente.c.query}» → ${siguiente.decision}`);
   else log('SIGUIENTE: ninguna (todo lo priorizable ya está hecho; amplía la ventana o revisa el backlog)');
+  // La etapa 1 se adelanta en modo plan para verla sin gastar: es la misma
+  // evaluacion que corta la corrida real antes de pedirle nada al modelo.
+  if (siguiente && siguiente.decision === 'INTERVENIR' && siguiente.best && !offline) {
+    try {
+      const dirigida = new URL(siguiente.best).pathname.replace(/\/+$/, '');
+      const slugVivo = dirigida.split('/').filter(Boolean).pop() ?? '';
+      const { token } = await getGscAccessToken(now);
+      const comun = {
+        accessToken: token,
+        siteUrl: market.gscProperty,
+        dimensions: ['page', 'query'] as Array<'page' | 'query'>,
+        pageContains: dirigida,
+        rowLimit: 2_000,
+        maxRows: 5_000,
+      };
+      const rAct = await querySearchAnalytics({ ...comun, window });
+      const anterior = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
+      const rPrev = await querySearchAnalytics({ ...comun, window: anterior });
+      const vivo = wpCfg ? await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes) : null;
+      const ev1 = evidenciaDesdeFilas({
+        market: marketId,
+        url: siguiente.best,
+        filasActuales: (rAct.rows ?? []) as Array<Record<string, unknown>>,
+        filasPrevias: (rPrev.rows ?? []) as Array<Record<string, unknown>>,
+        html: vivo?.content,
+      });
+      if (ev1.consultas.length === 0) {
+        log('ETAPA 1: la URL no devuelve filas propias en Search Console — no se filtra');
+      } else {
+        const v1 = decidirEstrategia(ev1);
+        log(
+          `ETAPA 1 sobre esa URL: ${v1.decision}${v1.alcance ? ` (alcance ${v1.alcance})` : ''} · ${v1.prioridad} · ${v1.motivos[0] ?? ''}`,
+        );
+        if (v1.decision === 'MANTENER' || v1.decision === 'DESCARTAR') {
+          log('-> la corrida real terminaria aqui, con 0 tokens');
+        }
+      }
+    } catch {
+      log('ETAPA 1: no se pudo evaluar en modo plan');
+    }
+  }
+
   log('nada se creó, nada se escribió');
   process.exit(0);
 }
@@ -873,6 +917,72 @@ if (efecto.hipotesis) {
 }
 log(`acción: ${efecto.accion}`);
 log(`tokens estimados: ${efecto.tokensEstimados}`);
+
+// ── 2.c ETAPA 1 COMO FILTRO DE GASTO ────────────────────────────────────────
+/**
+ * Antes de gastar 15-25 mil tokens en una URL, la etapa 1 dice si esa URL
+ * merece la pena. Si el veredicto es MANTENER o DESCARTAR, la corrida termina
+ * aqui con cero tokens.
+ *
+ * Se consulta dirigido a la URL, no la tabla del mercado: con 25.000 filas una
+ * pagina pequena se queda fuera del corte y la etapa 1 concluiria «demanda
+ * nula» sobre un dato que no llego.
+ */
+if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline) {
+  try {
+    const dirigida = new URL(decision.url).pathname.replace(/\/+$/, '');
+    const slugVivo = dirigida.split('/').filter(Boolean).pop() ?? '';
+    const { token: tokenE1 } = await getGscAccessToken(now);
+    const previaE1 = windowEndingAt(reportingCutoff(new Date(window.start), 1), 28);
+    const consultaE1 = (w: typeof window) =>
+      querySearchAnalytics({
+        accessToken: tokenE1,
+        siteUrl: market.gscProperty,
+        window: w,
+        dimensions: ['page', 'query'],
+        pageContains: dirigida,
+        rowLimit: 2_000,
+        maxRows: 5_000,
+      });
+    const [filaAct, filaPrev] = await Promise.all([consultaE1(window), consultaE1(previaE1)]);
+    const vivo = await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes);
+    const ev1 = evidenciaDesdeFilas({
+      market: marketId,
+      url: decision.url,
+      filasActuales: (filaAct.rows ?? []) as Array<Record<string, unknown>>,
+      filasPrevias: (filaPrev.rows ?? []) as Array<Record<string, unknown>>,
+      html: vivo?.content,
+    });
+
+    if (ev1.consultas.length === 0) {
+      log('etapa 1: la URL no devuelve filas propias en Search Console — no se filtra');
+    } else {
+      const v1 = decidirEstrategia(ev1);
+      log(`etapa 1: ${v1.decision}${v1.alcance ? ` (alcance ${v1.alcance})` : ''} · ${v1.prioridad} · ${v1.motivos[0] ?? ''}`);
+
+      if (v1.decision === 'MANTENER' || v1.decision === 'DESCARTAR') {
+        log('');
+        log('Sin generación: la etapa 1 no ve razón editorial para intervenir en esta URL. Cero tokens.');
+        if (!flag('dry-run'))
+          await avisar(
+            [
+              `⏸️ ${marketId.toUpperCase()} · ${v1.decision}`,
+              '',
+              decision.url,
+              `Consulta: «${elegida.c.query}»`,
+              ...v1.motivos.slice(0, 3).map((m) => `· ${m}`),
+              '',
+              'El selector la había marcado como candidata; la etapa 1 la descarta antes de gastar. Tokens: 0.',
+            ].join(String.fromCharCode(10)),
+          );
+        saveState(STATE_PATH, state);
+        process.exit(0);
+      }
+    }
+  } catch (e) {
+    log(`etapa 1: no se pudo evaluar (${e instanceof Error ? e.message : String(e)}) — el ciclo continúa`);
+  }
+}
 
 /**
  * Cuando no hay nada que intervenir, el aviso no puede terminar en «sin acción»:
