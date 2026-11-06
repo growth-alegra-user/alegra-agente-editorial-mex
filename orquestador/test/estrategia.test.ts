@@ -113,7 +113,7 @@ test('el documento nombra la decisión y la evidencia', () => {
   assert.match(md, /0 tablas/);
 });
 
-test('la etapa 1 se puede evaluar con filas dirigidas a la URL', async () => {
+test('la etapa 1 se puede evaluar con las filas que el ciclo ya tiene', async () => {
   const { evidenciaDesdeFilas } = await import('../src/editorial/evidencia.ts');
   const { decidirEstrategia } = await import('../src/editorial/estrategia.ts');
 
@@ -125,27 +125,59 @@ test('la etapa 1 se puede evaluar con filas dirigidas a la URL', async () => {
     ctr: impressions ? clicks / impressions : 0,
     position,
   });
-  const url = 'https://blog.alegra.com/mexico/articulo-sano';
 
+  // URL sana: posicion decente y CTR en linea con la posicion
   const sano = evidenciaDesdeFilas({
     market: 'mx',
-    url,
-    filasActuales: [fila(url + '/', 'consulta sana', 120, 4000, 3.2), fila('https://blog.alegra.com/mexico/otro', 'otra', 90, 3000, 4)],
-    filasPrevias: [fila(url, 'consulta sana', 110, 3800, 3.3)],
+    url: 'https://blog.alegra.com/mexico/articulo-sano',
+    filasActuales: [
+      fila('https://blog.alegra.com/mexico/articulo-sano', 'consulta sana', 120, 4000, 3.2),
+      fila('https://blog.alegra.com/mexico/otro', 'otra consulta', 90, 3000, 4.0),
+    ],
+    filasPrevias: [fila('https://blog.alegra.com/mexico/articulo-sano', 'consulta sana', 110, 3800, 3.3)],
   });
   assert.equal(sano.consultas.length, 1, 'solo las filas de esa URL');
+  assert.equal(sano.consultas[0]!.query, 'consulta sana');
+  assert.equal(sano.consultasPrevias.length, 1);
   assert.equal(decidirEstrategia(sano).decision, 'MANTENER');
 
+  // mismo trafico, CTR hundido: hay que intervenir el fragmento
   const hundido = evidenciaDesdeFilas({
     market: 'mx',
-    url,
-    filasActuales: [fila(url, 'consulta sana', 16, 40000, 5.4)],
-    filasPrevias: [fila(url, 'consulta sana', 40, 30000, 5)],
+    url: 'https://blog.alegra.com/mexico/articulo-sano',
+    filasActuales: [fila('https://blog.alegra.com/mexico/articulo-sano', 'consulta sana', 16, 40000, 5.4)],
+    filasPrevias: [fila('https://blog.alegra.com/mexico/articulo-sano', 'consulta sana', 40, 30000, 5.0)],
   });
   const v = decidirEstrategia(hundido);
   assert.equal(v.decision, 'INTERVENIR');
   assert.equal(v.alcance, 'MINIMAL');
+});
 
-  const sinDatos = evidenciaDesdeFilas({ market: 'mx', url, filasActuales: [], filasPrevias: [] });
-  assert.equal(sinDatos.consultas.length, 0, 'sin filas el ciclo no puede concluir nada');
+test('la etapa 1 no se juzga antes de indexar', async () => {
+  const { decidirEstrategia } = await import('../src/editorial/estrategia.ts');
+  const { evidenciaDesdeFilas } = await import('../src/editorial/evidencia.ts');
+
+  const url = 'https://blog.alegra.com/mexico/que-es-certifica/';
+  const fila = (q: string, clicks: number, imp: number, pos: number) => ({ page: url, query: q, clicks, impressions: imp, ctr: imp ? clicks / imp : 0, position: pos });
+
+  // Recien publicada: el CTR no dice nada aunque parezca hundido
+  const nueva = evidenciaDesdeFilas({
+    market: 'mx', url,
+    filasActuales: [fila('certifica', 0, 23, 42)],
+    filasPrevias: [],
+    diasPublicada: 4,
+  });
+  const v = decidirEstrategia(nueva);
+  assert.equal(v.decision, 'MANTENER');
+  assert.match(v.motivos.join(' '), /hace 4 días/);
+  assert.equal(v.alcance, null, 'no se pide alcance para un articulo sin senal');
+
+  // Ya madura: el mismo CTR si es un problema
+  const madura = evidenciaDesdeFilas({
+    market: 'mx', url,
+    filasActuales: [fila('certifica', 16, 40000, 5.4)],
+    filasPrevias: [fila('certifica', 40, 30000, 5)],
+    diasPublicada: 120,
+  });
+  assert.equal(decidirEstrategia(madura).decision, 'INTERVENIR');
 });

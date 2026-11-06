@@ -104,10 +104,11 @@ test('8. ARTICLE puede entrar al ciclo editorial', () => {
   assert.equal(r.estado, 'UPDATE_CANDIDATE');
 });
 
-test('9. TOOL no entra al generador de artículos', () => {
+test('9. una pagina TOOL se interviene como articulo (decision editorial 6-nov)', () => {
+  // «facturador gratuito» es una pagina de herramienta, pero su titulo y su meta
+  // deciden el CTR igual que en un post: entra al ciclo.
   const r = evaluarUrl(perfil({ tipo: 'TOOL' }), HOY);
-  assert.equal(r.estado, 'TOOL_AUDIT_REQUIRED');
-  assert.equal(efectoDe(r).puedeArticulo, false);
+  assert.notEqual(r.estado, 'TOOL_AUDIT_REQUIRED');
 });
 
 test('10. CALCULATOR no entra al generador de artículos', () => {
