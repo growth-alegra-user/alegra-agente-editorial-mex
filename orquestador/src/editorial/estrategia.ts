@@ -53,6 +53,13 @@ export type ActivoDiferencial = 'TABLA' | 'CALCULADORA' | 'CHECKLIST' | 'PLANTIL
 
 export type Prioridad = 'P1' | 'P2' | 'P3';
 
+/**
+ * Días mínimos desde la publicación para que CTR y posición signifiquen algo.
+ * Antes de eso Google aún está indexando y probando el artículo: intervenir el
+ * título con esos datos es adivinar.
+ */
+export const MINIMO_MADURACION_DIAS = 45;
+
 export type Veredicto = {
   url: string;
   decision: DecisionEstrategia;
@@ -138,6 +145,35 @@ export function decidirEstrategia(ev: EvidenciaEtapa1): Veredicto {
   const motivos: string[] = [];
   let decision: DecisionEstrategia = 'MANTENER';
   let alcance: Veredicto['alcance'] = null;
+
+  // Un articulo recien publicado no tiene senal. «certifica» tenia 4 dias y el
+  // agente ya pedia intervenir su titulo porque el CTR era 0: todavia no estaba
+  // indexado. Antes de mirar CTR o posicion se comprueba la edad.
+  if (ev.diasPublicada !== null && ev.diasPublicada < MINIMO_MADURACION_DIAS) {
+    return {
+      url: ev.url,
+      decision: 'MANTENER',
+      prioridad: 'P3',
+      alcance: null,
+      intencion,
+      funnel,
+      activo,
+      bloqueadas,
+      metricas: {
+        clics: Math.round(total.clics),
+        impresiones: Math.round(total.impresiones),
+        ctr,
+        posicion,
+        potencial,
+        tendencia,
+      },
+      motivos: [
+        `publicada hace ${ev.diasPublicada} días: todavía no hay señal (CTR ${(ctr * 100).toFixed(2)} % y posición ${posicion.toFixed(1)} con ${Math.round(total.impresiones)} impresiones no dicen nada antes de indexar)`,
+        `se revisa cuando cumpla ${MINIMO_MADURACION_DIAS} días: antes, cualquier «arreglo» sería a ciegas`,
+      ],
+      tituloRecomendado: null,
+    };
+  }
 
   // El orden importa. Primero se descarta que haya un problema de contenido o de
   // fragmento; solo si el rendimiento ya es el esperado se concluye «no tocar».

@@ -75,11 +75,11 @@ test('3. una URL antigua con obligación normativa sí se prioriza', () => {
   assert.equal(r.hipotesis?.problema.includes('dato incorrecto o vencido'), true);
 });
 
-test('4. una URL reciente con caída material supera a una antigua estable', () => {
+test('4. una URL con caída material supera a una antigua estable', () => {
   const caida = evaluarUrl(
     perfil({
       url: 'https://blog.alegra.com/mexico/nueva-con-caida/',
-      modified: hace(20),
+      modified: hace(60),
       consultas: [
         { query: 'certifica', clicks: 40, impressions: 6_000, ctr: 0.0066, position: 8, prevClicks: 120, prevImpressions: 9_000, prevPosition: 4 },
       ],
@@ -88,13 +88,14 @@ test('4. una URL reciente con caída material supera a una antigua estable', () 
   );
   const estable = evaluarUrl(perfil({ url: 'https://blog.alegra.com/mexico/antigua-estable/', modified: hace(900) }), HOY);
 
+  // 60 días: ya pasó la maduración, así que la caída cuenta.
   // Una caída no dice por sí sola qué cambiar: exige auditoría.
   assert.equal(caida.estado, 'AUDIT_REQUIRED');
   assert.equal(caida.hipotesis, undefined);
 
   // Y en el orden del día, la caída va antes que la brecha de CTR estable.
   const elegida = elegirTrabajoDelDia(
-    [perfil({ url: 'https://blog.alegra.com/mexico/antigua-estable/', modified: hace(900) }), perfil({ url: 'https://blog.alegra.com/mexico/nueva-con-caida/', modified: hace(20), consultas: [
+    [perfil({ url: 'https://blog.alegra.com/mexico/antigua-estable/', modified: hace(900) }), perfil({ url: 'https://blog.alegra.com/mexico/nueva-con-caida/', modified: hace(60), consultas: [
       { query: 'certifica', clicks: 40, impressions: 6_000, ctr: 0.0066, position: 8, prevClicks: 120, prevImpressions: 9_000, prevPosition: 4 },
     ] })],
     HOY,
@@ -237,4 +238,26 @@ test('una intención irreconocible no decide sola si no hay problema de CTR medi
   });
   const d = evaluarUrl(p, HOY);
   assert.equal(d.estado, 'NEEDS_HUMAN_REVIEW');
+});
+
+test('un articulo recien publicado no se juzga por CTR ni posicion', () => {
+  // «certifica» llevaba 4 dias publicado y el agente ya queria cambiarle el titulo.
+  const r = evaluarUrl(perfil({ modified: hace(4), consultas: [{ query: 'certifica', clicks: 0, impressions: 23, ctr: 0, position: 42 }] }), HOY);
+  assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
+  assert.match(r.motivo, /publicada hace 4 d/);
+});
+
+test('a los 45 dias o mas ya se puede juzgar', () => {
+  const r = evaluarUrl(perfil({ modified: hace(60) }), HOY);
+  assert.notEqual(r.estado, 'DEFERRED_BY_COOLDOWN');
+});
+
+test('una pagina de herramienta cuenta como articulo', () => {
+  const r = evaluarUrl(perfil({ tipo: 'TOOL', modified: hace(400) }), HOY);
+  assert.notEqual(r.estado, 'TOOL_AUDIT_REQUIRED', 'el facturador gratuito se interviene como un articulo');
+});
+
+test('una calculadora sigue fuera del ciclo', () => {
+  const r = evaluarUrl(perfil({ tipo: 'CALCULATOR', modified: hace(400) }), HOY);
+  assert.equal(r.estado, 'TOOL_AUDIT_REQUIRED');
 });

@@ -193,12 +193,11 @@ export async function medirUrlViva(
 }
 
 /**
- * Evidencia para la etapa 1 usando filas de Search Console ya descargadas.
+ * Evidencia para la etapa 1 usando las filas que el ciclo ya tiene en memoria.
  *
- * Sin llamadas nuevas: sirve para decidir «esta URL no merece el gasto» antes
- * de pedirle nada al modelo. Las filas tienen que venir dirigidas a esa URL;
- * si vienen de la tabla del mercado, una pagina pequena se queda fuera del
- * corte y la etapa 1 leeria cero impresiones.
+ * Sin llamadas nuevas a Search Console: el ciclo ya descargo page+query del
+ * mercado. Esto permite decidir «esta URL no merece el gasto» antes de pedirle
+ * nada al modelo.
  */
 export function evidenciaDesdeFilas(o: {
   market: string;
@@ -206,6 +205,8 @@ export function evidenciaDesdeFilas(o: {
   filasActuales: Array<Record<string, unknown>>;
   filasPrevias: Array<Record<string, unknown>>;
   html?: string;
+  /** Días desde la publicación: sin esto no se puede saber si el CTR ya significa algo. */
+  diasPublicada?: number | null;
 }): EvidenciaEtapa1 {
   const ruta = (u: string): string => {
     const sinHost = u.replace(/^https?:\/\/[^/]+/i, '');
@@ -213,8 +214,7 @@ export function evidenciaDesdeFilas(o: {
   };
   const objetivo = ruta(o.url);
 
-  const deLaUrl = (filas: Array<Record<string, unknown>>) =>
-    filasDe(filas).filter((f) => ruta(f.page) === objetivo);
+  const deLaUrl = (filas: Array<Record<string, unknown>>) => filasDe(filas).filter((f) => ruta(f.page) === objetivo);
 
   const actuales = deLaUrl(o.filasActuales);
   const previas = deLaUrl(o.filasPrevias);
@@ -236,6 +236,6 @@ export function evidenciaDesdeFilas(o: {
       .map((f) => ({ query: f.query, clics: f.clicks, impresiones: f.impressions, ctr: f.ctr, posicion: f.position })),
     contenido: o.html ? medirContenido(o.html) : null,
     canibalizacion: [],
-    diasPublicada: null,
+    diasPublicada: o.diasPublicada ?? null,
   };
 }

@@ -684,12 +684,15 @@ if (flag('plan')) {
       const rPrev = await querySearchAnalytics({ ...comun, window: anterior });
       const slugVivo = new URL(objetivo).pathname.split('/').filter(Boolean).pop() ?? '';
       const vivo = wpCfg ? await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes) : null;
+      const fechaPlan = vivo?.publicado || vivo?.modified || '';
+      const diasPlan = fechaPlan ? Math.floor((now.getTime() - new Date(fechaPlan).getTime()) / 86_400_000) : null;
       const ev1 = evidenciaDesdeFilas({
         market: marketId,
         url: objetivo,
         filasActuales: (rAct.rows ?? []) as Array<Record<string, unknown>>,
         filasPrevias: (rPrev.rows ?? []) as Array<Record<string, unknown>>,
         html: vivo?.content,
+        diasPublicada: diasPlan,
       });
 
       if (ev1.consultas.length === 0) {
@@ -845,7 +848,12 @@ const perfiles = resolverCanibalizacion(marcarCanibalizacion(
     marketId,
     basePath: market.basePath || '/',
     host: market.host,
-    inventario: inventario.map((i) => ({ url: i.url, ...(i.modified ? { modified: i.modified } : {}), ...(i.type ? { type: i.type } : {}) })),
+    inventario: inventario.map((i) => ({
+      url: i.url,
+      ...(i.modified ? { modified: i.modified } : {}),
+      ...(i.type ? { type: i.type } : {}),
+      ...(i.date ? { date: i.date } : {}),
+    })),
   })),
 );
 // Configuración editorial del mercado: umbrales, mínimo de evidencia y si se
@@ -1114,12 +1122,15 @@ if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline)
       });
     const [filaAct, filaPrev] = await Promise.all([consultaE1(window), consultaE1(previaE1)]);
     const vivo = await fetchLivePost(wpCfg, slugVivo, market.wpPostTypes);
+    const fechaViva = vivo?.publicado || vivo?.modified || '';
+    const diasViva = fechaViva ? Math.floor((now.getTime() - new Date(fechaViva).getTime()) / 86_400_000) : null;
     const ev1 = evidenciaDesdeFilas({
       market: marketId,
       url: decision.url,
       filasActuales: (filaAct.rows ?? []) as Array<Record<string, unknown>>,
       filasPrevias: (filaPrev.rows ?? []) as Array<Record<string, unknown>>,
       html: vivo?.content,
+      diasPublicada: diasViva,
     });
 
     if (ev1.consultas.length === 0) {

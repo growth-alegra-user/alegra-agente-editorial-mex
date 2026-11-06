@@ -22,6 +22,8 @@ export type LivePost = {
   link: string;
   status: string;
   modified: string;
+  /** Fecha de publicacion original (no la de edicion). */
+  publicado: string;
   title: string;
   content: string;
   excerpt: string;
@@ -46,6 +48,7 @@ export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[]
       slug?: string;
       link?: string;
       status?: string;
+      date?: string;
       modified?: string;
       title?: { rendered?: string };
       content?: { rendered?: string };
@@ -61,6 +64,7 @@ export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[]
       link: p.link ?? '',
       status: p.status ?? 'publish',
       modified: p.modified ?? '',
+      publicado: p.date ?? '',
       title: p.title?.rendered ?? '',
       content: p.content?.rendered ?? '',
       excerpt: p.excerpt?.rendered ?? '',

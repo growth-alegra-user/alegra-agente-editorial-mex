@@ -69,6 +69,8 @@ export type PerfilUrl = {
   medicionPendiente?: boolean;
   ultimaIntervencion?: string;
   modified?: string;
+  /** Fecha de publicacion original, para no juzgar un articulo recien salido. */
+  publicado?: string;
   aeo?: { preguntaSinCitar: boolean; citaCompetidor: boolean };
   otroPais?: boolean;
   /** Mayor volumen de Ahrefs entre sus consultas, si se conoce. */
@@ -103,6 +105,8 @@ export type Decision = {
 
 export type ConfigSeleccion = {
   cooldownDias: number;
+  /** Dias minimos desde la publicacion para que CTR y posicion digan algo. */
+  diasMaduracion: number;
   umbralIntervencion: number;
   umbralAuditoria: number;
   umbralMantener: number;
@@ -118,6 +122,7 @@ export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
   // mide ruido y quema el trabajo anterior. A los 45 días, si el KPI no se
   // movió, el caso no es «reintervenir»: es auditar por qué no movió.
   cooldownDias: 45,
+  diasMaduracion: 45,
   // Calibrados sobre lo que la escala puede alcanzar hoy sin señales de negocio
   // ni AEO (máximo realista 65). Un umbral por encima del máximo no filtra:
   // paraliza.
@@ -378,9 +383,27 @@ export function evaluarUrl(
     return { estado: 'NO_ACTION', url: perfil.url, motivo: 'el programa no admite intervención editorial' };
   }
 
-  // El ciclo de redacción solo procesa artículos.
+  // Un articulo recien publicado no tiene senal: Google todavia lo esta
+  // indexando y probando. Juzgarlo por CTR y posicion es adivinar (paso con
+  // «certifica», 4 dias en el aire y el agente ya pedia cambiarle el titulo).
+  const publicada = perfil.publicado ?? perfil.modified;
+  if (publicada) {
+    const edad = Math.floor((hoy.getTime() - new Date(publicada).getTime()) / 86_400_000);
+    if (Number.isFinite(edad) && edad >= 0 && edad < cfg.diasMaduracion) {
+      return {
+        estado: 'DEFERRED_BY_COOLDOWN',
+        url: perfil.url,
+        motivo: `publicada hace ${edad} días: todavía no hay señal de indexación (mínimo ${cfg.diasMaduracion})`,
+        esperaDias: cfg.diasMaduracion - edad,
+      };
+    }
+  }
+
+  // El ciclo de redacción solo procesa artículos. Las paginas de herramienta
+  // (facturador gratuito y similares) cuentan como articulo: su titulo y su meta
+  // deciden el CTR igual que en un post. Solo se excluyen calculadoras.
   const tipo = perfil.tipo ?? 'UNKNOWN';
-  if (tipo === 'TOOL' || tipo === 'CALCULATOR') {
+  if (tipo === 'CALCULATOR') {
     return { estado: 'TOOL_AUDIT_REQUIRED', url: perfil.url, motivo: `${tipo.toLowerCase()}: fuera del ciclo de artículos, se audita aparte` };
   }
   if (tipo === 'CATEGORY_ARCHIVE' || tipo === 'HOME' || tipo === 'MEDIA') {

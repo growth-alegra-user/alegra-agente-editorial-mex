@@ -9,7 +9,7 @@
  * una persona antes de crear contenido nuevo.
  */
 
-export type InventoryItem = { url: string; slug: string; title: string; type?: string; modified?: string };
+export type InventoryItem = { url: string; slug: string; title: string; type?: string; modified?: string; date?: string };
 
 export type CoverageCandidate = {
   url: string;

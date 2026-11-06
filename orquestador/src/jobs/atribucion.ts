@@ -49,8 +49,8 @@ export type EntradaAtribucion = {
   marketId: string;
   basePath: string;
   host: string;
-  /** Entradas del inventario: url + fecha de modificación. */
-  inventario: Array<{ url: string; modified?: string; type?: string }>;
+  /** Entradas del inventario: url + fecha de modificación y de publicación. */
+  inventario: Array<{ url: string; modified?: string; type?: string; date?: string }>;
 };
 
 /** Agrupa page+query en perfiles por página canónica del mercado. */
@@ -93,6 +93,7 @@ export function construirPerfiles(e: EntradaAtribucion): PerfilUrl[] {
       consultas,
       productoAlegra: tieneConexionProducto(texto),
       ...(entrada?.modified ? { modified: entrada.modified } : {}),
+      ...(entrada?.date ? { publicado: entrada.date } : {}),
     };
   });
 }
