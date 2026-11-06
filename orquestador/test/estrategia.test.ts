@@ -36,7 +36,7 @@ test('poca demanda y sin tabla: intervenir solo el formato, P3', () => {
   assert.equal(v.alcance, 'SECTION', 'no se toca título ni snippet: no hay clics que recuperar');
   assert.equal(v.prioridad, 'P3');
   assert.equal(v.activo, 'TABLA');
-  assert.ok(v.motivos.some((m) => /demanda casi nula/.test(m)));
+  assert.ok(v.motivos.some((m) => /demanda insuficiente/.test(m)));
 });
 
 test('misma demanda pero con tabla ya puesta: se mantiene', () => {
