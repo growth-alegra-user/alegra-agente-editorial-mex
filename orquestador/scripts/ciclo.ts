@@ -1233,7 +1233,9 @@ if (!offline && wpCfg && decision.estado === 'UPDATE_CANDIDATE' && decision.url)
 
 // ── Alcance: la hipótesis decide cuánto se toca ────────────────────────────
 const cambioMinimo = efecto.hipotesis?.cambioMinimo ?? '';
-const alcance = alcanceDeIntervencion(cambioMinimo);
+// Un artículo nuevo no tiene alcance de edición: antes se etiquetaba «SECTION»
+// porque el texto de la acción empieza por «crear…» y confundía el log.
+const alcance = kind === 'nuevo' ? 'NUEVO' : alcanceDeIntervencion(cambioMinimo);
 log(`alcance: ${alcance}${cambioMinimo ? ` · ${cambioMinimo}` : ' · sin cambio declarado'}`);
 
 // MINIMAL = solo el fragmento que se ve en Google (título y meta). Reescribir el
@@ -1597,6 +1599,7 @@ const reparacion = await repararHastaAprobar<Borrador>({
       reglas: reglasDraft,
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+      ...(restauracion ? { slugFijo: true } : {}),
       ...(market.terminologia ? { terminologia: market.terminologia } : {}),
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
       ...(briefObj && briefObj.outline.length >= 3 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
