@@ -178,11 +178,29 @@ export async function asegurarEtiquetas(cfg: WpConfig, nombres: string[]): Promi
  * La ruta de WordPress ignora esos campos aunque responda 200, así que este es
  * el único camino fiable: meta título, meta descripción y keyword foco.
  */
+/**
+ * Slug de una entrada, leído por la ruta permitida (`/posts?include=`).
+ */
+async function leerSlug(cfg: WpConfig, postId: number): Promise<string | null> {
+  try {
+    const res = await guardedFetch(
+      `${cfg.baseUrl}/wp-json/wp/v2/posts?include=${postId}&per_page=1&_fields=slug`,
+      { method: 'GET', headers: auth(cfg) },
+    );
+    if (!res.ok) return null;
+    const filas = (await res.json()) as Array<{ slug?: string }>;
+    return filas[0]?.slug ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function guardarMetaSeo(
   cfg: WpConfig,
   postId: number,
   m: { titulo: string; descripcion: string; keyword: string },
-): Promise<{ ok: boolean; error?: string }> {
+  opts: { slugEsperado?: string } = {},
+): Promise<{ ok: boolean; error?: string; slugRestaurado?: boolean }> {
   try {
     const res = await guardedFetch(`${cfg.baseUrl}/wp-json/rankmath/v1/updateMeta`, {
       method: 'POST',
@@ -199,6 +217,22 @@ export async function guardarMetaSeo(
     });
     const texto = await res.text();
     if (!res.ok) return { ok: false, error: `rankmath ${res.status}: ${texto.slice(0, 200)}` };
+
+    // Rank Math reescribe el slug al guardar: quita palabras vacías. La entrada
+    // del RIF pasó de `/rif-en-seniat` a `/rif-seniat` (6-nov) y con ella se fue
+    // la URL que tenía un millón de impresiones. Si el slug cambió, se devuelve.
+    if (opts.slugEsperado) {
+      const actual = await leerSlug(cfg, postId);
+      if (actual && actual !== opts.slugEsperado) {
+        // Cambiar el slug está prohibido en todo el sistema; aquí se cambia para
+        // deshacer un cambio que no debió ocurrir.
+        const vuelta = await enviar(cfg, `${cfg.baseUrl}/wp-json/wp/v2/posts/${postId}`, { slug: opts.slugEsperado });
+        if (!vuelta.ok) {
+          return { ok: false, error: `Rank Math cambió el slug a «${actual}» y no se pudo devolver a «${opts.slugEsperado}»: HTTP ${vuelta.status}` };
+        }
+        return { ok: true, slugRestaurado: true };
+      }
+    }
     return { ok: true };
   } catch (err) {
     return { ok: false, error: `rankmath: ${(err as Error).message}` };

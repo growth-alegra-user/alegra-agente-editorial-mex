@@ -555,11 +555,16 @@ if (restauracion && !forzar) {
       }
       let meta = 'Rank Math: sin título que copiar';
       if (entradaRestaurable.title) {
-        const rm = await guardarMetaSeo(wpCfg, entradaRestaurable.id, {
-          titulo: entradaRestaurable.title,
-          descripcion: entradaRestaurable.excerpt || entradaRestaurable.title,
-          keyword: restauracion.consulta,
-        });
+        const rm = await guardarMetaSeo(
+          wpCfg,
+          entradaRestaurable.id,
+          {
+            titulo: entradaRestaurable.title,
+            descripcion: entradaRestaurable.excerpt || entradaRestaurable.title,
+            keyword: restauracion.consulta,
+          },
+          { slugEsperado: restauracion.slug },
+        );
         meta = rm.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${rm.error}`;
       }
       const link = publicado.link ?? restauracion.url;
@@ -1366,12 +1371,15 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
       modifiedGmt: snapAntes.modifiedGmt,
     },
     html: snapAntes.html,
-    titulo: tituloNuevo,
-    meta: { title: tituloNuevo, description: metaNueva },
-    // Solo título, extracto y metadatos: reenviar el HTML hace que WordPress lo
+    // El título del post NO se toca: es el H1 que ve el lector. El que cambia es
+    // el de Rank Math, que es el que sale en Google. Antes se enviaban los dos y
+    // el H1 quedaba idéntico al meta título (Panamá, paz y salvo, 6-nov).
+    titulo: snapAntes.title,
+    meta: { title: snapAntes.title, description: metaNueva },
+    // Solo extracto y metadatos: reenviar el HTML hace que WordPress lo
     // re-serialice y cambie los bloques que el plan pide conservar.
     sinContenido: true,
-    campos: { titulo: tituloNuevo, extracto: metaNueva, metaTitulo: tituloNuevo, metaDescripcion: metaNueva },
+    campos: { titulo: snapAntes.title, extracto: metaNueva, metaDescripcion: metaNueva },
     ...(planActual ? { plan: planActual } : {}),
     notificar: avisar,
   });
@@ -1389,12 +1397,14 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
   const postIdRank = r.postId ?? snapAntes.postId ?? 0;
   if (postIdRank <= 0) await fallar('publicación', new Error('la entrada se publicó pero no hay id para escribir Rank Math'));
 
-  const metaRank = await guardarMetaSeo(wpCfg, postIdRank, {
-    titulo: tituloNuevo,
-    descripcion: metaNueva,
-    keyword: elegida.c.query,
-  });
-  log(metaRank.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${metaRank.error}`);
+  const metaRank = await guardarMetaSeo(
+    wpCfg,
+    postIdRank,
+    { titulo: tituloNuevo, descripcion: metaNueva, keyword: elegida.c.query },
+    { slugEsperado: snapAntes.slug },
+  );
+  if (metaRank.ok && metaRank.slugRestaurado) log(`  Rank Math intentó cambiar el slug: devuelto a «${snapAntes.slug}»`);
+  log(metaRank.ok ? 'Rank Math: meta título y meta descripción guardados (H1 intacto)' : `Rank Math: NO se guardó — ${metaRank.error}`);
   if (!metaRank.ok) {
     await fallar('publicación', new Error(`la entrada se actualizó pero Rank Math no aceptó el título ni la meta: ${metaRank.error}. El snippet en Google no cambiaría.`));
   }
@@ -1959,24 +1969,30 @@ if (offline) {
       await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada publicada con el slug «${slug}»:\n${existente.link ?? slug}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
     } else if (existente) {
       // La entrada existe pero NO está publicada: es la página que da 404 y que
-      // Google sigue mostrando. Se publica ESA, con su mismo id y su mismo slug.
-      log(`la entrada existe como «${existente.status}» (id ${existente.id}): se publica la misma, no se crea otra`);
-      const r = await actualizarEntrada(wpCfg, existente.id, {
-        titulo: contenido.title,
-        html: htmlPublicacion,
-        extracto: contenido.metaDescription,
-        ...(media.ok && media.id ? { mediaId: media.id } : {}),
-        metaTitulo: contenido.title,
-        metaDescripcion: contenido.metaDescription,
-        categorias: categoriaPara(marketId, elegida.c.query),
-        etiquetas,
-      });
+      // Google sigue mostrando. Se publica ESA, sin tocar contenido ni título:
+      // reescribirla con el artículo nuevo le cambió el título y el slug a la del
+      // RIF (6-nov) y con eso se perdió la URL que tenía historial.
+      log(`la entrada existe como «${existente.status}» (id ${existente.id}): se publica la misma, sin reescribirla`);
+      const r = await publicarEntrada(wpCfg, existente.id);
+      if (r.ok) {
+        const rm = await guardarMetaSeo(
+          wpCfg,
+          existente.id,
+          {
+            titulo: existente.title ?? contenido.title,
+            descripcion: existente.excerpt || contenido.metaDescription,
+            keyword: elegida.c.query,
+          },
+          { slugEsperado: slug },
+        );
+        log(rm.slugRestaurado ? `  Rank Math intentó cambiar el slug: devuelto a «${slug}»` : `  Rank Math: ${rm.ok ? 'ok' : `NO — ${rm.error}`}`);
+      }
       pub = {
         ok: r.ok,
         modo: 'nuevo',
-        postId: r.postId ?? existente.id,
+        postId: existente.id,
         ...(r.link ?? existente.link ? { link: r.link ?? existente.link } : {}),
-        ...(r.estado === 'publish' ? { estado: 'publish' as const } : {}),
+        ...(r.status === 'publish' ? { estado: 'publish' as const } : {}),
         ...(r.error ? { error: r.error } : {}),
       };
       log(pub.ok ? `restaurada la URL que estaba en «${existente.status}»` : `publicación FALLÓ: ${pub.error}`);
