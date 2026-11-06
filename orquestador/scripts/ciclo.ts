@@ -67,7 +67,7 @@ import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
 import { subirMedia, guardarMetaSeo, asegurarEtiquetas, actualizarEntrada } from '../src/drafts/publicar.ts';
 import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
-import { accionSobreExistente, buscarEntradaPorSlug, leerEntrada, publicarEntrada } from '../src/drafts/wp-draft.ts';
+import { accionSobreExistente, buscarEntradaPorSlug, publicarEntrada } from '../src/drafts/wp-draft.ts';
 import { guardarBrief, guardarCache, leerBriefReutilizable, leerCacheFresca, rutaBriefCache } from '../src/jobs/cache.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -474,8 +474,13 @@ const estadoRojas = (() => {
     return null;
   }
 })();
-let restauracion = elegirRestauracion(estadoRojas);
-if (!restauracion && !offline) {
+// Interruptor: EDITORIAL_RESTAURACION=0 apaga la restauración por completo.
+// Publicar un borrador es una decisión editorial; si alguna vez no se quiere,
+// no debería depender de recordar el nombre de una variable.
+const restauracionActiva = (process.env.EDITORIAL_RESTAURACION ?? '1') !== '0';
+let restauracion = restauracionActiva ? elegirRestauracion(estadoRojas) : null;
+if (!restauracionActiva) log('restauración desactivada por EDITORIAL_RESTAURACION=0');
+if (!restauracion && !offline && restauracionActiva) {
   // El archivo del detector puede no existir (contenedor nuevo, o el semanal
   // nunca corrió). El ciclo no espera a nadie: comprueba él mismo las páginas
   // con más impresiones y, si una murió, la restaura en la misma corrida.
@@ -540,7 +545,6 @@ if (restauracion && !forzar) {
     if (flag('plan')) {
       log('  PLAN: se publicaría ese borrador y se escribiría Rank Math. Cero tokens.');
     } else if (wpCfg) {
-      const datos = await leerEntrada(wpCfg, entradaRestaurable.id);
       const publicado = await publicarEntrada(wpCfg, entradaRestaurable.id);
       if (!publicado.ok) {
         log(`  ✖ no se pudo publicar: ${publicado.error}`);
@@ -550,10 +554,10 @@ if (restauracion && !forzar) {
         process.exit(1);
       }
       let meta = 'Rank Math: sin título que copiar';
-      if (datos) {
+      if (entradaRestaurable.title) {
         const rm = await guardarMetaSeo(wpCfg, entradaRestaurable.id, {
-          titulo: datos.title,
-          descripcion: datos.excerpt || datos.title,
+          titulo: entradaRestaurable.title,
+          descripcion: entradaRestaurable.excerpt || entradaRestaurable.title,
           keyword: restauracion.consulta,
         });
         meta = rm.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${rm.error}`;

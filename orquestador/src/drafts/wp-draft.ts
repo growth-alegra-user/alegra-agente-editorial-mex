@@ -53,7 +53,15 @@ const BASE_HEADERS = {
  * ¿Ya existe algo con ese slug en el subsitio? Comprueba todos los tipos de
  * contenido configurados más `posts`, y también el estado publicado.
  */
-export type EntradaExistente = { id: number; status: string; link?: string; type: string };
+export type EntradaExistente = {
+  id: number;
+  status: string;
+  link?: string;
+  type: string;
+  /** Título y extracto ya en texto plano: sirven para escribir Rank Math. */
+  title?: string;
+  excerpt?: string;
+};
 
 /**
  * Qué hacer cuando el slug ya existe.
@@ -75,7 +83,9 @@ export async function buscarEntradaPorSlug(
   const todos = [...new Set(['posts', ...types])];
 
   for (const type of todos) {
-    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish,draft,pending,private,future&per_page=1`;
+    // `_fields` con título y extracto evita una segunda petición con
+    // `context=edit`, que el guardia bloquea —con razón— en su lista blanca.
+    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish,draft,pending,private,future&_fields=id,status,link,title,excerpt&per_page=1`;
     const res = await guardedFetch(url, {
       method: 'GET',
       headers: { ...BASE_HEADERS, Authorization: authHeader(cfg) },
@@ -87,14 +97,25 @@ export async function buscarEntradaPorSlug(
       throw new Error(`no se pudo verificar el slug en ${type}: HTTP ${res.status}`);
     }
 
-    const rows = (await res.json()) as Array<{ id?: number; status?: string; link?: string }>;
+    const rows = (await res.json()) as Array<{
+      id?: number;
+      status?: string;
+      link?: string;
+      title?: { rendered?: string };
+      excerpt?: { rendered?: string };
+    }>;
     const fila = rows[0];
     if (Array.isArray(rows) && fila?.id) {
+      const limpiar = (v?: string): string => (v ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      const title = limpiar(fila.title?.rendered);
+      const excerpt = limpiar(fila.excerpt?.rendered);
       return {
         id: fila.id,
         status: fila.status ?? 'desconocido',
         ...(fila.link ? { link: fila.link } : {}),
         type,
+        ...(title ? { title } : {}),
+        ...(excerpt ? { excerpt } : {}),
       };
     }
   }
@@ -195,19 +216,4 @@ export async function publicarEntrada(
   } catch {
     return { ok: true };
   }
-}
-
-/** Título y extracto de una entrada existente (incluso en borrador). */
-export async function leerEntrada(
-  cfg: WpConfig,
-  id: number,
-): Promise<{ title: string; excerpt: string } | null> {
-  const url = `${cfg.baseUrl}/wp-json/wp/v2/posts/${id}?context=edit&_fields=title,excerpt`;
-  const res = await guardedFetch(url, { method: 'GET', headers: { ...BASE_HEADERS, Authorization: authHeader(cfg) } });
-  if (!res.ok) return null;
-  const j = (await res.json()) as { title?: { raw?: string; rendered?: string }; excerpt?: { raw?: string; rendered?: string } };
-  const limpiar = (v?: string): string => (v ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-  const title = limpiar(j.title?.raw ?? j.title?.rendered);
-  const excerpt = limpiar(j.excerpt?.raw ?? j.excerpt?.rendered);
-  return title ? { title, excerpt } : null;
 }
