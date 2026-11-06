@@ -22,6 +22,8 @@ export type EntradaPuntaje = {
   title: string;
   metaDescription: string;
   slug: string;
+  /** El slug no se puede elegir (restauración): no se puntúa la keyword en la URL. */
+  slugFijo?: boolean;
   primaryKeyword: string;
   secondaryKeywords: string[];
   /** Palabras del cuerpo. */
@@ -64,7 +66,10 @@ export function puntuarSeo(e: EntradaPuntaje): PuntajeSeo {
   const chequeos: Chequeo[] = [
     c('keyword_titulo', clave ? contiene(e.title, clave) : false, 10, `«${clave}» en el título`),
     c('keyword_meta', clave ? contiene(e.metaDescription, clave) : false, 8, `«${clave}» en la meta descripción`),
-    c('keyword_url', clave ? contiene(e.slug.replace(/-/g, ' '), clave) : false, 6, `«${clave}» en el slug`),
+    // En una restauración el slug lo fija la URL que ya tenía historial: pedirle a
+  // la keyword que esté ahí sería pedir que se cambie la URL, que es justo lo que
+  // no se puede hacer.
+  c('keyword_url', clave && !e.slugFijo ? contiene(e.slug.replace(/-/g, ' '), clave) : true, 6, `«${clave}» en el slug`),
     c('keyword_primer_parrafo', clave ? contiene(parrafos[0] ?? '', clave) : false, 8, `«${clave}» en el primer párrafo`),
     c('keyword_subtitulo', clave ? h2.some((h) => contiene(h, clave)) : false, 6, `«${clave}» en algún H2`),
     c('densidad', densidad >= 0.5 && densidad <= 2.5, 6, `densidad ${densidad.toFixed(2)} % (0,5-2,5)`),

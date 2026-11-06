@@ -55,6 +55,8 @@ export type OpcionesEvaluacion = {
   tipo?: TipoEditorial;
   /** Consulta, keyword y slug: de aquí sale el tipo cuando no se fuerza. */
   senalesTipo?: string[];
+  /** El slug lo fija la URL existente (restauración): no se exige la keyword en la URL. */
+  slugFijo?: boolean;
   /** Fichas de producto exigidas en una comparativa (según las URLs reales). */
   minProductos?: number;
   requiereLeadMagnet?: boolean;
@@ -210,12 +212,19 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
         secondaryKeywords: o.contenido.secondaryKeywords ?? [],
         palabras: tecnica.metrics.words,
         tieneImagen: true,
+        ...(o.slugFijo ? { slugFijo: true } : {}),
       })
     : null;
   if (seo && !esAprobado(seo, minimoSeo)) {
-    errores.push(
-      `puntuación SEO ${seo.total}/100 por debajo del mínimo ${minimoSeo}. Falla: ${seo.fallidos.map((f) => f.id).join(', ')}`,
-    );
+    // Antes decía «98/100 por debajo del mínimo 76», que es imposible: una nota
+    // alta no pasa cuando un chequeo bloqueante falla. El mensaje tiene que
+    // nombrar la causa real, o la reparación persigue el número equivocado.
+    const bloquean = bloqueantesDe(seo).map((b) => b.id);
+    const causa =
+      seo.total < minimoSeo
+        ? `puntuación SEO ${seo.total}/100 por debajo del mínimo ${minimoSeo}`
+        : `puntuación SEO ${seo.total}/100 con bloqueante: ${bloquean.join(', ')}`;
+    errores.push(`${causa}. Falla: ${seo.fallidos.map((f) => f.id).join(', ')}`);
   }
 
   // 5. Lista accionable para la reparación: primero lo que bloquea publicar.
@@ -256,8 +265,16 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
 
 /** Resumen de una línea para el log de la corrida. */
 export function resumenEvaluacion(e: Evaluacion): string {
-  const peso = e.faltantes.filter((f) => f.nivel === 'MUST_COVER').length;
-  return e.ok
-    ? 'PASA'
-    : `NO PASA · ${peso} bloqueante(s): ${e.faltantes.filter((f) => f.nivel === 'MUST_COVER').map((f) => f.id).slice(0, 6).join(', ')}`;
+  if (e.ok) return 'PASA';
+  // Una corrida llegó a decir «NO PASA · 0 bloqueante(s) · 0 requisito(s)» y no
+  // había forma de saber por qué. Todo motivo que tumba la publicación se nombra.
+  const causas: string[] = [];
+  const must = e.faltantes.filter((f) => f.nivel === 'MUST_COVER').map((f) => f.id);
+  if (must.length > 0) causas.push(`${must.length} bloqueante(s): ${must.slice(0, 6).join(', ')}`);
+  const bloqueo = e.seo ? bloqueantesDe(e.seo).map((b) => b.id) : [];
+  if (bloqueo.length > 0) causas.push(`SEO ${e.seo?.total}/100 con bloqueante: ${bloqueo.join(', ')}`);
+  if (!e.integridad.ok) causas.push(`HTML: ${e.integridad.problemas.slice(0, 2).join('; ')}`);
+  if (e.errores.length > 0) causas.push(`error(es): ${e.errores.slice(0, 3).join('; ')}`);
+  if (!e.completitud.aprobado) causas.push(`completitud ${e.completitud.estado}`);
+  return `NO PASA · ${causas.join(' · ') || 'sin motivo declarado'}`;
 }
