@@ -191,3 +191,51 @@ export async function medirUrlViva(
   const dias = vivo?.modified ? Math.round((Date.now() - new Date(vivo.modified).getTime()) / 86_400_000) : null;
   return { ...ev, contenido, diasPublicada: dias };
 }
+
+/**
+ * Evidencia para la etapa 1 usando filas de Search Console ya descargadas.
+ *
+ * Sin llamadas nuevas: sirve para decidir «esta URL no merece el gasto» antes
+ * de pedirle nada al modelo. Las filas tienen que venir dirigidas a esa URL;
+ * si vienen de la tabla del mercado, una pagina pequena se queda fuera del
+ * corte y la etapa 1 leeria cero impresiones.
+ */
+export function evidenciaDesdeFilas(o: {
+  market: string;
+  url: string;
+  filasActuales: Array<Record<string, unknown>>;
+  filasPrevias: Array<Record<string, unknown>>;
+  html?: string;
+}): EvidenciaEtapa1 {
+  const ruta = (u: string): string => {
+    const sinHost = u.replace(/^https?:\/\/[^/]+/i, '');
+    return `/${sinHost.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  };
+  const objetivo = ruta(o.url);
+
+  const deLaUrl = (filas: Array<Record<string, unknown>>) =>
+    filasDe(filas).filter((f) => ruta(f.page) === objetivo);
+
+  const actuales = deLaUrl(o.filasActuales);
+  const previas = deLaUrl(o.filasPrevias);
+  const previaPorConsulta = new Map(previas.map((f) => [f.query.toLowerCase(), f]));
+
+  return {
+    market: o.market,
+    url: objetivo,
+    consultas: actuales.map((f) => ({
+      query: f.query,
+      clics: f.clicks,
+      impresiones: f.impressions,
+      ctr: f.ctr,
+      posicion: f.position,
+    })),
+    consultasPrevias: actuales
+      .map((f) => previaPorConsulta.get(f.query.toLowerCase()))
+      .filter((f): f is FilaGsc => Boolean(f))
+      .map((f) => ({ query: f.query, clics: f.clicks, impresiones: f.impressions, ctr: f.ctr, posicion: f.position })),
+    contenido: o.html ? medirContenido(o.html) : null,
+    canibalizacion: [],
+    diasPublicada: null,
+  };
+}
