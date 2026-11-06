@@ -140,6 +140,25 @@ export function elegirKeywords(ev: EvidenciaEtapa1): AuditoriaOnPage['keyword'] 
   };
 }
 
+/**
+ * Cobertura por palabras: en el H1 y en el primer parrafo manda el concepto, no
+ * la frase literal. «Actualizar tu regimen fiscal en el SAT» cubre «cambiar
+ * regimen fiscal sat» aunque no la diga palabra por palabra. En el titulo, en
+ * cambio, si se exige la frase: es lo que se va a corregir y lo que Rank Math
+ * comprueba.
+ */
+const PALABRAS_VACIAS = new Set(['de', 'del', 'la', 'el', 'en', 'mi', 'tu', 'y', 'o', 'para', 'por', 'con', 'que', 'los', 'las', 'un', 'una', 'al', 'lo', 'se', 'su']);
+
+export function cubreConcepto(texto: string, keyword: string, minimo = 0.7): boolean {
+  const significativas = norm(keyword)
+    .split(' ')
+    .filter((w) => w.length > 2 && !PALABRAS_VACIAS.has(w));
+  if (significativas.length === 0) return norm(texto).includes(norm(keyword));
+  const t = norm(texto);
+  const presentes = significativas.filter((w) => t.includes(w)).length;
+  return presentes / significativas.length >= minimo;
+}
+
 export function auditarOnPage(opts: {
   ev: EvidenciaEtapa1;
   html: string;
@@ -175,7 +194,7 @@ export function auditarOnPage(opts: {
         accion: `reescribir el meta título con «${kw}» sin tocar el H1`,
       });
     }
-    if (!norm(h1).includes(norm(kw))) {
+    if (!cubreConcepto(h1, kw)) {
       hallazgos.push({
         id: 'keyword_no_en_h1',
         gravedad: 'MEDIA',
@@ -183,7 +202,7 @@ export function auditarOnPage(opts: {
         accion: 'revisar si el H1 sigue representando la intención dominante; si sí, se conserva',
       });
     }
-    if (primer && !norm(primer).includes(norm(kw))) {
+    if (primer && !cubreConcepto(primer, kw)) {
       hallazgos.push({
         id: 'keyword_no_en_primer_parrafo',
         gravedad: 'MEDIA',
