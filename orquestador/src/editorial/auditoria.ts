@@ -90,49 +90,41 @@ export function h1De(html: string, respaldo: string): string {
 }
 
 /**
- * Una consulta con el año al final caduca: «…facturas 2026» deja de existir en
- * enero. La keyword dueña se elige sobre la forma estable (sin el año) agrupando
- * las variantes, y se devuelve sin el año.
+ * La keyword dueña es la consulta que más impresiones sostiene la URL, TAL COMO
+ * la busca la gente. Si trae año, se usa con año: es la consulta que Google
+ * premia y la que gana autoridad año a año. No se normaliza ni se recorta.
+ *
+ * Se descartan las consultas de marca («alegra prueba gratis») y las de una sola
+ * impresión: no son el tema de la página.
  */
-const formaEstable = (q: string): string => q.split(' ').filter((t) => !/^20[0-9][0-9]$/.test(t)).join(' ').replace(/ +/g, ' ').trim();
-
 export function elegirKeywords(ev: EvidenciaEtapa1): AuditoriaOnPage['keyword'] {
-  const grupos = new Map<string, { query: string; impresiones: number; clics: number; posicion: number; peso: number }>();
+  const total = ev.consultas.reduce((a, c) => a + c.impresiones, 0);
+  // La misma consulta puede venir en dos filas (dos URLs del blog con barra
+  // distinta): se suma y se queda la formulación de la que más impresiones trae.
+  const porConsulta = new Map<string, { query: string; clics: number; impresiones: number; posicion: number; peso: number }>();
   for (const c of ev.consultas) {
-    const clave = norm(formaEstable(c.query)) || norm(c.query);
-    const g = grupos.get(clave);
-    if (g) {
-      g.impresiones += c.impresiones;
-      g.clics += c.clics;
-      g.peso += c.posicion * c.impresiones;
-      if (c.impresiones > g.impresiones - c.impresiones) g.query = formaEstable(c.query);
+    const clave = norm(c.query);
+    const prev = porConsulta.get(clave);
+    if (prev) {
+      prev.clics += c.clics;
+      prev.impresiones += c.impresiones;
+      prev.peso += c.posicion * c.impresiones;
+      if (c.impresiones > 0) prev.posicion = prev.peso / prev.impresiones;
     } else {
-      grupos.set(clave, {
-        query: formaEstable(c.query) || c.query,
-        impresiones: c.impresiones,
-        clics: c.clics,
-        posicion: c.posicion,
-        peso: c.posicion * c.impresiones,
-      });
+      porConsulta.set(clave, { query: c.query, clics: c.clics, impresiones: c.impresiones, posicion: c.posicion, peso: c.posicion * c.impresiones });
     }
   }
-  // Las consultas de marca («alegra prueba gratis») y las de una sola impresión
-  // no son keywords del tema: se descartan antes de elegir.
-  const orden = [...grupos.values()]
-    .map((g) => ({ ...g, posicion: g.impresiones > 0 ? g.peso / g.impresiones : 0 }))
-    .filter((g) => g.impresiones >= 5 && !/alegra/i.test(g.query))
+  const orden = [...porConsulta.values()]
+    .filter((c) => c.impresiones >= 5 && !/alegra/i.test(c.query))
     .sort((a, b) => b.impresiones - a.impresiones);
   const principal = orden[0] ?? null;
-  // El porcentaje se calcula sobre TODAS las impresiones de la URL, no sobre las
-  // filtradas: si no, una keyword parece sostener más de lo que sostiene.
-  const total = ev.consultas.reduce((a, c) => a + c.impresiones, 0);
   const secundarias = orden.slice(1, 4).map((c) => ({ query: c.query, impresiones: c.impresiones, posicion: c.posicion }));
   return {
     principal: principal?.query ?? null,
     impresionesPrincipal: principal?.impresiones ?? 0,
     posicionPrincipal: principal?.posicion ?? 0,
     motivo: principal
-      ? `sostiene ${Math.round(principal.impresiones)} de ${Math.round(total)} impresiones de la URL (${total > 0 ? Math.round((principal.impresiones / total) * 100) : 0} %)`
+      ? `sostiene ${Math.round(principal.impresiones)} de ${Math.round(total)} impresiones de la URL (${total > 0 ? Math.round((principal.impresiones / total) * 100) : 0} %), con la formulación que usa Google`
       : 'la URL no tiene consultas con impresiones: no hay keyword dueña que defender',
     secundarias,
   };

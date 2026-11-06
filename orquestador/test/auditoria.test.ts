@@ -37,17 +37,17 @@ const html = [
   '<a href="https://www.sat.gob.mx/noticias/20572">SAT</a>',
 ].join('');
 
-test('la keyword dueña promedia variantes con año y descarta marca', () => {
+test('la keyword dueña se usa con año si así la busca la gente', () => {
   const k = elegirKeywords(
     ev([
-      consulta('prácticas indebidas en la emisión de facturas 2026', 52, 1, 5.5),
-      consulta('prácticas indebidas en la emisión de facturas', 36, 1, 5.5),
+      consulta('prácticas indebidas en la emisión de facturas 2026', 88, 2, 5.5),
+      consulta('practicas indebidas sat', 46, 0, 6.0),
       consulta('"alegra" "prueba gratis"', 30, 0, 2.5),
     ]),
   );
-  assert.equal(k.principal, 'prácticas indebidas en la emisión de facturas', 'sin año: no caduca en enero');
-  assert.equal(k.impresionesPrincipal, 88, 'las dos variantes se suman');
-  assert.ok(!k.secundarias.some((s) => /alegra/i.test(s.query)), 'la marca no es keyword del tema');
+  assert.equal(k.principal, 'prácticas indebidas en la emisión de facturas 2026', 'con año: es la consulta que Google premia');
+  assert.equal(k.impresionesPrincipal, 88);
+  assert.ok(!k.secundarias.some((s2) => /alegra/i.test(s2.query)), 'la marca no es keyword del tema');
 });
 
 test('sin consultas no inventa keyword dueña', () => {
