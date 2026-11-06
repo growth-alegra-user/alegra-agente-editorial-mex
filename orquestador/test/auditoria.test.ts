@@ -133,3 +133,28 @@ test('la intencion fiscal no queda en ambigua', async () => {
   assert.equal(clasificarIntencion('cambiar regimen fiscal sat'), 'empresarial');
   assert.equal(clasificarIntencion('nota de entrega'), 'ambigua', 'un documento operativo no es tema fiscal');
 });
+
+test('el concepto cuenta en H1 y primer parrafo, no la frase literal', async () => {
+  const { cubreConcepto } = await import('../src/editorial/auditoria.ts');
+  const parrafo = 'Actualizar tu regimen fiscal en el SAT es uno de los tramites mas urgentes que existe para una pyme.';
+  assert.equal(cubreConcepto(parrafo, 'cambiar regimen fiscal sat'), true, 'los cuatro conceptos estan');
+  assert.equal(cubreConcepto(parrafo, 'cambiar regimen fiscal sat', 1), false, 'la frase literal no esta: por eso el titulo si se exige');
+  assert.equal(cubreConcepto('Un texto sobre vacaciones', 'regimen fiscal sat'), false);
+});
+
+test('un articulo que cubre el concepto no genera hallazgo de parrafo', () => {
+  const conConcepto = [
+    '<h1>Como cambiar mi regimen fiscal en Mexico 2026: paso a paso SAT</h1>',
+    '<p>Actualizar tu regimen fiscal en el SAT es uno de los tramites mas urgentes que existe: si no lo haces a tiempo, tus facturas pueden ser rechazadas.</p>',
+    '<a href="https://www.sat.gob.mx/x">SAT</a>',
+  ].join('');
+  const a = auditarOnPage({
+    ev: ev([consulta('cambiar regimen fiscal sat', 13857, 400, 5.4)]),
+    html: conConcepto,
+    title: 'Como cambiar mi regimen fiscal en Mexico 2026: paso a paso SAT',
+    anioVigente: 2026,
+  });
+  assert.ok(!a.hallazgos.some((h) => h.id === 'keyword_no_en_primer_parrafo'));
+  assert.ok(!a.hallazgos.some((h) => h.id === 'keyword_no_en_h1'));
+  assert.ok(a.hallazgos.some((h) => h.id === 'keyword_no_en_titulo'), 'el titulo si exige la frase: es lo que se corrige');
+});
