@@ -273,12 +273,24 @@ const temasNuevos = process.argv.slice(2)
   .map((a) => a.slice('--tema='.length).trim())
   .filter((t) => t.length > 2);
 
-const desdeGsc: C[] = (gsc.rows ?? [])
+// Una consulta ya resuelta no vuelve a entrar, y se descarta ANTES de cortar la
+// lista. Antes se cortaba primero: en un mercado maduro las 6 de mas
+// impresiones ya estaban hechas y la corrida terminaba «sin oportunidad
+// accionable» aunque hubiera cientos de consultas detras (MX, 6-nov).
+const consultaResuelta = (q: string): boolean =>
+  [jobId(marketId, 'intervencion', q), jobId(marketId, 'nuevo', q)].some((id) => {
+    const j = state.jobs[id];
+    return Boolean(j && (isCompleted(j.status) || (j.status === 'fallido' && j.attempts >= MAX_INTENTOS)));
+  });
+
+const desdeGscTodas: C[] = (gsc.rows ?? [])
   .filter((r) => (!r.country || r.country === pais) && typeof r.query === 'string' && r.query !== '')
   .map((r) => ({ query: r.query as string, impressions: r.impressions, clicks: r.clicks, ctr: r.ctr ?? 0, position: r.position ?? 0 }))
   .filter((r) => r.impressions >= 500 && !/alegra/i.test(r.query))
-  .sort((a, b) => b.impressions - a.impressions)
-  .slice(0, maxConsultas);
+  .sort((a, b) => b.impressions - a.impressions);
+
+const yaTrabajadas = desdeGscTodas.filter((r) => consultaResuelta(r.query)).length;
+const desdeGsc = desdeGscTodas.filter((r) => !consultaResuelta(r.query)).slice(0, maxConsultas);
 
 const yaEnGsc = new Set(desdeGsc.map((c) => c.query.toLowerCase()));
 const candidatas: C[] = [
@@ -290,7 +302,10 @@ const candidatas: C[] = [
 
 if (temasNuevos.length > 0) log(`temas nuevos propuestos: ${temasNuevos.length}`);
 
-log(`candidatas evaluadas: ${candidatas.length} (de ${gsc.rows?.length ?? 0} filas consulta×país)`);
+log(
+  `candidatas evaluadas: ${candidatas.length} · ${desdeGscTodas.length} consultas con 500+ impresiones · ${yaTrabajadas} ya trabajadas` +
+    ` (de ${gsc.rows?.length ?? 0} filas consulta×país)`,
+);
 
 // ── Página+consulta ANTES de priorizar ─────────────────────────────────────
 /**
