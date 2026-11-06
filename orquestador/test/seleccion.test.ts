@@ -244,7 +244,7 @@ test('un articulo recien publicado no se juzga por CTR ni posicion', () => {
   // «certifica» llevaba 4 dias publicado y el agente ya queria cambiarle el titulo.
   const r = evaluarUrl(perfil({ modified: hace(4), consultas: [{ query: 'certifica', clicks: 0, impressions: 23, ctr: 0, position: 42 }] }), HOY);
   assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
-  assert.match(r.motivo, /hace 4 d/);
+  assert.match(r.motivo, /publicada o editada|editada hace 4 d|publicada hace 4 d/);
 });
 
 test('a los 45 dias o mas ya se puede juzgar', () => {
@@ -266,7 +266,7 @@ test('un articulo recien optimizado tampoco se juzga', () => {
   // Publicado hace un ano, editado hace 2 dias: las metricas todavia son las de antes.
   const r = evaluarUrl(perfil({ publicado: hace(400), modified: hace(2) }), HOY);
   assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
-  assert.match(r.motivo, /actualizada hace 2 d/);
+  assert.match(r.motivo, /editada hace 2 d/);
 });
 
 test('una intervencion del agente tambien reinicia los 45 dias', () => {

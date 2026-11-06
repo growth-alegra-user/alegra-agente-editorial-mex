@@ -400,11 +400,13 @@ export function evaluarUrl(
   const cambios = [dPublicada, dEditada].filter((d): d is number => d !== null && d >= 0);
   if (cambios.length > 0 && Math.min(...cambios) < cfg.diasMaduracion) {
     const edad = Math.min(...cambios);
-    const cual = dEditada !== null && dEditada === edad ? 'actualizada' : 'publicada';
+    const cual = dEditada !== null && dEditada === edad ? 'editada' : 'publicada';
     return {
       estado: 'DEFERRED_BY_COOLDOWN',
       url: perfil.url,
-      motivo: `${cual} hace ${edad} días: todavía no hay señal (mínimo ${cfg.diasMaduracion} desde el último cambio)`,
+      motivo:
+        `${cual} hace ${edad} días y la ventana de maduración es de 0 a ${cfg.diasMaduracion}: ` +
+        `todavía no hay señal, vuelve al ciclo en ${cfg.diasMaduracion - edad} días`,
       esperaDias: cfg.diasMaduracion - edad,
     };
   }
@@ -440,7 +442,9 @@ export function evaluarUrl(
       estado: 'DEFERRED_BY_COOLDOWN',
       url: perfil.url,
       esperaDias: cfg.cooldownDias - diasDesdeUltima,
-      motivo: `intervenida hace ${diasDesdeUltima} días: se deja posicionar (${cfg.cooldownDias - diasDesdeUltima} días más)`,
+      motivo:
+        `intervenida hace ${diasDesdeUltima} días y la ventana de maduración es de 0 a ${cfg.cooldownDias}: ` +
+        `se deja posicionar, vuelve al ciclo en ${cfg.cooldownDias - diasDesdeUltima} días`,
     };
   }
 
