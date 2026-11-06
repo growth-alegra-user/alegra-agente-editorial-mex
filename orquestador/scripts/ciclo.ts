@@ -65,9 +65,9 @@ import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
 import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
-import { subirMedia, guardarMetaSeo, asegurarEtiquetas } from '../src/drafts/publicar.ts';
+import { subirMedia, guardarMetaSeo, asegurarEtiquetas, actualizarEntrada } from '../src/drafts/publicar.ts';
 import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
-import { slugExists } from '../src/drafts/wp-draft.ts';
+import { accionSobreExistente, buscarEntradaPorSlug, leerEntrada, publicarEntrada } from '../src/drafts/wp-draft.ts';
 import { guardarBrief, guardarCache, leerBriefReutilizable, leerCacheFresca, rutaBriefCache } from '../src/jobs/cache.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -527,6 +527,62 @@ if (!restauracion && !offline) {
 if (restauracion && !forzar) {
   log('');
   log(`RESTAURACIÓN: ${explicarRestauracion(restauracion)}`);
+
+  // Si la entrada existe en WordPress pero está en borrador, no hay nada que
+  // redactar: se publica tal cual y la URL vuelve. Redactar encima destruiría un
+  // artículo terminado (Venezuela, RIF: 1.405 palabras, 10 H2 y 2 tablas en
+  // borrador desde el 7-sep) y costaría decenas de miles de tokens.
+  const entradaRestaurable =
+    wpCfg && !offline ? await buscarEntradaPorSlug(wpCfg, restauracion.slug, market.wpPostTypes) : null;
+
+  if (entradaRestaurable && accionSobreExistente(entradaRestaurable.status) === 'publicar') {
+    log(`  existe en WordPress como «${entradaRestaurable.status}» (id ${entradaRestaurable.id}): se publica tal cual, sin redactar`);
+    if (flag('plan')) {
+      log('  PLAN: se publicaría ese borrador y se escribiría Rank Math. Cero tokens.');
+    } else if (wpCfg) {
+      const datos = await leerEntrada(wpCfg, entradaRestaurable.id);
+      const publicado = await publicarEntrada(wpCfg, entradaRestaurable.id);
+      if (!publicado.ok) {
+        log(`  ✖ no se pudo publicar: ${publicado.error}`);
+        await avisar(
+          `⚠️ ${marketId.toUpperCase()} · no se pudo restaurar ${restauracion.slug}` + String.fromCharCode(10, 10) + `${publicado.error}`,
+        );
+        process.exit(1);
+      }
+      let meta = 'Rank Math: sin título que copiar';
+      if (datos) {
+        const rm = await guardarMetaSeo(wpCfg, entradaRestaurable.id, {
+          titulo: datos.title,
+          descripcion: datos.excerpt || datos.title,
+          keyword: restauracion.consulta,
+        });
+        meta = rm.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${rm.error}`;
+      }
+      const link = publicado.link ?? restauracion.url;
+      log(`  publicado: ${link}`);
+      log(`  ${meta}`);
+      const jobR = touch(createJob(marketId, 'nuevo', restauracion.consulta, now), 'publicado', {
+        status: 'hecho',
+        decision: 'RESTAURAR',
+        reason: `se publicó la entrada que estaba en «${entradaRestaurable.status}»`,
+        result: { slug: restauracion.slug, url: link, publicacion: { link } },
+      });
+      state.jobs[jobR.id] = jobR;
+      saveState(STATE_PATH, state);
+      await avisar(
+        [
+          `♻️ ${marketId.toUpperCase()} · URL restaurada`,
+          '',
+          link,
+          '',
+          `Estaba en «${entradaRestaurable.status}» y acumulaba ${Math.round(restauracion.impresiones).toLocaleString('es-MX')} impresiones en 90 días.`,
+          'Se publicó el artículo que ya existía, sin redactar nada nuevo. Cero tokens.',
+        ].join(String.fromCharCode(10)),
+      );
+      process.exit(0);
+    }
+  }
+
   pendientes.unshift({
     c: {
       query: restauracion.consulta,
@@ -1892,11 +1948,34 @@ if (offline) {
   if (kind === 'nuevo') {
     // Sin esta comprobación, dos corridas del mismo tema crean dos entradas con
     // el mismo slug: WordPress añade -2 a la segunda y quedan duplicadas.
-    const existente = await slugExists(wpCfg, slug, market.wpPostTypes);
-    if (existente) {
-      pub = { ok: false, modo: 'nuevo', error: `ya existe una entrada con el slug «${slug}» (${existente}); no se crea otra` };
+    const existente = await buscarEntradaPorSlug(wpCfg, slug, market.wpPostTypes);
+    if (existente && accionSobreExistente(existente.status) === 'omitir') {
+      pub = { ok: false, modo: 'nuevo', error: `ya existe una entrada PUBLICADA con el slug «${slug}» (${existente.type} id ${existente.id}); no se crea otra` };
       log(`publicación omitida: ${pub.error}`);
-      await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada con el slug «${slug}»:\n${existente}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
+      await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada publicada con el slug «${slug}»:\n${existente.link ?? slug}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
+    } else if (existente) {
+      // La entrada existe pero NO está publicada: es la página que da 404 y que
+      // Google sigue mostrando. Se publica ESA, con su mismo id y su mismo slug.
+      log(`la entrada existe como «${existente.status}» (id ${existente.id}): se publica la misma, no se crea otra`);
+      const r = await actualizarEntrada(wpCfg, existente.id, {
+        titulo: contenido.title,
+        html: htmlPublicacion,
+        extracto: contenido.metaDescription,
+        ...(media.ok && media.id ? { mediaId: media.id } : {}),
+        metaTitulo: contenido.title,
+        metaDescripcion: contenido.metaDescription,
+        categorias: categoriaPara(marketId, elegida.c.query),
+        etiquetas,
+      });
+      pub = {
+        ok: r.ok,
+        modo: 'nuevo',
+        postId: r.postId ?? existente.id,
+        ...(r.link ?? existente.link ? { link: r.link ?? existente.link } : {}),
+        ...(r.estado === 'publish' ? { estado: 'publish' as const } : {}),
+        ...(r.error ? { error: r.error } : {}),
+      };
+      log(pub.ok ? `restaurada la URL que estaba en «${existente.status}»` : `publicación FALLÓ: ${pub.error}`);
     } else {
     const r = await escribirPublicacion({
       wpCfg,
