@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 
 import { puntuarSeo } from '../src/drafts/rankmath-score.ts';
 import { resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
+import { accionSobreExistente } from '../src/drafts/wp-draft.ts';
 
 const articulo = (slug: string) => ({
   html: [
@@ -74,4 +75,11 @@ test('el resumen nombra el bloqueante de SEO y los errores', () => {
   const texto = resumenEvaluacion(ev);
   assert.match(texto, /bloqueante\(s\): seo_score/);
   assert.match(texto, /con bloqueante: densidad/);
+});
+
+test('una entrada publicada no se duplica; un borrador se publica', () => {
+  assert.equal(accionSobreExistente('publish'), 'omitir');
+  for (const estado of ['draft', 'pending', 'private', 'future']) {
+    assert.equal(accionSobreExistente(estado), 'publicar', `${estado} es una URL que Google puede seguir viendo`);
+  }
 });

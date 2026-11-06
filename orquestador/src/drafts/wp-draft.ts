@@ -53,11 +53,29 @@ const BASE_HEADERS = {
  * ¿Ya existe algo con ese slug en el subsitio? Comprueba todos los tipos de
  * contenido configurados más `posts`, y también el estado publicado.
  */
-export async function slugExists(cfg: WpConfig, slug: string, types: string[] = ['posts']): Promise<string | null> {
+export type EntradaExistente = { id: number; status: string; link?: string; type: string };
+
+/**
+ * Qué hacer cuando el slug ya existe.
+ *
+ * Publicada: no se toca (crear otra cosa ahí sería duplicar).
+ * Borrador, pendiente o privada: se publica ESA entrada. Es el caso de la
+ * restauración del RIF en Venezuela: la entrada existía como borrador desde
+ * septiembre, la URL daba 404 y el agente la veía como «ya existe, no se crea».
+ */
+export function accionSobreExistente(status: string): 'omitir' | 'publicar' {
+  return status === 'publish' ? 'omitir' : 'publicar';
+}
+
+export async function buscarEntradaPorSlug(
+  cfg: WpConfig,
+  slug: string,
+  types: string[] = ['posts'],
+): Promise<EntradaExistente | null> {
   const todos = [...new Set(['posts', ...types])];
 
   for (const type of todos) {
-    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish,draft,pending,private&per_page=1`;
+    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish,draft,pending,private,future&per_page=1`;
     const res = await guardedFetch(url, {
       method: 'GET',
       headers: { ...BASE_HEADERS, Authorization: authHeader(cfg) },
@@ -69,12 +87,23 @@ export async function slugExists(cfg: WpConfig, slug: string, types: string[] = 
       throw new Error(`no se pudo verificar el slug en ${type}: HTTP ${res.status}`);
     }
 
-    const rows = (await res.json()) as Array<{ id?: number; link?: string }>;
-    if (Array.isArray(rows) && rows.length > 0) {
-      return `${type} (id ${rows[0]?.id ?? '?'}: ${rows[0]?.link ?? slug})`;
+    const rows = (await res.json()) as Array<{ id?: number; status?: string; link?: string }>;
+    const fila = rows[0];
+    if (Array.isArray(rows) && fila?.id) {
+      return {
+        id: fila.id,
+        status: fila.status ?? 'desconocido',
+        ...(fila.link ? { link: fila.link } : {}),
+        type,
+      };
     }
   }
   return null;
+}
+
+export async function slugExists(cfg: WpConfig, slug: string, types: string[] = ['posts']): Promise<string | null> {
+  const entrada = await buscarEntradaPorSlug(cfg, slug, types);
+  return entrada ? `${entrada.type} (id ${entrada.id}: ${entrada.link ?? slug})` : null;
 }
 
 /** Construye el cuerpo del POST. Nunca incluye slug ni status distinto de draft. */
@@ -136,4 +165,49 @@ export async function createNewArticleDraft(
     link: j.link ?? '',
     status: j.status ?? 'draft',
   };
+}
+
+/**
+ * Publica una entrada que ya existe y está en borrador, sin tocar su contenido.
+ *
+ * Venezuela, RIF: la entrada 233083 tenía 1.405 palabras, 10 H2 y 2 tablas, y
+ * llevaba en borrador desde el 7-sep. Publicarla recupera la URL tal como estaba;
+ * reescribirla habría destruido un artículo terminado y gastado 40.000 tokens.
+ */
+export async function publicarEntrada(
+  cfg: WpConfig,
+  id: number,
+): Promise<{ ok: boolean; link?: string; status?: string; error?: string }> {
+  if (typeof id !== 'number' || id <= 0) return { ok: false, error: 'id de entrada inválido' };
+  const url = `${cfg.baseUrl}/wp-json/wp/v2/${'posts'}/${id}`;
+  const res = await guardedFetch(url, {
+    method: 'POST',
+    headers: { ...BASE_HEADERS, Authorization: authHeader(cfg), 'Content-Type': 'application/json' },
+    // Solo el estado: sin contenido, sin slug, sin título. Nada que WordPress
+    // pueda re-serializar.
+    body: JSON.stringify({ status: 'publish' }),
+  });
+  const texto = await res.text();
+  if (!res.ok) return { ok: false, error: `posts/${id} ${res.status}: ${texto.slice(0, 250)}` };
+  try {
+    const j = JSON.parse(texto) as { link?: string; status?: string };
+    return { ok: true, ...(j.link ? { link: j.link } : {}), ...(j.status ? { status: j.status } : {}) };
+  } catch {
+    return { ok: true };
+  }
+}
+
+/** Título y extracto de una entrada existente (incluso en borrador). */
+export async function leerEntrada(
+  cfg: WpConfig,
+  id: number,
+): Promise<{ title: string; excerpt: string } | null> {
+  const url = `${cfg.baseUrl}/wp-json/wp/v2/posts/${id}?context=edit&_fields=title,excerpt`;
+  const res = await guardedFetch(url, { method: 'GET', headers: { ...BASE_HEADERS, Authorization: authHeader(cfg) } });
+  if (!res.ok) return null;
+  const j = (await res.json()) as { title?: { raw?: string; rendered?: string }; excerpt?: { raw?: string; rendered?: string } };
+  const limpiar = (v?: string): string => (v ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  const title = limpiar(j.title?.raw ?? j.title?.rendered);
+  const excerpt = limpiar(j.excerpt?.raw ?? j.excerpt?.rendered);
+  return title ? { title, excerpt } : null;
 }
