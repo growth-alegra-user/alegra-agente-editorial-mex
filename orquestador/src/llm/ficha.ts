@@ -95,6 +95,18 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
       descartados.push(`${value} (sin unidad)`);
       continue;
     }
+    // Secuencias de ceros o unos son datos de ejemplo (J-00000000-0), no del artículo.
+    if (/\d{4,}/.test(value) && /(\d)\1{3,}/.test(value)) {
+      descartados.push(`${value} (dato de ejemplo)`);
+      continue;
+    }
+    // Un dato de plantilla no es un dato clave: «NE-000124 · número de nota
+    // ejemplo» o «11/06/2026 · fecha del modelo» describen el formulario, no
+    // la realidad del lector.
+    if (/ejemplo|muestra|plantilla|del modelo/i.test(label)) {
+      descartados.push(`${value} (dato de plantilla)`);
+      continue;
+    }
     if (!valorEnTexto(value, texto)) {
       descartados.push(value);
       continue;
@@ -104,7 +116,8 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
     if (items.length === 4) break;
   }
 
-  return { ok: items.length >= 3, items, descartados, ...(items.length < 3 ? { error: 'menos de 3 datos verificables en el texto' } : {}) };
+  // La guía admite de 2 a 4 datos: con dos tarjetas el bloque ya tiene sentido.
+  return { ok: items.length >= 2, items, descartados, ...(items.length < 2 ? { error: 'menos de 2 datos verificables en el texto' } : {}) };
 }
 
 /**
