@@ -26,6 +26,7 @@ import { fetchLivePost } from '../src/drafts/intervene.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
 import { diagnosticarFormato, resumenFormato } from '../src/drafts/formato.ts';
 import { datosClave, respuestaRapida } from '../src/drafts/componentes-guia.ts';
+import { textoConservado } from '../src/drafts/paseFormato.ts';
 import { generarFicha, textoPlano } from '../src/llm/ficha.ts';
 import { coberturaDeTexto, generarRespuestaRapida, insertarRespuestaRapida } from '../src/llm/respuesta.ts';
 
@@ -164,7 +165,7 @@ const problemasNuevos = problemasDespues.filter((x) => !problemasAntes.includes(
 const comprobaciones: Array<{ nombre: string; ok: boolean; detalle: string }> = [
   {
     nombre: 'no se pierde texto',
-    ok: nuevo.includes(marca) && nuevo.length >= original.length,
+    ok: textoConservado(base, htmlNuevo) && nuevo.length >= original.length,
     detalle: `${original.length} → ${nuevo.length} caracteres de texto`,
   },
   {
@@ -249,7 +250,7 @@ const tieneDatos = bloqueDatos
 const tieneRespuesta = bloqueRespuesta
   ? Boolean(despues && /aria-label="Respuesta rápida"/i.test(despues.content))
   : true;
-const conservaTexto = Boolean(despues && norm(despues.content).includes(marca));
+const conservaTexto = Boolean(despues && textoConservado(base, despues.content));
 
 // La colocación se comprueba en lo publicado, no en lo que creemos haber enviado.
 const posRespuesta = despues ? despues.content.indexOf('aria-label="Respuesta rápida"') : -1;

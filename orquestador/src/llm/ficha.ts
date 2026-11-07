@@ -17,6 +17,7 @@ export type DatoClave = { value: string; label: string; tone?: 'aqua' | 'azul' |
 export type PropuestaFicha = {
   ok: boolean;
   items: DatoClave[];
+  usage?: { promptTokens: number; completionTokens: number; reasoningTokens?: number };
   /** Valores que el modelo devolvió y no aparecen en el texto: se descartan. */
   descartados: string[];
   error?: string;
@@ -117,7 +118,13 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
   }
 
   // La guía admite de 2 a 4 datos: con dos tarjetas el bloque ya tiene sentido.
-  return { ok: items.length >= 2, items, descartados, ...(items.length < 2 ? { error: 'menos de 2 datos verificables en el texto' } : {}) };
+  return {
+    ok: items.length >= 2,
+    items,
+    descartados,
+    ...(llm.usage ? { usage: llm.usage } : {}),
+    ...(items.length < 2 ? { error: 'menos de 2 datos verificables en el texto' } : {}),
+  };
 }
 
 /**

@@ -35,6 +35,8 @@ import { efectoDe } from '../src/pipeline/decidir.ts';
 import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
+import { aplicarFormatoGuia } from '../src/drafts/paseFormato.ts';
+import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { esTemaComparativo } from '../src/jobs/completitud.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
@@ -2318,10 +2320,14 @@ const generarIntento = async (instruccion: string, intento: number, modelo: 'pri
   return { html: r.html!, content: r.content!, resultado: r };
 };
 
+// Opciones del ultimo intento: permiten reevaluar el articulo despues de
+// anadirle el formato, con las mismas reglas, antes de publicarlo.
+let opcionesUltimoIntento: Parameters<typeof evaluarArticulo>[1] | null = null;
+
 const reparacion = await repararHastaAprobar<Borrador>({
   generar: generarIntento,
   validar: async (b) => {
-    const ev = evaluarArticulo(b.html, {
+    const opcionesEval = {
       contenido: b.content,
       market: marketId,
       scope: scopeMercado,
@@ -2336,7 +2342,9 @@ const reparacion = await repararHastaAprobar<Borrador>({
         : {}),
       // Puertas de la etapa 5: se pueden apagar con EDITORIAL_PUERTAS=0.
       puertas: (process.env.EDITORIAL_PUERTAS ?? '1') !== '0',
-    });
+    };
+    opcionesUltimoIntento = opcionesEval;
+    const ev = evaluarArticulo(b.html, opcionesEval);
     ultima.evaluacion = ev;
     log(`  evaluación: ${resumenEvaluacion(ev)} · ${ev.faltantes.length} requisito(s) sin cubrir`);
     return { ok: ev.ok, faltantes: ev.faltantes, errores: ev.errores };
@@ -2383,6 +2391,60 @@ if (!reparacion.ok) {
 log(
   `reparación: ${reparacion.intentos.map((i) => `#${i.n} ${i.modelo ?? 'principal'}${i.error.length ? ` (${i.error.slice(0, 3).join(', ')})` : ' ✓'}`).join(' · ')}`,
 );
+// -- Formato de la guia IE (5.1 y 5.2) antes de publicar ---------------------
+// Se anade al articulo ya validado y se vuelve a evaluar con las mismas reglas.
+// Si el formato rompe una puerta o el HTML, se publica sin el: el formato nunca
+// puede impedir que salga un articulo que ya estaba aprobado.
+if ((process.env.EDITORIAL_FORMATO_GUIA ?? '1') !== '0') {
+  try {
+    const fuenteGuia = research.verified[0];
+    const pase = await aplicarFormatoGuia({
+      html: borrador.html,
+      titulo: h1De(borrador.html, borrador.content.primaryKeyword),
+      keyword: borrador.content.primaryKeyword,
+      ...(fuenteGuia
+        ? {
+            fuente: {
+              nombre: `${fuenteGuia.institution} · ${fuenteGuia.title}`,
+              url: fuenteGuia.url,
+              fecha: new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }),
+            },
+          }
+        : {}),
+      llm: cfgLlm,
+    });
+
+    if (pase.uso.llamadas > 0) {
+      llamadas.push({
+        ok: true,
+        text: '',
+        model: 'formato-guia',
+        latencyMs: 0,
+        usage: {
+          promptTokens: pase.uso.entrada,
+          completionTokens: pase.uso.salida,
+          ...(pase.uso.razonamiento > 0 ? { reasoningTokens: pase.uso.razonamiento } : {}),
+        },
+      });
+    }
+
+    if (pase.aplicado.length === 0) {
+      if (pase.omitido.length > 0) log(`formato: sin cambios - ${pase.omitido.join(' · ')}`);
+    } else {
+      const rev = opcionesUltimoIntento ? evaluarArticulo(pase.html, opcionesUltimoIntento) : null;
+      if (rev && !rev.ok) {
+        log(`formato: DESCARTADO (${rev.faltantes.length} requisito(s) sin cubrir) - se publica sin formato`);
+      } else {
+        borrador.html = pase.html;
+        log(`formato: ${pase.aplicado.join(' + ')}`);
+        if (pase.omitido.length > 0) log(`  no aplicado: ${pase.omitido.join(' · ')}`);
+      }
+    }
+  } catch (e) {
+    log(`formato: sin cambios - el pase fallo (${e instanceof Error ? e.message : String(e)}). Se publica sin formato.`);
+  }
+}
+
 const contenido = borrador.content;
 
 // Gasto real de la corrida, sumando TODOS los intentos: el reintento es la

@@ -13,7 +13,15 @@ import { complete, type LlmConfig } from './client.ts';
 import { extractJson } from './brief.ts';
 import { cubreConcepto } from '../drafts/puertas.ts';
 
-export type RespuestaRapida = { ok: boolean; respuesta: string; aclaracion: string; motivos: string[] };
+export type Uso = { promptTokens: number; completionTokens: number; reasoningTokens?: number };
+
+export type RespuestaRapida = {
+  ok: boolean;
+  respuesta: string;
+  aclaracion: string;
+  motivos: string[];
+  usage?: Uso;
+};
 
 const norm = (t: string): string =>
   t
@@ -97,7 +105,7 @@ export async function generarRespuestaRapida(
     motivos.push(`solo el ${Math.round(cobertura * 100)} % de sus palabras están en el artículo: puede estar inventando`);
   }
 
-  return { ok: motivos.length === 0, respuesta, aclaracion, motivos };
+  return { ok: motivos.length === 0, respuesta, aclaracion, motivos, ...(llm.usage ? { usage: llm.usage } : {}) };
 }
 
 /**
