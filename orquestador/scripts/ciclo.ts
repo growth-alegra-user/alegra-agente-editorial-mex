@@ -2035,12 +2035,15 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
       modifiedGmt: snapAntes.modifiedGmt,
     },
     html: snapAntes.html,
-    titulo: tituloNuevo,
-    meta: { title: tituloNuevo, description: metaNueva },
-    // Solo título, extracto y metadatos: reenviar el HTML hace que WordPress lo
+    // El título del post NO se toca: es el H1 que ve el lector. El que cambia
+    // es el de Rank Math, que es el que sale en Google. Antes se enviaban los
+    // dos y el H1 quedaba idéntico al meta título (MX régimen 612, 7-nov).
+    titulo: snapAntes.title,
+    meta: { title: snapAntes.title, description: metaNueva },
+    // Solo extracto y metadatos: reenviar el HTML hace que WordPress lo
     // re-serialice y cambie los bloques que el plan pide conservar.
     sinContenido: true,
-    campos: { titulo: tituloNuevo, extracto: metaNueva, metaTitulo: tituloNuevo, metaDescripcion: metaNueva },
+    campos: { titulo: snapAntes.title, extracto: metaNueva, metaTitulo: tituloNuevo, metaDescripcion: metaNueva },
     ...(planActual ? { plan: planActual } : {}),
     notificar: avisar,
   });
@@ -2063,7 +2066,7 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
     descripcion: metaNueva,
     keyword: elegida.c.query,
   });
-  log(metaRank.ok ? 'Rank Math: meta título, meta descripción y keyword foco guardados' : `Rank Math: NO se guardó — ${metaRank.error}`);
+  log(metaRank.ok ? 'Rank Math: meta título y meta descripción guardados (H1 intacto)' : `Rank Math: NO se guardó — ${metaRank.error}`);
   if (!metaRank.ok) {
     await fallar('publicación', new Error(`la entrada se actualizó pero Rank Math no aceptó el título ni la meta: ${metaRank.error}. El snippet en Google no cambiaría.`));
   }
