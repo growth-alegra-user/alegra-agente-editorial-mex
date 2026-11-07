@@ -64,10 +64,12 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
   const llm = await complete(cfg, {
     system: SISTEMA,
     user: construirPrompt(titulo, texto),
-    level: 'low',
+    // Extraer cifras de un texto no necesita razonamiento: con 'low' el modelo se
+    // gastó el presupuesto pensando y devolvió la respuesta vacía.
+    level: 'none',
     json: true,
     temperature: 0.1,
-    maxTokens: 1200,
+    maxTokens: 3000,
   });
   if (!llm.ok) return { ok: false, items: [], descartados: [], error: llm.error };
 
