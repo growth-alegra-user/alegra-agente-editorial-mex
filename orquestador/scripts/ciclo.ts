@@ -36,6 +36,7 @@ import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
 import { aplicarFormatoGuia } from '../src/drafts/paseFormato.ts';
+import { actualizarCuerpo } from '../src/drafts/actualizarCuerpo.ts';
 import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { esTemaComparativo } from '../src/jobs/completitud.ts';
@@ -2071,6 +2072,45 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
   log(metaRank.ok ? 'Rank Math: meta título y meta descripción guardados (H1 intacto)' : `Rank Math: NO se guardó — ${metaRank.error}`);
   if (!metaRank.ok) {
     await fallar('publicación', new Error(`la entrada se actualizó pero Rank Math no aceptó el título ni la meta: ${metaRank.error}. El snippet en Google no cambiaría.`));
+  }
+
+  // -- Formato de la guia tambien en MINIMAL ---------------------------------
+  // En una intervencion minima el cuerpo no se reescribe, asi que el formato de
+  // la guia no entra por la ruta del articulo: se anade aqui, sobre el HTML que
+  // ya esta vivo, y se escribe SOLO `content`.
+  if ((process.env.EDITORIAL_FORMATO_GUIA ?? '1') !== '0') {
+    try {
+      const fuenteGuia = research.verified[0];
+      const pase = await aplicarFormatoGuia({
+        html: snapAntes.html,
+        titulo: snapAntes.title,
+        keyword: elegida.c.query,
+        ...(fuenteGuia
+          ? {
+              fuente: {
+                nombre: `${fuenteGuia.institution} · ${fuenteGuia.title}`,
+                url: fuenteGuia.url,
+                fecha: new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }),
+              },
+            }
+          : {}),
+        llm: cfgLlm,
+      });
+      if (pase.uso.llamadas > 0) acumularTokens(pase.uso.entrada + pase.uso.salida);
+      if (pase.aplicado.length === 0) {
+        if (pase.omitido.length > 0) log(`formato: sin cambios - ${pase.omitido.join(' · ')}`);
+      } else {
+        const escrito = await actualizarCuerpo(wpCfg, postIdRank, pase.html);
+        if (escrito.ok) {
+          log(`formato: ${pase.aplicado.join(' + ')} anadido al cuerpo`);
+          if (pase.omitido.length > 0) log(`  no aplicado: ${pase.omitido.join(' · ')}`);
+        } else {
+          log(`formato: NO se pudo escribir el cuerpo (${escrito.error})`);
+        }
+      }
+    } catch (e) {
+      log(`formato: sin cambios - el pase fallo (${e instanceof Error ? e.message : String(e)}).`);
+    }
   }
 
   const estadoJob = r.ok ? 'hecho' : 'fallido';
