@@ -1,15 +1,22 @@
 /**
- * Aplica la ficha de datos clave a una entrada publicada.
+ * Aplica el formato visual de la guía IE a una entrada publicada.
  *
- * Sin `--publicar` solo prepara y verifica: deja la propuesta y dice si pasaría
- * las comprobaciones. Con `--publicar` escribe el contenido en WordPress —y solo
- * el contenido—: no toca título, extracto, slug ni meta.
+ * Añade:
+ *   - respuesta rápida (guía 5.1), antes del primer H2
+ *   - datos clave (guía 5.2), después del primer H2 y de su primer párrafo,
+ *     con la cita de la fuente al pie del bloque
  *
- *   node scripts/aplicar-formato.ts --market=mx --url=<slug>
- *   node scripts/aplicar-formato.ts --market=mx --url=<slug> --publicar
+ * Sin `--publicar` solo prepara y verifica. Con `--publicar` escribe el
+ * contenido en WordPress —y solo el contenido—: no toca título, extracto, slug
+ * ni meta, así que Rank Math no puede reescribir el slug.
+ *
+ *   node scripts/aplicar-formato.ts --market=mx --url=<slug> \
+ *     [--respuesta] [--keyword="..."] \
+ *     [--fuente-url=...] [--fuente-nombre=...] \
+ *     [--desde-respaldo=data/respaldos/<archivo>.html] [--publicar]
  */
 import { join } from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadEnv, ROOT } from '../src/auth.ts';
 import { llmConfigFromEnv } from '../src/llm/client.ts';
 import { getMarket, loadMarkets } from '../src/markets.ts';
@@ -18,22 +25,35 @@ import { guardedFetch } from '../src/connectors/guard.ts';
 import { fetchLivePost } from '../src/drafts/intervene.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
 import { diagnosticarFormato, resumenFormato } from '../src/drafts/formato.ts';
-import { generarFicha, insertarFicha, textoPlano } from '../src/llm/ficha.ts';
+import { datosClave, respuestaRapida } from '../src/drafts/componentes-guia.ts';
+import { generarFicha, textoPlano } from '../src/llm/ficha.ts';
+import { coberturaDeTexto, generarRespuestaRapida, insertarRespuestaRapida } from '../src/llm/respuesta.ts';
 
 loadEnv();
 
 const arg = (nombre: string): string | undefined => {
   const prefijo = `--${nombre}=`;
-  return process.argv.slice(2).find((a) => a.startsWith(prefijo))?.slice(prefijo.length).trim();
+  return process.argv
+    .slice(2)
+    .find((a) => a.startsWith(prefijo))
+    ?.slice(prefijo.length)
+    .trim();
 };
 const flag = (nombre: string): boolean => process.argv.slice(2).includes(`--${nombre}`);
 
 const marketId = (arg('market') ?? '').toLowerCase();
 const url = arg('url');
 if (!marketId || !url) {
-  console.error('Uso: node scripts/aplicar-formato.ts --market=<mx|pa|ve> --url=<slug> [--publicar]');
+  console.error(
+    'Uso: node scripts/aplicar-formato.ts --market=<mx|pa|ve> --url=<slug> [--respuesta] [--keyword=...] [--publicar]',
+  );
   process.exit(2);
 }
+
+const keyword = arg('keyword') ?? '';
+const fuenteUrl = arg('fuente-url') ?? '';
+const fuenteNombre = arg('fuente-nombre') ?? '';
+const desdeRespaldo = arg('desde-respaldo');
 
 const { markets } = loadMarkets('config/markets');
 const market = getMarket(markets, marketId);
@@ -50,72 +70,136 @@ if (!vivo) {
   process.exit(1);
 }
 
+// Punto de partida: el HTML vivo o un respaldo, para rehacer una aplicación
+// anterior sin acumular bloques.
+const base = desdeRespaldo ? readFileSync(desdeRespaldo, 'utf8') : vivo.content;
+
 console.log(`FORMATO · ${marketId.toUpperCase()} · ${slug} · id ${vivo.id}`);
-const diagnostico = diagnosticarFormato(vivo.content);
+const diagnostico = diagnosticarFormato(base);
 console.log(`  ${resumenFormato(diagnostico)}`);
-if (diagnostico.veredicto === 'NUEVO') {
-  console.log('  el cuerpo ya tiene el formato actual: no se toca');
+
+// ── Bloques ─────────────────────────────────────────────────────────────────
+const propuesta = await generarFicha(llmConfigFromEnv(), vivo.title, textoPlano(base));
+const items = propuesta.ok ? propuesta.items : [];
+if (!propuesta.ok) {
+  console.log(`  sin datos clave: ${propuesta.error}`);
+  if (propuesta.descartados.length > 0) {
+    console.log(`  descartados (no están en el texto): ${propuesta.descartados.join(' · ')}`);
+  }
+}
+
+const bloqueDatos =
+  items.length >= 2
+    ? datosClave(items, {
+        ...(fuenteUrl && fuenteNombre
+          ? {
+              fuente: {
+                nombre: fuenteNombre,
+                url: fuenteUrl,
+                fecha: new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }),
+              },
+            }
+          : {}),
+      })
+    : '';
+
+let bloqueRespuesta = '';
+if (flag('respuesta')) {
+  const rr = await generarRespuestaRapida(llmConfigFromEnv(), vivo.title, keyword, textoPlano(base));
+  if (!rr.ok) {
+    console.log(`  respuesta rápida: NO se añade — ${rr.motivos.join(' · ')}`);
+    if (rr.respuesta) console.log(`    propuesta descartada: «${rr.respuesta.slice(0, 160)}»`);
+  } else {
+    bloqueRespuesta = respuestaRapida(rr.respuesta, rr.aclaracion);
+    const cob = Math.round(coberturaDeTexto(`${rr.respuesta} ${rr.aclaracion}`, textoPlano(base)) * 100);
+    console.log(
+      `  respuesta rápida: ${rr.respuesta.split(/\s+/).length} palabras · ${cob} % de sus palabras están en el artículo`,
+    );
+    console.log(`    «${rr.respuesta}»`);
+  }
+}
+
+if (!bloqueDatos && !bloqueRespuesta) {
+  console.log('  nada que aplicar');
   process.exit(0);
 }
 
-const propuesta = await generarFicha(llmConfigFromEnv(), vivo.title, textoPlano(vivo.content));
-if (!propuesta.ok) {
-  console.log(`  sin propuesta: ${propuesta.error}`);
-  if (propuesta.descartados.length > 0) console.log(`  descartados (no están en el texto): ${propuesta.descartados.join(' · ')}`);
-  process.exit(1);
-}
+// ── Colocación, en el orden de la guía (sección 4) ──────────────────────────
+/** 5.2: después del primer H2 y de su primer párrafo. */
+const insertarDatos = (html: string, bloque: string): string => {
+  const h2 = html.search(/<h2\b/i);
+  if (h2 < 0) return `${html}\n\n${bloque}`;
+  const cierre = html.indexOf('</p>', h2);
+  const corte = cierre >= 0 ? cierre + 4 : html.indexOf('>', h2) + 1;
+  return `${html.slice(0, corte)}\n\n${bloque}\n\n${html.slice(corte)}`;
+};
 
-const htmlNuevo = insertarFicha(vivo.content, { title: 'Datos clave', tag: 'Dato clave', items: propuesta.items });
+let htmlNuevo = base;
+if (bloqueRespuesta) htmlNuevo = insertarRespuestaRapida(htmlNuevo, bloqueRespuesta);
+if (bloqueDatos) htmlNuevo = insertarDatos(htmlNuevo, bloqueDatos);
 
 // ── Comprobaciones antes de escribir nada ───────────────────────────────────
-const norm = (t: string): string => textoPlano(t).toLowerCase().replace(/[^a-z0-9%.,$/ ]/g, ' ').replace(/\s+/g, ' ').trim();
-const original = norm(vivo.content);
+const norm = (t: string): string =>
+  textoPlano(t)
+    .toLowerCase()
+    .replace(/[^a-z0-9%.,$/ ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const original = norm(base);
 const nuevo = norm(htmlNuevo);
+const marca = original.slice(0, Math.min(400, original.length));
+
+const problemasAntes = revisarHtml(base).problemas;
+const problemasDespues = revisarHtml(htmlNuevo).problemas;
+const problemasNuevos = problemasDespues.filter((x) => !problemasAntes.includes(x));
+
 const comprobaciones: Array<{ nombre: string; ok: boolean; detalle: string }> = [
   {
     nombre: 'no se pierde texto',
-    ok: nuevo.includes(original.slice(0, Math.min(400, original.length))) && nuevo.length >= original.length,
+    ok: nuevo.includes(marca) && nuevo.length >= original.length,
     detalle: `${original.length} → ${nuevo.length} caracteres de texto`,
   },
   {
     nombre: 'HTML íntegro',
-    // Solo bloquea defectos NUEVOS: un artículo viejo puede traer etiquetas
-    // desbalanceadas de antes y no es motivo para no añadirle la ficha.
-    ok: (() => {
-      const antes = revisarHtml(vivo.content).problemas;
-      const despues = revisarHtml(htmlNuevo).problemas;
-      return despues.filter((x) => !antes.includes(x)).length === 0;
-    })(),
-    detalle: (() => {
-      const antes = revisarHtml(vivo.content).problemas;
-      const despues = revisarHtml(htmlNuevo).problemas;
-      const nuevos = despues.filter((x) => !antes.includes(x));
-      if (nuevos.length > 0) return nuevos.join(' · ');
-      return antes.length > 0 ? `sin problemas nuevos (el original ya tenía ${antes.length})` : 'sin etiquetas desbalanceadas';
-    })(),
+    ok: problemasNuevos.length === 0,
+    detalle:
+      problemasNuevos.length > 0
+        ? problemasNuevos.join(' · ')
+        : problemasAntes.length > 0
+          ? `sin problemas nuevos (el original ya tenía ${problemasAntes.length})`
+          : 'sin etiquetas desbalanceadas',
   },
   {
-    nombre: 'la ficha aparece una sola vez',
-    ok: (htmlNuevo.match(/class="box"/gi) ?? []).length === (vivo.content.match(/class="box"/gi) ?? []).length + 1,
-    detalle: 'un bloque «Dato clave» añadido',
+    nombre: 'un solo bloque de datos clave',
+    ok: (htmlNuevo.match(/aria-labelledby="datos-clave-titulo"/gi) ?? []).length === (bloqueDatos ? 1 : 0),
+    detalle: bloqueDatos ? 'bloque 5.2 añadido una vez' : 'sin datos clave',
+  },
+  {
+    nombre: 'la respuesta va antes del primer H2',
+    ok: bloqueRespuesta
+      ? htmlNuevo.indexOf('aria-label="Respuesta rápida"') < htmlNuevo.search(/<h2\b/i)
+      : true,
+    detalle: bloqueRespuesta ? 'guía 5.1' : 'sin respuesta rápida',
   },
   {
     nombre: 'el dato existe en el artículo',
-    ok: propuesta.items.every((it) => textoPlano(vivo.content).toLowerCase().includes(it.value.toLowerCase().replace(/\$/g, ''))),
-    detalle: `${propuesta.items.length} dato(s) verificados contra el texto`,
+    ok: items.every((it) => textoPlano(base).toLowerCase().includes(it.value.toLowerCase().replace(/\$/g, ''))),
+    detalle: `${items.length} dato(s) verificados contra el texto`,
   },
 ];
 
-console.log('  ficha propuesta:');
-for (const it of propuesta.items) console.log(`    · ${it.value} — ${it.label}`);
-if (propuesta.descartados.length > 0) console.log(`  descartados (no están en el texto): ${propuesta.descartados.join(' · ')}`);
+if (items.length > 0) {
+  console.log('  datos clave:');
+  for (const it of items) console.log(`    · ${it.value} — ${it.label}`);
+}
 console.log('  comprobaciones:');
 for (const c of comprobaciones) console.log(`    ${c.ok ? '✓' : '✗'} ${c.nombre} — ${c.detalle}`);
 
 const dir = join(ROOT, 'data', 'propuestas', `${marketId}-${slug}-formato`);
 mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, 'propuesta.html'), htmlNuevo, 'utf8');
-writeFileSync(join(dir, 'ficha.json'), JSON.stringify(propuesta.items, null, 2), 'utf8');
+writeFileSync(join(dir, 'datos-clave.json'), JSON.stringify(items, null, 2), 'utf8');
 
 if (comprobaciones.some((c) => !c.ok)) {
   console.log(`  NO se aplica: falla «${comprobaciones.find((c) => !c.ok)?.nombre}»`);
@@ -132,10 +216,9 @@ if (!flag('publicar')) {
 const respaldos = join(ROOT, 'data', 'respaldos');
 mkdirSync(respaldos, { recursive: true });
 const archivoRespaldo = join(respaldos, `${marketId}-${slug}-${new Date().toISOString().replace(/[:.]/g, '-')}.html`);
-writeFileSync(archivoRespaldo, vivo.content, 'utf8');
+writeFileSync(archivoRespaldo, base, 'utf8');
 console.log(`  respaldo: ${archivoRespaldo}`);
 
-// Solo `content`: título, extracto, slug y meta quedan intactos.
 const res = await guardedFetch(`${cfg.baseUrl}/wp-json/wp/v2/posts/${vivo.id}`, {
   method: 'POST',
   headers: {
@@ -153,8 +236,26 @@ if (!res.ok) {
 }
 
 const despues = await fetchLivePost(cfg, slug, market.wpPostTypes);
-const tieneFicha = Boolean(despues && /class="box"/i.test(despues.content));
-const conservaTexto = Boolean(despues && original.slice(0, Math.min(400, original.length)) && norm(despues.content).includes(original.slice(0, Math.min(400, original.length))));
-console.log(`  aplicado: ficha ${tieneFicha ? 'presente' : 'NO presente'} · texto original ${conservaTexto ? 'conservado' : 'ALTERADO'}`);
+const tieneDatos = bloqueDatos
+  ? Boolean(despues && /aria-labelledby="datos-clave-titulo"/i.test(despues.content))
+  : true;
+const tieneRespuesta = bloqueRespuesta
+  ? Boolean(despues && /aria-label="Respuesta rápida"/i.test(despues.content))
+  : true;
+const conservaTexto = Boolean(despues && norm(despues.content).includes(marca));
+
+// La colocación se comprueba en lo publicado, no en lo que creemos haber enviado.
+const posRespuesta = despues ? despues.content.indexOf('aria-label="Respuesta rápida"') : -1;
+const posH2 = despues ? despues.content.search(/<h2\b/i) : -1;
+const posDatos = despues ? despues.content.indexOf('aria-labelledby="datos-clave-titulo"') : -1;
+const ordenOk =
+  (!bloqueRespuesta || (posRespuesta >= 0 && posRespuesta < posH2)) && (!bloqueDatos || posDatos > posH2);
+
+console.log(
+  `  aplicado: datos clave ${tieneDatos ? 'presente' : 'NO presente'} · respuesta ${tieneRespuesta ? 'presente' : 'NO presente'} · texto original ${conservaTexto ? 'conservado' : 'ALTERADO'}`,
+);
+console.log(
+  `  orden: respuesta ${posRespuesta} < primer H2 ${posH2} < datos clave ${posDatos} → ${ordenOk ? 'correcto' : 'REVISAR'}`,
+);
 console.log(`  slug: ${despues?.slug ?? '?'} (intacto) · ${despues?.link ?? ''}`);
-if (!tieneFicha || !conservaTexto) process.exit(1);
+if (!tieneDatos || !tieneRespuesta || !conservaTexto || !ordenOk) process.exit(1);

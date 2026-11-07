@@ -69,7 +69,9 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
     level: 'none',
     json: true,
     temperature: 0.1,
-    maxTokens: 3000,
+    // 4.000 y no 1.200: el modelo se gastó 1.200 en razonar y no llegó a escribir
+    // el JSON, así que la propuesta salía vacía sin motivo aparente.
+    maxTokens: 4000,
   });
   if (!llm.ok) return { ok: false, items: [], descartados: [], error: llm.error };
 
@@ -87,6 +89,12 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
     const value = typeof o.value === 'string' ? o.value.trim() : '';
     const label = typeof o.label === 'string' ? o.label.trim() : '';
     if (!value || !label) continue;
+    // La guía pide unidades completas (MXN, %, días, horas). Un número suelto
+    // como «612» es un código, no una cifra que el lector pueda interpretar.
+    if (/^\d{1,4}$/.test(value)) {
+      descartados.push(`${value} (sin unidad)`);
+      continue;
+    }
     if (!valorEnTexto(value, texto)) {
       descartados.push(value);
       continue;
