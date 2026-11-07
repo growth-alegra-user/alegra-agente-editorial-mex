@@ -652,10 +652,69 @@ const compiteConPiezaReciente = (query: string): boolean =>
     .split(' ')
     .some((w) => w.length > 4 && palabrasDePiezasRecientes.has(w));
 
-const colaB = desdeGscTodas
+// Demanda que el blog no capta pero cuya PIEZA ya existe: eso no es un artículo
+// nuevo, es intervenir esa pieza para que atienda también esa consulta. Caso
+// real: «renovar e firma sat» (2.437 impresiones) frente a
+// /mexico/que-hacer-si-mi-firma-fiel-esta-vencida/.
+const sinCaptar = desdeGscTodas
   .filter((c) => c.impressions >= 500)
   .filter((c) => !consultaResuelta(c.query))
-  .filter((c) => !loAtiendeElBlog(c.query))
+  .filter((c) => !loAtiendeElBlog(c.query));
+
+const piezaParaConsulta = (query: string): string | null => {
+  const q = query.toLowerCase();
+  let mejor: { url: string; ratio: number } | null = null;
+  for (const i of inventario) {
+    const ratio = Math.max(
+      overlapRatio(q, String(i.slug ?? '').replace(/-/g, ' ')),
+      overlapRatio(q, String(i.title ?? '')),
+    );
+    // 0,33 y no 0,5: la pieza no repite las palabras de la consulta. «renovar e
+    // firma sat» (3 palabras) solo comparte «firma» con
+    // «que-hacer-si-mi-firma-fiel-esta-vencida», y esa pieza es la que debe
+    // atenderla. Con 0,5 el sistema la veía como tema nuevo.
+    if (ratio >= 0.33 && (!mejor || ratio > mejor.ratio)) mejor = { url: i.url, ratio };
+  }
+  return mejor?.url ?? null;
+};
+
+// Se agrupan por pieza: cinco variantes de la misma consulta no son cinco
+// trabajos, son uno con más demanda detrás.
+const demandaPorPieza = new Map<string, { impresiones: number; consultas: string[] }>();
+for (const c of sinCaptar) {
+  const pieza = piezaParaConsulta(c.query);
+  if (!pieza) continue;
+  const previo = demandaPorPieza.get(pieza) ?? { impresiones: 0, consultas: [] };
+  previo.impresiones += c.impressions;
+  if (previo.consultas.length < 5) previo.consultas.push(c.query);
+  demandaPorPieza.set(pieza, previo);
+}
+
+const colaDemandaSinCaptar = [...demandaPorPieza.entries()]
+  .map(([url, d]) => {
+    const consulta = d.consultas[0] ?? '';
+    return {
+      tipo: 'INTERVENIR' as const,
+      url,
+      query: consulta,
+      impresiones: d.impresiones,
+      clics: 0,
+      ctr: 0,
+      posicion: 0,
+      // La pieza existe pero no recibe esa demanda: se estima el clic perdido
+      // con la curva acordada (3 % si compite por el top 3).
+      prioridad: Math.round(((d.impresiones / 3) * 0.03)),
+      motivo: `la pieza existe pero no capta ${d.impresiones.toLocaleString('es-MX')} impresiones de ${d.consultas.length} consulta(s): «${consulta}»`,
+    };
+  })
+  .sort((a, b) => b.prioridad - a.prioridad)
+  .slice(0, 12);
+
+colaA.push(...colaDemandaSinCaptar.filter((c) => !colaA.some((x) => x.url === c.url)));
+colaA.sort((a, b) => b.prioridad - a.prioridad);
+
+const colaB = sinCaptar
+  .filter((c) => !piezaParaConsulta(c.query))
   .filter((c) => !compiteConPiezaReciente(c.query))
   .sort((a, b) => b.impressions - a.impressions)
   .slice(0, 12)
@@ -721,7 +780,8 @@ const turno =
 
 log('');
 log(`colas: intervenir ${colaA.length} · crear ${colaB.length}`);
-if (colaA[0]) log(`  A · ${colaA[0].url?.replace('https://blog.alegra.com', '')} · ${colaA[0].motivo}`);
+for (const c of colaA.slice(0, 3)) log(`  A · ${c.url?.replace('https://blog.alegra.com', '')} · ${c.motivo}`);
+if (colaA.length > 3) log(`  A · … ${colaA.length - 3} más`);
 if (colaB[0]) log(`  B · «${colaB[0].query}» · ${colaB[0].motivo}`);
 log(turno ? `TURNO: ${turno.turno} (${turno.motivo})` : 'TURNO: ninguna cola tiene candidatas');
 
