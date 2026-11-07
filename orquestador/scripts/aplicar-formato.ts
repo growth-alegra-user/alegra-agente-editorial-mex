@@ -88,7 +88,7 @@ if (!propuesta.ok) {
   }
 }
 
-const bloqueDatos =
+let bloqueDatos =
   items.length >= 2
     ? datosClave(items, {
         ...(fuenteUrl && fuenteNombre
@@ -135,8 +135,15 @@ const insertarDatos = (html: string, bloque: string): string => {
 };
 
 let htmlNuevo = base;
-if (bloqueRespuesta) htmlNuevo = insertarRespuestaRapida(htmlNuevo, bloqueRespuesta);
-if (bloqueDatos) htmlNuevo = insertarDatos(htmlNuevo, bloqueDatos);
+// Idempotente: si el bloque ya está en el artículo, no se duplica.
+const yaTieneDatos = /aria-labelledby="datos-clave-titulo"/i.test(base);
+const yaTieneRespuesta = /aria-label="Respuesta rápida"/i.test(base);
+if (yaTieneRespuesta) console.log('  la respuesta rápida ya está en el artículo: no se duplica');
+if (yaTieneDatos) console.log('  los datos clave ya están en el artículo: no se duplican');
+if (bloqueRespuesta && !yaTieneRespuesta) htmlNuevo = insertarRespuestaRapida(htmlNuevo, bloqueRespuesta);
+if (bloqueDatos && !yaTieneDatos) htmlNuevo = insertarDatos(htmlNuevo, bloqueDatos);
+if (bloqueRespuesta && yaTieneRespuesta) bloqueRespuesta = '';
+if (bloqueDatos && yaTieneDatos) bloqueDatos = '';
 
 // ── Comprobaciones antes de escribir nada ───────────────────────────────────
 const norm = (t: string): string =>
