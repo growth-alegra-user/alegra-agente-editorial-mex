@@ -18,16 +18,20 @@ import { getMarket, loadMarkets } from '../src/markets.ts';
 import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
 import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
+import { normalizarUrl } from '../src/core/urls.ts';
 import type { GscRow } from '../src/core/types.ts';
 import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/ahrefs.ts';
 import {
   elegirTrabajoDelDia,
   elegirContinuo,
   evaluarUrl,
+  mejorIntervencionDelMercado,
   motivoParaSaltar,
   pisablePorPotencial,
+  potencialDePagina,
   resolverCanibalizacion,
   CONFIG_POR_DEFECTO,
+  POTENCIAL_MINIMO,
   type Decision,
 } from '../src/jobs/seleccion.ts';
 import { construirPerfiles, marcarCanibalizacion } from '../src/jobs/atribucion.ts';
@@ -515,6 +519,11 @@ const idDe = (o: { decision: string; c: { query: string } }) =>
 // la pena medirla, y volver antes solo mide el ruido de la transición.
 const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 45));
 const ultimaIntervencion = new Map<string, string>();
+// La clave se normaliza UNA vez aquí: `normalizarUrl` quita barra final y
+// mayúsculas. Antes el mapa guardaba `.../slug/` y el selector preguntaba por
+// `.../slug`, así que el enfriamiento de 45 días no se aplicaba a la página
+// recién intervenida y el Pareto la seguía ofreciendo como libre.
+const claveDePagina = (url: string): string => normalizarUrl(url);
 for (const j of Object.values(state.jobs)) {
   if (j.kind !== 'intervencion' || j.status !== 'hecho') continue;
   const r = j.result as { publicacion?: { link?: string }; url?: string } | undefined;
@@ -522,7 +531,7 @@ for (const j of Object.values(state.jobs)) {
   // una PÁGINA. Si el job guardó la url del snapshot, esa manda; el enlace de la
   // publicación es el siguiente candidato y la consulta solo el último recurso
   // (cuando la entrada aún no existía).
-  const clave = r?.url ?? r?.publicacion?.link ?? `q:${j.target.toLowerCase()}`;
+  const clave = r?.url || r?.publicacion?.link ? claveDePagina((r?.url ?? r?.publicacion?.link)!) : `q:${j.target.toLowerCase()}`;
   const previo = ultimaIntervencion.get(clave);
   if (!previo || j.updatedAt > previo) ultimaIntervencion.set(clave, j.updatedAt);
 }
@@ -550,6 +559,20 @@ const pagina90: { rows: GscRow[] } = offline
         rowLimit: 25000, maxRows: 25000,
       });
     })();
+// Los 90 días anteriores: la tendencia y la caída material se miden contra una
+// ventana del MISMO tamaño. Con 28 días de referencia, cualquier página parecía
+// caer un 66 % solo porque la ventana era más corta.
+const paginaPrevia90: { rows: GscRow[] } = offline
+  ? { rows: [] }
+  : await (async () => {
+      const { token } = await getGscAccessToken(now);
+      const anterior = windowEndingAt(reportingCutoff(new Date(ventana90.start), 1), 90);
+      return querySearchAnalytics({
+        accessToken: token, siteUrl: market.gscProperty, window: anterior,
+        dimensions: ['page', 'query'], pageContains: market.basePath || '/',
+        rowLimit: 25000, maxRows: 25000,
+      });
+    })();
 
 const paretoConEstado = marcarEstados(
   construirPareto(pagina90.rows as never, { minimoImpresiones: 500, dias: 90, host: market.host }),
@@ -557,17 +580,23 @@ const paretoConEstado = marcarEstados(
   { cooldownDias: ENFRIAMIENTO_DIAS, hoy: now },
 );
 
-const yaIntervenidas = new Set([...ultimaIntervencion.keys()].map((u) => u.replace(/\/+$/, '').toLowerCase()));
+// Solo las URLs DENTRO del enfriamiento se apartan de la cola. Antes se
+// apartaba todo lo intervenido alguna vez y una página no volvía nunca.
+const yaIntervenidas = new Set(
+  [...ultimaIntervencion.entries()]
+    .filter(([, fecha]) => (now.getTime() - new Date(fecha).getTime()) / 86_400_000 < ENFRIAMIENTO_DIAS)
+    .map(([u]) => u),
+);
 // Una página editada hace tres días no entra en la cola: se elegiría, la etapa 1
 // la frenaría por falta de señal y la corrida terminaría sin trabajar nada. La
 // maduración de 0 a 45 días se aplica aquí, con la fecha del último cambio.
 const fechaPorUrl = new Map<string, string>();
 for (const i of inventario) {
   const fechas = [i.date, i.modified].filter((f): f is string => Boolean(f)).sort();
-  fechaPorUrl.set(i.url.replace(/\/+$/, '').toLowerCase(), fechas.at(-1) ?? '');
+  fechaPorUrl.set(normalizarUrl(i.url), fechas.at(-1) ?? '');
 }
 const estaMadura = (url: string): boolean => {
-  const fecha = fechaPorUrl.get(url.replace(/\/+$/, '').toLowerCase());
+  const fecha = fechaPorUrl.get(normalizarUrl(url));
   if (!fecha) return true;
   const dias = Math.floor((now.getTime() - new Date(fecha).getTime()) / 86_400_000);
   return !Number.isFinite(dias) || dias >= MINIMO_MADURACION_DIAS;
@@ -577,13 +606,13 @@ const estaMadura = (url: string): boolean => {
 // Venezuela la cola proponía una página con 54 clics/mes y la etapa 1 la
 // declaraba «rinde lo esperado» en la línea siguiente.
 const diasDesdeFecha = (url: string): number | null => {
-  const fecha = fechaPorUrl.get(url.replace(/\/+$/, '').toLowerCase());
+  const fecha = fechaPorUrl.get(normalizarUrl(url));
   if (!fecha) return null;
   const dias = Math.floor((now.getTime() - new Date(fecha).getTime()) / 86_400_000);
   return Number.isFinite(dias) ? dias : null;
 };
 
-const colaA = colaDeIntervencion(paretoConEstado, { yaTrabajadas: yaIntervenidas, max: 40 })
+const colaA = colaDeIntervencion(paretoConEstado, { enEnfriamiento: yaIntervenidas, max: 40 })
   .filter((c) => !c.url || estaMadura(c.url))
   .map((c) => {
     if (!c.url) return { c, veredicto: null };
@@ -716,6 +745,13 @@ const colaDemandaSinCaptar = [...demandaPorPieza.entries()]
 colaA.push(...colaDemandaSinCaptar.filter((c) => !colaA.some((x) => x.url === c.url)));
 colaA.sort((a, b) => b.prioridad - a.prioridad);
 
+// URLs que ya pasaron la etapa 1 en esta corrida y están maduras y fuera de
+// enfriamiento: son las únicas que pueden sustituir a la consulta ganadora. Así
+// el selector y el filtro de gasto no se contradicen en la misma corrida.
+const elegiblesEtapa1 = new Set(
+  colaA.map((c) => c.url).filter((u): u is string => Boolean(u)).map((u) => normalizarUrl(u)),
+);
+
 const colaB = sinCaptar
   .filter((c) => !piezaParaConsulta(c.query))
   .filter((c) => !compiteConPiezaReciente(c.query))
@@ -789,7 +825,7 @@ if (colaB[0]) log(`  B · «${colaB[0].query}» · ${colaB[0].motivo}`);
 log(turno ? `TURNO: ${turno.turno} (${turno.motivo})` : 'TURNO: ninguna cola tiene candidatas');
 
 const enEspera = (o: { best: string | null; c: { query: string } }): number | null => {
-  const clave = o.best ?? `q:${o.c.query.toLowerCase()}`;
+  const clave = o.best ? claveDePagina(o.best) : `q:${o.c.query.toLowerCase()}`;
   const ultimo = ultimaIntervencion.get(clave);
   if (!ultimo) return null;
   const dias = (Date.now() - new Date(ultimo).getTime()) / 86_400_000;
@@ -1205,15 +1241,19 @@ if (
 
 const perfiles = resolverCanibalizacion(marcarCanibalizacion(
   construirPerfiles({
-    actual: paginaActual.rows
+    // La selección se mide con la ventana de 90 días, igual que la cola y la
+    // etapa 1. Antes se construía con 28 y la misma página podía ser «sana» para
+    // el selector e «intervenir» para la cola en la misma corrida.
+    actual: pagina90.rows
       .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
       .map((r) => ({ page: r.page as string, query: r.query as string, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })),
-    previa: paginaPrevia.rows
+    previa: paginaPrevia90.rows
       .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
       .map((r) => ({ page: r.page as string, query: r.query as string, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })),
     marketId,
     basePath: market.basePath || '/',
     host: market.host,
+    dias: 90,
     inventario: inventario.map((i) => ({
       url: i.url,
       ...(i.modified ? { modified: i.modified } : {}),
@@ -1234,7 +1274,7 @@ for (const p of perfiles) {
 log(`política editorial: intervenir ≥${cfgSel.umbralIntervencion} · evidencia ${cfgSel.impresionesMinimas} imp${cfgSel.usarVolumenAhrefs ? ` o ${cfgSel.volumenMinimoAhrefs} búsquedas/mes` : ''}`);
 
 const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
-log(`filas GSC page+query · actual ${paginaActual.rows.length} · previa ${paginaPrevia.rows.length}`);
+log(`filas GSC page+query · actual ${pagina90.rows.length} · previa ${paginaPrevia90.rows.length}`);
 log(`páginas con datos de página+consulta: ${perfiles.length} · con canibalización pendiente: ${conCanibalizacion}`);
 
 if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
@@ -1251,10 +1291,10 @@ if (process.env.EDITORIAL_DEBUG_SELECCION === '1') {
 // va sobre SU url. Antes el selector puntuaba todas las páginas y devolvía otra
 // distinta: la consulta era «constancia fiscal» y se reescribía «comprobante de
 // pago». La consulta y la URL nunca pueden venir de sitios diferentes.
-const urlObjetivo =
-    elegida.decision === 'INTERVENIR' ? (duenioDeLaConsulta?.url ?? elegida.best) : undefined;
-const norm = (u: string): string => u.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
-const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === norm(urlObjetivo)) : [];
+let urlObjetivo: string | undefined =
+    (elegida.decision === 'INTERVENIR' ? (duenioDeLaConsulta?.url ?? elegida.best) : undefined) ?? undefined;
+const norm = (u: string): string => normalizarUrl(u);
+const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === norm(urlObjetivo as string)) : [];
 // Si el embudo eligió CREAR (hay hueco de contenido), evaluar páginas aquí anula
 // esa decisión: Panamá, 6-nov, eligió crear «cufe» con 1.100 búsquedas/mes y la
 // corrida terminó cambiando el título de «ruc-panama». Cada cosa manda en su
@@ -1342,8 +1382,42 @@ if (urlObjetivo) {
       }
     }
     if (!cambiada) {
-      log('  ninguna otra consulta del mercado tiene hipótesis verificable');
-      decision = { estado: 'NO_ACTION', url: urlObjetivo, motivo: 'la consulta ganadora está sana y ninguna otra del mercado deja hipótesis verificable' };
+      // Último recurso antes de cerrar el día: el resto de la cola A. La consulta
+      // ganadora manda cuando deja trabajo, pero una URL sana no puede dejar sin
+      // trabajar a las demás páginas con el snippet hundido. Caso real: el embudo
+      // eligió «rfc con homoclave» (sana ese día), /constancia-de-situacion-fiscal
+      // estaba en maduración y el aviso terminó en NO_ACTION con 1.900 clics/mes
+      // sobre la mesa en otras URLs.
+      const alternativa = mejorIntervencionDelMercado(perfiles, now, cfgSel, ultimaIntervencion, elegiblesEtapa1);
+      const perfilAlt = alternativa?.url ? perfiles.find((p) => norm(p.url) === norm(alternativa.url!)) : undefined;
+      if (alternativa?.url && alternativa.hipotesis && perfilAlt) {
+        // La consulta y la URL se cambian juntas: el brief, las fuentes y el plan
+        // tienen que hablar de la consulta que de verdad se va a trabajar.
+        const consultaAlt =
+          alternativa.hipotesis.consulta ||
+          [...perfilAlt.consultas].sort((a, b) => b.impressions - a.impressions)[0]?.query ||
+          '';
+        elegida = {
+          ...elegida,
+          c: { ...elegida.c, query: consultaAlt },
+          best: perfilAlt.url,
+          decision: 'INTERVENIR',
+          motivo: alternativa.motivo,
+        };
+        decision = alternativa;
+        urlObjetivo = perfilAlt.url;
+        log(`  alternativa del mercado: «${consultaAlt}» → ${perfilAlt.url}`);
+        log(`  ${alternativa.motivo}`);
+      } else {
+        log('  ninguna consulta ni página del mercado tiene hipótesis verificable');
+        decision = {
+          estado: 'NO_ACTION',
+          url: urlObjetivo,
+          motivo:
+            'la consulta ganadora está sana y el mercado no deja ninguna hipótesis verificable: ' +
+            'las páginas con brecha están en maduración, en enfriamiento o pendientes de auditoría',
+        };
+      }
     }
   }
 }
@@ -1376,11 +1450,17 @@ if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDID
   // El modo continuo también debe respetar el objetivo fijado por la consulta
   // ganadora: antes elegía la mejor página de todo el mercado y deshacía la
   // decisión del embudo (consulta «constancia fiscal», URL «comprobante de pago»).
-  const continuo = elegirContinuo(
-    urlObjetivo && perfilesObjetivo.length > 0 ? perfilesObjetivo : perfiles,
-    now, cfgSel, ultimaIntervencion,
-  );
-  if (continuo) decision = continuo;
+  // Si la consulta ganadora ya no existe como objetivo (se bajó a otra consulta),
+  // manda la URL actual, no la lista calculada antes de cambiar de trabajo.
+  const objetivoActual = urlObjetivo
+    ? perfiles.filter((p) => elegiblesEtapa1.has(norm(p.url)))
+    : perfiles;
+  const continuo = elegirContinuo(objetivoActual, now, cfgSel, ultimaIntervencion);
+  if (continuo) {
+    decision = continuo;
+    if (continuo.url) urlObjetivo = continuo.url;
+    if (continuo.hipotesis?.consulta) elegida = { ...elegida, c: { ...elegida.c, query: continuo.hipotesis.consulta } };
+  }
 }
 
 // ── 2.b-bis NO CREAR SI LA CONSULTA YA TIENE DUEÑO ──────────────────────────
@@ -1532,27 +1612,35 @@ if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline)
 }
 
 /**
- * Cuando no hay nada que intervenir, el aviso no puede terminar en «sin acción»:
- * dice qué queda libre y qué tema no tiene pieza. Es una sugerencia, no una
- * publicación: el agente no escribe nada por su cuenta aquí.
+ * Cuando no hay nada que intervenir, el aviso dice qué queda y POR QUÉ no se
+ * tomó hoy. Antes se listaban las URLs del Pareto de 28 días como si fueran
+ * trabajo disponible: las tres primeras estaban en maduración (editadas hacía
+ * dos días) y el aviso parecía contradecir la decisión. Ahora cada línea lleva
+ * el veredicto del mismo selector que decide, con su motivo.
  */
 const sugerenciasParaManana = (): string[] => {
   const lineas: string[] = [];
   try {
-    const libres = construirPareto((paginaActual?.rows ?? []) as never, { minimoImpresiones: 500, dias: 28, host: market.host })
-      .filter((f) => enEspera({ best: f.url, c: { query: '' } }) === null)
-      .slice(0, 3);
-    for (const f of libres) {
-      lineas.push(`· ${f.url.replace('https://blog.alegra.com', '')} — ${f.potencial} clics/mes (CTR ${(f.ctr * 100).toFixed(2)} %, pos. ${f.posicion})`);
+    const evaluadas = perfiles
+      .map((p) => ({ p, d: evaluarUrl(p, now, cfgSel, ultimaIntervencion), pot: potencialDePagina(p) }))
+      .filter((x) => x.pot >= POTENCIAL_MINIMO && x.d.estado !== 'NO_ACTION')
+      .sort((a, b) => b.pot - a.pot);
+    for (const x of evaluadas.slice(0, 3)) {
+      const slug = x.p.url.replace('https://blog.alegra.com', '').replace(/\/+$/, '');
+      if (x.d.estado === 'UPDATE_CANDIDATE') {
+        lineas.push(`· ${slug} — ${x.pot} clics/mes recuperables: lista para intervenir (no entró hoy por prioridad)`);
+      } else {
+        lineas.push(`· ${slug} — ${x.pot} clics/mes recuperables, pero ${x.d.motivo.slice(0, 150)}`);
+      }
     }
-    const huecos = huecosDeContenido((gsc?.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 15, top: 3 });
+    const huecos = huecosDeContenido((gsc?.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 15, top: 2 });
     for (const h of huecos) {
       lineas.push(`· artículo nuevo posible: «${h.consulta}» (${h.impresiones.toLocaleString('es-MX')} impresiones y no estamos ni en el top 15)`);
     }
   } catch {
     /* la sugerencia nunca tumba un aviso */
   }
-  return lineas;
+  return lineas.slice(0, 5);
 };
 
 if (flag('dry-run') || !efecto.puedeArticulo) {
@@ -1566,7 +1654,7 @@ if (flag('dry-run') || !efecto.puedeArticulo) {
         '',
         efecto.motivo,
         ...(efecto.url ? [`URL: ${efecto.url}`] : []),
-        `Consulta: «${elegida.c.query}» · oportunidad ${elegida.decision} · selector ${decision.estado}`,
+        `Consulta: «${elegida.c.query}» · embudo ${elegida.decision} · decisión final ${efecto.estado}`,
         ...(sugerencias.length > 0 ? ['', 'Qué queda por hacer:', ...sugerencias] : []),
         '',
         `Tokens: 0 · ${efecto.accion}`,

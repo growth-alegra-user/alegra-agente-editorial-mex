@@ -15,7 +15,12 @@
 // posiciones 4-10), la misma que usa la etapa 1. Con la curva realista de
 // `seleccion` el potencial salía inflado y la cola proponía páginas que la
 // etapa 1 luego declaraba «rinde lo esperado»: dos varas para lo mismo.
+// La misma normalización que usa el resto del ciclo: `normalizarUrl` quita
+// barras finales, mayúsculas y parámetros de ruido. Antes cada módulo tenía su
+// propia versión y la clave de una intervención (`.../slug/`) no coincidía con
+// la de la página (`.../slug`), con lo que el enfriamiento nunca se aplicaba.
 import { ctrEsperado } from './decision.ts';
+import { normalizarUrl } from '../core/urls.ts';
 
 export type FilaGsc = {
   /** El conector devuelve page/query; `keys` se acepta por si llega en crudo. */
@@ -57,7 +62,7 @@ export type FilaParetoConEstado = FilaPareto & {
   libreEl?: string;
 };
 
-const norm = (u: string): string => u.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
+const norm = (u: string): string => normalizarUrl(u);
 
 /**
  * Agrupa por URL y ordena por potencial. Una URL entra si tiene las impresiones
@@ -135,8 +140,18 @@ export function marcarEstados(
 ): FilaParetoConEstado[] {
   const cooldown = o.cooldownDias ?? 45;
   const hoy = o.hoy ?? new Date();
+  // La clave de una intervención puede venir con barra final, con mayúsculas o
+  // con parámetros de campaña: se normaliza aquí para que «en frío» se aplique
+  // de verdad. Antes el mapa guardaba `.../slug/` y el Pareto preguntaba por
+  // `.../slug`, así que una página recién intervenida seguía marcada «libre».
+  const normalizadas = new Map<string, string>();
+  for (const [clave, fecha] of intervenciones) {
+    const k = clave.startsWith('q:') ? clave.toLowerCase() : norm(clave);
+    const previo = normalizadas.get(k);
+    if (!previo || fecha > previo) normalizadas.set(k, fecha);
+  }
   return pareto.map((f) => {
-    const ultimo = intervenciones.get(norm(f.url)) ?? intervenciones.get(f.url);
+    const ultimo = normalizadas.get(norm(f.url)) ?? normalizadas.get(f.url);
     if (!ultimo) return { ...f, estado: 'libre' as const };
     const dias = Math.floor((hoy.getTime() - new Date(ultimo).getTime()) / 86_400_000);
     if (dias < cooldown) {

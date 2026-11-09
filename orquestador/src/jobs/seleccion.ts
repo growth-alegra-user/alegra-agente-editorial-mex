@@ -12,6 +12,7 @@
  */
 
 import type { TipoContenido } from './tipoContenido.ts';
+import { normalizarUrl } from '../core/urls.ts';
 
 export type EstadoSeleccion =
   | 'CREATE_CANDIDATE'
@@ -60,6 +61,8 @@ export type PerfilUrl = {
   programa: 'IE' | 'SAD';
   intencion: Intencion;
   consultas: ConsultaPagina[];
+  /** Días que cubren las métricas del perfil (90 por defecto). */
+  diasVentana?: number;
   leads?: number;
   sesionesInteraccion?: number;
   productoAlegra?: boolean;
@@ -372,6 +375,46 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
   return null;
 }
 
+/**
+ * Clics recuperables AL MES: impresiones × CTR esperado para la posición menos
+ * los clics que ya recibe, normalizado a 28 días. Las métricas del perfil
+ * cubren la ventana de 90 días que manda la política; sin normalizar, la cifra
+ * que se enseña en el aviso triplicaba el potencial real de cada mes.
+ */
+export function potencialDePagina(p: PerfilUrl): number {
+  const m = ctrDePagina(p);
+  const factor = 28 / Math.max(1, p.diasVentana ?? 90);
+  return Math.max(0, Math.round((m.impresiones * ctrEsperado(m.posicion) - m.clics) * factor));
+}
+
+/** Mínimo de clics recuperables al mes para gastar tokens en una intervención. */
+export const POTENCIAL_MINIMO = 100;
+
+/**
+ * La mejor intervención del mercado que el selector SÍ autoriza, ordenada por
+ * clics recuperables. Es la red de seguridad del ciclo: cuando la consulta
+ * ganadora del embudo resulta sana o sin datos, el mercado no puede quedarse
+ * sin trabajar teniendo páginas con el snippet hundido.
+ */
+export function mejorIntervencionDelMercado(
+  perfiles: PerfilUrl[],
+  hoy: Date,
+  cfg: ConfigSeleccion = CONFIG_POR_DEFECTO,
+  intervenidas: Map<string, string> = new Map(),
+  /** Si se pasa, solo se consideran estas URLs (p. ej. las que ya pasaron la etapa 1). */
+  elegibles?: Set<string>,
+): Decision | null {
+  const elegiblesNorm = elegibles ? new Set([...elegibles].map(normalizarUrl)) : undefined;
+  const candidatas = perfiles
+    .filter((p) => !elegiblesNorm || elegiblesNorm.has(normalizarUrl(p.url)))
+    .map((p) => ({ p, d: evaluarUrl(p, hoy, cfg, intervenidas) }))
+    .filter((x) => x.d.estado === 'UPDATE_CANDIDATE' && x.d.hipotesis)
+    .map((x) => ({ ...x, potencial: potencialDePagina(x.p) }))
+    .filter((x) => x.potencial >= POTENCIAL_MINIMO)
+    .sort((a, b) => b.potencial - a.potencial);
+  return candidatas[0]?.d ?? null;
+}
+
 /** Evalúa una URL y devuelve su estado. */
 export function evaluarUrl(
   perfil: PerfilUrl,
@@ -435,7 +478,9 @@ export function evaluarUrl(
     };
   }
 
-  const ultimo = perfil.ultimaIntervencion ?? intervenidas.get(perfil.url);
+  // La clave del estado se busca normalizada: el job puede haberla guardado con
+  // barra final o con mayúsculas. `get` directo dejaba pasar el enfriamiento.
+  const ultimo = perfil.ultimaIntervencion ?? intervenidas.get(normalizarUrl(perfil.url)) ?? intervenidas.get(perfil.url);
   const diasDesdeUltima = ultimo ? diasDesde(ultimo, hoy) : null;
   if (diasDesdeUltima !== null && diasDesdeUltima < cfg.cooldownDias) {
     return {
@@ -526,9 +571,8 @@ export function evaluarUrl(
   // urgencia, AEO): una página en el top 3 con 2,7 % de CTR y ~9.000 clics al
   // mes sobre la mesa quedaba fuera por nota. Si el potencial medible supera el
   // umbral, la evidencia manda sobre la nota.
-  const POTENCIAL_MINIMO = 100;
   const paginaPot = ctrDePagina(perfil);
-  const potPagina = Math.max(0, Math.round(paginaPot.impresiones * ctrEsperado(paginaPot.posicion) - paginaPot.clics));
+  const potPagina = potencialDePagina(perfil);
   // El público manda: una URL para contadores no se toca desde Inteligencia
   // Empresarial, por mucho potencial que deje (es contenido del blog para
   // contadores, otro programa editorial).
@@ -710,7 +754,7 @@ export function elegirContinuo(
     .filter((p) => p.consultas.length > 0)
     .filter((p) => p.canibalizacion !== 'PENDIENTE')
     .filter((p) => {
-      const ultimo = p.ultimaIntervencion ?? intervenidas.get(p.url);
+      const ultimo = p.ultimaIntervencion ?? intervenidas.get(normalizarUrl(p.url)) ?? intervenidas.get(p.url);
       if (!ultimo) return true;
       return diasDesde(ultimo, hoy) >= cfg.cooldownDias && !p.medicionPendiente;
     })

@@ -86,6 +86,21 @@ test('pasado el enfriamiento, si el CTR sigue mal, la URL es para auditar', () =
   assert.equal(m.estado, 'auditar');
 });
 
+test('la clave de la intervención se normaliza: con barra final también enfría', () => {
+  // Regresión real: el estado guardaba `.../constancia-de-situacion-fiscal/` y el
+  // Pareto preguntaba por `.../constancia-de-situacion-fiscal`; la página recién
+  // intervenida seguía «libre» y se volvía a ofrecer como trabajo.
+  const p = construirPareto([fila(URL_A, 'x', 10, 20_000, 6)]);
+  const hoy = new Date('2026-11-05T12:00:00Z');
+  const hace3 = new Date(hoy.getTime() - 3 * 86_400_000).toISOString();
+  const conBarra = new Map([[URL_A, hace3]]);
+  const sinBarra = new Map([[URL_A.replace(/\/$/, ''), hace3]]);
+  for (const mapa of [conBarra, sinBarra]) {
+    const m = marcarEstados(p, mapa, { cooldownDias: 45, hoy })[0]!;
+    assert.equal(m.estado, 'en-frio', `${[...mapa.keys()][0]} debe coincidir`);
+  }
+});
+
 test('la concentración dice cuánto explica el corte', () => {
   const p = construirPareto([
     fila(URL_A, 'a', 0, 100_000, 6),

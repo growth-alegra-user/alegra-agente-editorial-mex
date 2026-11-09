@@ -21,7 +21,7 @@ const consulta = (query: string, impressions: number) => ({ query, impressions, 
 test('la cola de intervención solo trae páginas libres con potencial', () => {
   const cola = colaDeIntervencion(
     [pagina('/a', 300), pagina('/b', 5), pagina('/c', 200, 'en-frio'), pagina('/d', 120)],
-    { yaTrabajadas: new Set(), max: 12 },
+    { enEnfriamiento: new Set(), max: 12 },
   );
   assert.deepEqual(cola.map((c) => c.url), ['/a', '/d'], 'fuera las de poco potencial y las que están en frío');
   assert.equal(cola[0]!.prioridad, 300);
@@ -29,11 +29,20 @@ test('la cola de intervención solo trae páginas libres con potencial', () => {
   assert.equal(cola[0]!.query, 'consulta de /a', 'la keyword es la consulta que más impresiones aporta a esa URL');
 });
 
-test('una página ya trabajada no vuelve a la cola', () => {
+test('una página en enfriamiento no vuelve a la cola todavía', () => {
   const cola = colaDeIntervencion([pagina('https://blog.alegra.com/mexico/a/', 300)], {
-    yaTrabajadas: new Set(['https://blog.alegra.com/mexico/a']),
+    enEnfriamiento: new Set(['https://blog.alegra.com/mexico/a']),
   });
   assert.equal(cola.length, 0, 'sin barra final también coincide');
+});
+
+test('una página intervenida hace más de 45 días vuelve a la cola', () => {
+  // El enfriamiento se calcula por fecha (marcarEstados): `enEnfriamiento` solo
+  // trae las que siguen dentro de la ventana, no todo lo trabajado alguna vez.
+  const cola = colaDeIntervencion([pagina('https://blog.alegra.com/mexico/a/', 300)], {
+    enEnfriamiento: new Set(),
+  });
+  assert.deepEqual(cola.map((c) => c.url), ['https://blog.alegra.com/mexico/a/']);
 });
 
 test('la cola de creación trae solo la demanda que nadie atiende', () => {
