@@ -241,7 +241,10 @@ export function createApprovalServer(opts: ApprovalServerOptions) {
 
     if (url.pathname === '/salud') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      // `commit`: Coolify inyecta SOURCE_COMMIT al construir. Sin esto no hay
+      // forma de saber si el contenedor que responde tiene el código de main o
+      // la imagen de la semana pasada («main con el cambio» ≠ «contenedor al día»).
+      res.end(JSON.stringify({ ok: true, commit: process.env.SOURCE_COMMIT ?? null }));
       return;
     }
 
