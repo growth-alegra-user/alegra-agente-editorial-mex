@@ -49,6 +49,8 @@ export type EntradaAtribucion = {
   marketId: string;
   basePath: string;
   host: string;
+  /** Días que cubren las filas (90 por política de medición). */
+  dias?: number;
   /** Entradas del inventario: url + fecha de modificación y de publicación. */
   inventario: Array<{ url: string; modified?: string; type?: string; date?: string }>;
 };
@@ -91,6 +93,7 @@ export function construirPerfiles(e: EntradaAtribucion): PerfilUrl[] {
       programa: 'IE' as const,
       intencion: clasificarIntencion(texto),
       consultas,
+      diasVentana: e.dias ?? 90,
       productoAlegra: tieneConexionProducto(texto),
       ...(entrada?.modified ? { modified: entrada.modified } : {}),
       ...(entrada?.date ? { publicado: entrada.date } : {}),

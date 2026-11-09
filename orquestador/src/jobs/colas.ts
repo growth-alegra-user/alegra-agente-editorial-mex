@@ -35,18 +35,22 @@ export type Candidato = {
 
 /**
  * Cola A: solo URLs libres (ni en frío ni pendientes de auditoría) y con
- * potencial real. `potenciales` son las que ya se trabajaron: no compiten.
+ * potencial real. `enEnfriamiento` son las que todavía están dentro de la
+ * ventana de 45 días: no compiten. Una página intervenida hace más tiempo
+ * vuelve a la cola — antes la lista incluía todo lo trabajado alguna vez y la
+ * página quedaba vetada para siempre.
  */
 export function colaDeIntervencion(
   pareto: FilaParetoConEstado[],
-  o: { yaTrabajadas: Set<string>; max?: number; potencialMinimo?: number },
+  o: { enEnfriamiento: Set<string>; max?: number; potencialMinimo?: number },
 ): Candidato[] {
   const max = o.max ?? 12;
   const minimo = o.potencialMinimo ?? 20;
+  const enFrio = new Set([...o.enEnfriamiento].map((u) => u.replace(/\/+$/, '').toLowerCase()));
   return pareto
     .filter((p) => p.estado === 'libre')
     .filter((p) => p.potencial >= minimo)
-    .filter((p) => !o.yaTrabajadas.has(p.url.replace(/\/+$/, '').toLowerCase()))
+    .filter((p) => !enFrio.has(p.url.replace(/\/+$/, '').toLowerCase()))
     .slice(0, max)
     .map((p) => ({
       tipo: 'INTERVENIR' as const,
