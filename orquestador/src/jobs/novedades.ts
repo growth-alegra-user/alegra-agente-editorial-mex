@@ -63,6 +63,8 @@ export type RespuestaNovedad = {
   pagina: string | null;
   /** El dato concreto que quedó mal (cifra, plazo, requisito). */
   dato: string;
+  /** Cita LITERAL de la frase del artículo que quedó incorrecta. */
+  frase: string;
   /** El cambio mínimo necesario en el artículo. */
   cambio: string;
   confianza: 'alta' | 'media' | 'baja';
@@ -85,6 +87,46 @@ export type CacheNovedades = {
   vistos: Record<string, { fecha: string; resultado: 'override' | 'sin-efecto' | 'sin-pagina' }>;
   overrides: Record<string, OverrideGuardado>;
 };
+
+/**
+ * Entrada manual: una línea JSON por novedad (`{url, texto, fecha?}`).
+ *
+ * Es el canal para mercados cuya autoridad no se deja leer (Venezuela) o para
+ * una providencia que alguien del equipo ya vio. No relaja ninguna compuerta:
+ * el enlace tiene que ser oficial y el modelo sigue decidiendo si contradice lo
+ * publicado.
+ */
+export function leerManual(ruta: string): Novedad[] {
+  let crudo: string;
+  try {
+    crudo = readFileSync(ruta, 'utf8');
+  } catch {
+    return [];
+  }
+  const salida: Novedad[] = [];
+  for (const linea of crudo.split(/\r?\n/)) {
+    const t = linea.trim();
+    if (t === '' || t.startsWith('#')) continue;
+    let fila: { url?: string; texto?: string; fecha?: string; fuente?: string };
+    try {
+      fila = JSON.parse(t) as typeof fila;
+    } catch {
+      continue;
+    }
+    const url = (fila.url ?? '').trim();
+    const texto = (fila.texto ?? '').trim();
+    if (url === '' || texto === '') continue;
+    const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    salida.push({
+      fuente: fila.fuente ?? 'Entrada manual',
+      titulo: (lineas[0] ?? texto).slice(0, 200),
+      resumen: lineas.slice(1).join(' ').slice(0, 1500),
+      url,
+      fecha: aIso(fila.fecha) ?? aIso(new Date().toISOString()),
+    });
+  }
+  return salida;
+}
 
 export type Aplicada = OverrideGuardado;
 
@@ -316,6 +358,19 @@ export function paginasCandidatas(
     .slice(0, max);
 }
 
+/**
+ * La frase que el modelo señala como incorrecta tiene que existir en el artículo.
+ * Sin esto, una «reforma» genérica que el artículo no menciona se colaba como
+ * contradicción: el modelo devolvía el texto de la novedad como «dato» y una
+ * paráfrasis como «cambio», y el agente reescribía una página sin motivo.
+ */
+export function fraseEstaEnElArticulo(frase: string, extracto: string): boolean {
+  const f = norm(frase).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const e = norm(extracto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (f.length < 12) return false;
+  return e.includes(f);
+}
+
 export function leerCache(ruta: string): CacheNovedades {
   try {
     const j = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<CacheNovedades>;
@@ -354,6 +409,8 @@ export type OpcionesRadar = {
   offline: boolean;
   leerArticulo: (url: string) => Promise<string | null>;
   evaluar: (o: { novedad: Novedad; paginas: PaginaCandidata[] }) => Promise<RespuestaNovedad>;
+  /** Archivo JSONL con novedades puestas a mano (canal de Venezuela). */
+  manualPath?: string;
   fetchImpl?: typeof fetch;
   /** false = no escribir la caché (dry-run). */
   guardar?: boolean;
@@ -413,6 +470,15 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   const buscar = o.fetchImpl ?? fetch;
   const leidas: Novedad[] = [];
   let revisadas = 0;
+
+  // 2.a Entradas puestas a mano: van primero para que, si hay tope diario, no
+  // las desplace una nota automática de menor valor.
+  const manuales = o.manualPath ? leerManual(o.manualPath) : [];
+  if (manuales.length > 0) {
+    log(`  novedades manuales: ${manuales.length}`);
+    leidas.push(...manuales);
+    revisadas += manuales.length;
+  }
   for (const fuente of o.config.fuentes) {
     try {
       const res = await buscar(fuente.url, {
@@ -491,10 +557,20 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     }
 
     const pagina = r.pagina ? paginas.find((p) => normalizarUrl(p.url) === normalizarUrl(r.pagina!)) : undefined;
-    if (!pagina || r.confianza !== 'alta' || !datoVieneDeLaNovedad(r.dato, novedad)) {
+    const datoConcreto = r.dato.length > 0 && r.dato.length <= 300 && datoVieneDeLaNovedad(r.dato, novedad);
+    const fraseReal = pagina ? fraseEstaEnElArticulo(r.frase, pagina.extracto) : false;
+    if (!pagina || r.confianza !== 'alta' || !datoConcreto || !fraseReal) {
       cache.vistos[clave] = { fecha: ahoraIso, resultado: 'sin-efecto' };
       descartadas.push(
-        `«${novedad.titulo}»: ${!pagina ? 'el modelo no señala una página' : r.confianza !== 'alta' ? `confianza ${r.confianza}` : 'el dato propuesto no aparece en la novedad'}`,
+        `«${novedad.titulo}»: ${
+          !pagina
+            ? 'el modelo no señala una página'
+            : r.confianza !== 'alta'
+              ? `confianza ${r.confianza}`
+              : !datoConcreto
+                ? 'el dato no es concreto o no aparece en la novedad'
+                : 'la frase señalada no está en el artículo (no hay contradicción demostrable)'
+        }`,
       );
       continue;
     }

@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,6 +16,7 @@ import {
   datoVieneDeLaNovedad,
   dominioPermitido,
   esRelevante,
+  leerManual,
   paginasCandidatas,
   parsearGobMx,
   parsearRss,
@@ -124,6 +125,7 @@ const respuesta = (o: Partial<RespuestaNovedad>): RespuestaNovedad => ({
   ok: true,
   pagina: null,
   dato: '',
+  frase: '',
   cambio: '',
   confianza: 'alta',
   ...o,
@@ -156,6 +158,7 @@ test('una contradicción con fuente oficial se convierte en override', async () 
   const p = perfil('https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/', 'constancia de situacion fiscal');
   const r = await correr(dir, [p], () => respuesta({
     pagina: p.url,
+    frase: 'El trámite tarda 15 días',
     dato: 'el plazo de 30 días',
     cambio: 'donde dice 15 días debe decir 30',
   }), fetchRss);
@@ -184,10 +187,26 @@ test('confianza media o dato inventado no tocan la página', async () => {
   }
 });
 
+test('una frase que no está en el artículo no autoriza la corrección', async () => {
+  // El caso real: una «reforma» genérica que el artículo no menciona hacía que el
+  // modelo devolviera el texto de la novedad como «dato» y el agente reescribiera
+  // una página sin contradicción demostrable.
+  const dir = mkdtempSync(join(tmpdir(), 'nov-'));
+  const p = perfil('https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/', 'constancia de situacion fiscal');
+  const r = await correr(dir, [p], () => respuesta({
+    pagina: p.url,
+    frase: 'El RIF vence el 31 de diciembre de 2026',
+    dato: 'el plazo de 30 días',
+    cambio: 'x',
+  }), fetchRss);
+  assert.equal(r.aplicadas.length, 0);
+  assert.equal(p.override, undefined);
+});
+
 test('lo confirmado se reaplica al día siguiente sin volver a llamar al modelo', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'nov-'));
   const p = perfil('https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/', 'constancia de situacion fiscal');
-  await correr(dir, [p], () => respuesta({ pagina: p.url, dato: 'el plazo de 30 días', cambio: 'x' }), fetchRss);
+  await correr(dir, [p], () => respuesta({ pagina: p.url, frase: 'El trámite tarda 15 días', dato: 'el plazo de 30 días', cambio: 'x' }), fetchRss);
 
   const p2 = perfil(p.url, 'constancia de situacion fiscal');
   let llamadas = 0;
@@ -220,6 +239,84 @@ test('sin fuente legible el radar es inactivo y no toca nada', async () => {
     fetchImpl: fetchRss,
   });
   assert.equal(r.activo, false);
+  assert.equal(r.aplicadas.length, 0);
+  assert.equal(p.override, undefined);
+});
+
+// ── Canal manual (Venezuela) ────────────────────────────────────────────────
+
+const MANUAL = `# una línea por novedad
+{"url":"https://www.gacetaoficial.gob.ve/gaceta/43484","texto":"Providencia SNAT/2026/00093: reforma del RIF en el SENIAT.\\nCambia el trámite de renovar el RIF y fija un plazo de 180 días para actualizar los datos."}
+{"url":"","texto":"línea inválida sin enlace"}
+`;
+
+test('la entrada manual se lee: título de la primera línea y resto como resumen', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nov-'));
+  const ruta = join(dir, 've.jsonl');
+  writeFileSync(ruta, MANUAL, 'utf8');
+  const items = leerManual(ruta);
+  assert.equal(items.length, 1, 'la línea sin enlace se ignora');
+  assert.match(items[0]!.titulo, /SNAT\/2026\/00093/);
+  assert.match(items[0]!.resumen, /180 días/);
+  assert.equal(items[0]!.fuente, 'Entrada manual');
+});
+
+test('una novedad manual con enlace oficial puede corregir una página de Venezuela', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nov-'));
+  const ruta = join(dir, 've.jsonl');
+  writeFileSync(ruta, MANUAL, 'utf8');
+  const p = perfil('https://blog.alegra.com/venezuela/como-renovar-o-actualizar-el-rif-en-seniat/', 'renovar rif seniat');
+  const r = await aplicarNovedades({
+    market: 've',
+    perfiles: [p],
+    config: {
+      activo: true,
+      dominios: ['gacetaoficial.gob.ve', 'seniat.gob.ve'],
+      maxPorDia: 3,
+      maxDias: 45,
+      maxLlamadas: 2,
+      fuentes: [],
+    },
+    cachePath: join(dir, 'novedades.json'),
+    manualPath: ruta,
+    hoy: new Date('2026-11-10T12:00:00Z'),
+    offline: false,
+    leerArticulo: async () => '<h2>Renovar el RIF</h2><p>El trámite se hace en el portal del SENIAT.</p>',
+    evaluar: async () =>
+      respuesta({
+        pagina: 'https://blog.alegra.com/venezuela/como-renovar-o-actualizar-el-rif-en-seniat/',
+        frase: 'El trámite se hace en el portal del SENIAT',
+        dato: 'plazo de 180 días',
+        cambio: 'el párrafo que dice que el RIF no tiene plazo',
+      }),
+    fetchImpl: fetchRss,
+  });
+  assert.equal(r.aplicadas.length, 1);
+  assert.equal(p.override?.tipo, 'VERIFIED_ACCURACY_RISK');
+  assert.match(p.override!.fuenteOficial, /gacetaoficial\.gob\.ve/);
+});
+
+test('una entrada manual con enlace no oficial se descarta', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nov-'));
+  const ruta = join(dir, 've.jsonl');
+  writeFileSync(
+    ruta,
+    `${JSON.stringify({ url: 'https://blog-fiscal.example/rif', texto: 'Providencia sobre el RIF con plazo de 180 días y reforma completa.' })}\n`,
+    'utf8',
+  );
+  const p = perfil('https://blog.alegra.com/venezuela/como-renovar-o-actualizar-el-rif-en-seniat/', 'renovar rif seniat');
+  const r = await aplicarNovedades({
+    market: 've',
+    perfiles: [p],
+    config: { activo: true, dominios: ['gacetaoficial.gob.ve'], maxPorDia: 3, maxDias: 45, maxLlamadas: 2, fuentes: [] },
+    cachePath: join(dir, 'novedades.json'),
+    manualPath: ruta,
+    hoy: new Date('2026-11-10T12:00:00Z'),
+    offline: false,
+    leerArticulo: async () => '<h2>RIF</h2><p>texto</p>',
+    evaluar: async () => respuesta({ pagina: p.url, dato: 'plazo de 180 días', cambio: 'x' }),
+    fetchImpl: fetchRss,
+  });
   assert.equal(r.aplicadas.length, 0);
   assert.equal(p.override, undefined);
 });

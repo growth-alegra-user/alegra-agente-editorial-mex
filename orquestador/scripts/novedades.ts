@@ -156,6 +156,7 @@ const r = await aplicarNovedades({
   perfiles,
   config: { ...config, maxLlamadas: Number(get('limite', String(config.maxLlamadas ?? 3))) },
   cachePath: rutaCache,
+  manualPath: join(ROOT, 'data', 'entrada', 'novedades', `${marketId}.jsonl`),
   hoy: now,
   offline: false,
   leerArticulo,

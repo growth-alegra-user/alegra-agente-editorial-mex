@@ -1281,6 +1281,7 @@ if ((process.env.EDITORIAL_NOVEDADES ?? '1') !== '0' && existsSync(rutaNovedades
       perfiles,
       config: cfgNov,
       cachePath: join(ROOT, 'data', 'estado', 'novedades', `${marketId}.json`),
+      manualPath: join(ROOT, 'data', 'entrada', 'novedades', `${marketId}.jsonl`),
       hoy: now,
       offline,
       leerArticulo: async (url) => {

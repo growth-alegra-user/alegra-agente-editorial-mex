@@ -10,9 +10,10 @@
  */
 
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createHmac } from 'node:crypto';
 import { verifyToken, TokenError, type ApprovalPayload } from './tokens.ts';
 import { recordApproval, decisionFor, pendingEntry, pendingToken, type Decision, type PendingEntry } from './store.ts';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 
 /** Todas las entradas del registro de pendientes (la última por nonce). */
@@ -298,6 +299,95 @@ export function createApprovalServer(opts: ApprovalServerOptions) {
            <div class="sub">${pendientes.length} propuesta(s) esperando decisión</div>
            ${bloques || '<div class="box">No hay propuestas pendientes.</div>'}
            <footer>Aprobar no publica nada: solo autoriza el siguiente paso.</footer>`,
+        ),
+      );
+      return;
+    }
+
+    // ── Novedades oficiales puestas a mano ─────────────────────────────────
+    /**
+     * Canal para mercados cuya autoridad no se deja leer (Venezuela). La firma
+     * del enlace se deriva de APP_SECRET: quien la tenga puede proponer una
+     * novedad, pero no tocar nada más. La novedad entra al radar con las mismas
+     * compuertas que una fuente automática: enlace oficial y contradicción
+     * demostrada antes de tocar una página.
+     */
+    const firmaNovedades = createHmac('sha256', opts.secret).update('novedades').digest('hex').slice(0, 24);
+    if (url.pathname === '/novedades') {
+      const firmaOk = (f: string): boolean => f === firmaNovedades;
+      if (req.method === 'POST') {
+        const cuerpo = new URLSearchParams(await readBody(req));
+        if (!firmaOk(cuerpo.get('f') ?? '')) {
+          res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(page('Enlace no válido', '<h1>Enlace no válido</h1><div class="box">La firma no corresponde.</div>'));
+          return;
+        }
+        const marketRaw = (cuerpo.get('market') ?? 've').toLowerCase();
+        const market = /^[a-z]{2}$/.test(marketRaw) ? marketRaw : 've';
+        const enlace = (cuerpo.get('url') ?? '').trim();
+        const texto = (cuerpo.get('texto') ?? '').trim();
+        if (!/^https?:\/\/[^\s]+$/i.test(enlace) || texto.length < 30) {
+          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            page(
+              'Falta información',
+              `<h1>Falta información</h1><div class="box">Se necesita un enlace oficial (http/https) y al menos 30 caracteres de texto con el dato publicado.</div><p><a href="/novedades?f=${esc(firmaNovedades)}">Volver</a></p>`,
+            ),
+          );
+          return;
+        }
+        const carpeta = join(opts.dataDir ?? 'data', 'entrada', 'novedades');
+        mkdirSync(carpeta, { recursive: true });
+        appendFileSync(
+          join(carpeta, `${market}.jsonl`),
+          `${JSON.stringify({ agregadoEn: new Date().toISOString(), fecha: new Date().toISOString().slice(0, 10), url: enlace, texto: texto.slice(0, 4000) })}\n`,
+          'utf8',
+        );
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(
+          page(
+            'Novedad guardada',
+            `<h1>Novedad guardada</h1>
+             <div class="done">Quedó en la cola de ${esc(market.toUpperCase())}. La próxima corrida la evalúa con las mismas reglas que una fuente automática.</div>
+             <div class="box"><div class="k">Enlace</div><div class="v url">${esc(enlace)}</div></div>
+             <div class="box"><div class="k">Texto</div><div class="v">${esc(texto.slice(0, 600))}</div></div>
+             <p><a href="/novedades?f=${esc(firmaNovedades)}">Registrar otra</a></p>`,
+          ),
+        );
+        return;
+      }
+      if (!firmaOk(url.searchParams.get('f') ?? '')) {
+        res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(page('Enlace no válido', '<h1>Enlace no válido</h1><div class="box">Falta la firma del enlace.</div>'));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(
+        page(
+          'Novedades oficiales',
+          `<h1>Registrar una novedad oficial</h1>
+           <div class="sub">Para mercados sin fuente automática (Venezuela) o para una providencia que ya viste. El agente solo la usará si el enlace es oficial y la novedad contradice un dato publicado.</div>
+           <form method="post" action="/novedades">
+             <input type="hidden" name="f" value="${esc(firmaNovedades)}" />
+             <div class="box">
+               <div class="k">Mercado</div>
+               <select name="market" style="font:inherit;padding:8px;width:100%;margin-top:6px;">
+                 <option value="ve">Venezuela</option>
+                 <option value="mx">México</option>
+                 <option value="pa">Panamá</option>
+               </select>
+             </div>
+             <div class="box">
+               <div class="k">Enlace oficial (SENIAT, Gaceta Oficial, DOF, SAT, DGI, MEF)</div>
+               <input name="url" type="url" placeholder="https://www.gacetaoficial.gob.ve/..." style="font:inherit;padding:8px;width:100%;margin-top:6px;" />
+             </div>
+             <div class="box">
+               <div class="k">Qué publicó (título y dato concreto)</div>
+               <textarea name="texto" rows="6" placeholder="Providencia SNAT/2026/00093: nuevas normas de facturación. Deroga la obligación de máquinas fiscales y fija un plazo de 180 días." style="font:inherit;padding:8px;width:100%;margin-top:6px;"></textarea>
+             </div>
+             <button class="ok" type="submit">Registrar</button>
+           </form>
+           <footer>No publica nada: solo deja la novedad para que el ciclo la evalúe.</footer>`,
         ),
       );
       return;

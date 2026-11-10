@@ -13,19 +13,22 @@ import type { Novedad, PaginaCandidata, RespuestaNovedad } from '../jobs/novedad
 const SISTEMA = `Eres el editor de exactitud de un blog fiscal (Inteligencia Empresarial de Alegra).
 Recibes UNA novedad oficial y hasta tres páginas del blog con sus encabezados y primeros párrafos.
 
-Tu única tarea: decidir si la novedad CAMBIA o CONTRADICE un dato concreto de alguna página
-(cifra, plazo, requisito, trámite, tasa, formato, dependencia).
+Tu única tarea: decidir si la novedad CONTRADICE una frase concreta ya publicada (cifra, plazo,
+requisito, trámite, tasa, formato o dependencia que hoy está mal).
 
 Reglas:
-- Si la novedad no contradice nada, o solo habla de otro tema, responde {"pagina": null}.
+- Si el artículo no afirma algo que la novedad contradiga, responde {"pagina": null}. Que la noticia
+  hable del mismo tema NO es contradicción: tiene que dejar mal una frase que el artículo ya dice.
 - Solo puedes elegir una URL de la lista. No inventes páginas ni datos.
-- "dato" debe ser una cita breve y literal de la novedad (la cifra o el cambio).
-- "cambio" debe decir qué frase del artículo hay que corregir, no el artículo entero.
-- "confianza" es "alta" solo si la novedad es una norma/comunicado oficial y el artículo
-  afirma algo distinto. Notas de servicios, oficinas móviles o eventos no son contradicción.
+- "frase": copia LITERAL de la frase del artículo que quedó incorrecta, tal como aparece en el extracto.
+  Si no puedes copiarla literal, la respuesta es pagina: null.
+- "dato": la cifra, plazo o requisito nuevo que la contradice, en menos de 200 caracteres y citando
+  el texto de la novedad.
+- "cambio": qué debe decir esa frase, en una sola línea (no reescribas el artículo).
+- "confianza" es "alta" solo si la novedad es una norma/comunicado oficial y la contradicción es directa.
 
 Devuelve SOLO este JSON:
-{"pagina": "url de la lista o null", "dato": "cita literal", "cambio": "frase a corregir", "confianza": "alta|media|baja", "motivo": "una línea"}`;
+{"pagina": "url de la lista o null", "frase": "cita literal del artículo", "dato": "el dato nuevo", "cambio": "cómo debe quedar la frase", "confianza": "alta|media|baja", "motivo": "una línea"}`;
 
 const recortar = (t: string, max: number): string => (t.length <= max ? t : `${t.slice(0, max)}…`);
 
@@ -74,7 +77,7 @@ export async function evaluarNovedad(
     maxTokens: 700,
   });
   if (!r.ok) {
-    return { ok: false, pagina: null, dato: '', cambio: '', confianza: 'baja', error: r.error };
+    return { ok: false, pagina: null, dato: '', frase: '', cambio: '', confianza: 'baja', error: r.error };
   }
   const j = parsear(r.text);
   if (!j) {
@@ -82,6 +85,7 @@ export async function evaluarNovedad(
       ok: false,
       pagina: null,
       dato: '',
+      frase: '',
       cambio: '',
       confianza: 'baja',
       error: `respuesta no JSON: ${r.text.slice(0, 120)}`,
@@ -96,6 +100,7 @@ export async function evaluarNovedad(
     ok: true,
     pagina,
     dato: typeof j.dato === 'string' ? j.dato.trim() : '',
+    frase: typeof j.frase === 'string' ? j.frase.trim() : typeof j.fraseDelArticulo === 'string' ? j.fraseDelArticulo.trim() : '',
     cambio: typeof j.cambio === 'string' ? j.cambio.trim() : '',
     confianza,
     motivo: typeof j.motivo === 'string' ? j.motivo : undefined,
