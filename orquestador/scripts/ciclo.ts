@@ -59,6 +59,8 @@ import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '../src/jobs/restauracion.ts';
 import { buscarRota } from '../src/jobs/urlsRojas.ts';
 import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
+import { aplicarNovedades, type ConfigNovedades, type ResultadoRadar } from '../src/jobs/novedades.ts';
+import { evaluarNovedad } from '../src/llm/novedad.ts';
 import { MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
 import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
@@ -1262,6 +1264,50 @@ const perfiles = resolverCanibalizacion(marcarCanibalizacion(
     })),
   })),
 );
+// ── 2.a-bis RADAR DE NOVEDADES OFICIALES ───────────────────────────────────
+/**
+ * Antes de elegir, el mercado se entera de lo que publicó la autoridad. Una
+ * novedad que deja mal un dato publicado se convierte en `override` (fuente
+ * oficial + dato concreto) y esa página pasa al frente aunque su CTR sea sano.
+ * Sin fuente legible el radar se declara inactivo y el ciclo sigue igual.
+ */
+const rutaNovedades = join(ROOT, 'config', 'novedades', `${marketId}.json`);
+let radar: ResultadoRadar | null = null;
+if ((process.env.EDITORIAL_NOVEDADES ?? '1') !== '0' && existsSync(rutaNovedades)) {
+  try {
+    const cfgNov = JSON.parse(readFileSync(rutaNovedades, 'utf8')) as ConfigNovedades;
+    radar = await aplicarNovedades({
+      market: marketId,
+      perfiles,
+      config: cfgNov,
+      cachePath: join(ROOT, 'data', 'estado', 'novedades', `${marketId}.json`),
+      hoy: now,
+      offline,
+      leerArticulo: async (url) => {
+        if (!wpCfg) return null;
+        const slug = new URL(url).pathname.split('/').filter(Boolean).pop() ?? '';
+        try {
+          const vivo = await fetchLivePost(wpCfg, slug, market.wpPostTypes);
+          return vivo?.content ?? null;
+        } catch {
+          return null;
+        }
+      },
+      evaluar: ({ novedad, paginas }) => evaluarNovedad(cfgLlm, novedad, paginas),
+      log: (m) => log(m),
+    });
+    log(
+      radar.activo
+        ? `novedades: ${radar.revisadas} titulares · ${radar.candidatas} candidata(s) · ${radar.aplicadas.length} dato(s) por corregir`
+        : `novedades: inactivo (${radar.motivo})`,
+    );
+    for (const a of radar.aplicadas) {
+      log(`  ⚑ ${a.url.replace('https://blog.alegra.com', '')} — ${a.dato}`);
+    }
+  } catch (e) {
+    log(`novedades: no se pudo correr (${e instanceof Error ? e.message : String(e)}) — el ciclo continúa`);
+  }
+}
 // Configuración editorial del mercado: umbrales, mínimo de evidencia y si se
 // admite el volumen de Ahrefs cuando GSC no llega (Venezuela).
 const editorial = (market as unknown as { editorial?: Partial<typeof CONFIG_POR_DEFECTO> }).editorial ?? {};
@@ -1656,6 +1702,15 @@ if (flag('dry-run') || !efecto.puedeArticulo) {
         ...(efecto.url ? [`URL: ${efecto.url}`] : []),
         `Consulta: «${elegida.c.query}» · embudo ${elegida.decision} · decisión final ${efecto.estado}`,
         ...(sugerencias.length > 0 ? ['', 'Qué queda por hacer:', ...sugerencias] : []),
+        ...(radar && radar.aplicadas.length > 0
+          ? [
+              '',
+              'Novedades oficiales pendientes:',
+              ...radar.aplicadas.slice(0, 3).map((a) => `· ${a.url.replace('https://blog.alegra.com', '')} — ${a.dato} (${a.fuenteNombre})`),
+            ]
+          : radar?.activo && radar.revisadas > 0
+            ? ['', `Novedades: ${radar.revisadas} titulares revisados, ninguno contradice lo publicado.`]
+            : []),
         '',
         `Tokens: 0 · ${efecto.accion}`,
       ].join(String.fromCharCode(10)),
@@ -1809,6 +1864,13 @@ log(`  presupuesto de hoy (${marketId.toUpperCase()}): ${gastadoHoy} de ${TECHO_
 const acumularTokens = (tokens: number): void => {
   sumarGastado(ARCH_TOKENS, hoy, tokens);
 };
+
+// El radar de novedades gasta unas pocas llamadas cortas ANTES de elegir; se
+// anotan aquí porque el contador se define en este punto del ciclo.
+if (radar && radar.uso.entrada + radar.uso.salida > 0) {
+  acumularTokens(radar.uso.entrada + radar.uso.salida);
+  log(`  novedades: ${radar.uso.llamadas} llamada(s) al modelo · ${radar.uso.entrada + radar.uso.salida} tokens`);
+}
 
 const baseUrl = `https://${market.host}${market.basePath.replace(/\/+$/, '')}/`;
 

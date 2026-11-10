@@ -1,0 +1,534 @@
+/**
+ * Radar de novedades oficiales por mercado.
+ *
+ * Responde a una pregunta que Search Console no puede: «¿la autoridad cambió
+ * algo que deje mal un dato ya publicado?». La respuesta NO decide por su cuenta:
+ * produce un `override` (dato incorrecto con fuente oficial y cambio concreto),
+ * que es la única vía del selector para intervenir una página aunque su CTR sea
+ * sano.
+ *
+ * Reglas duras:
+ *  - Solo dominios oficiales del mercado (lista blanca en config/novedades).
+ *  - Sin fuente legible no se inventa: el mercado se declara inactivo y sigue
+ *    trabajando con Search Console.
+ *  - El dato tiene que aparecer en el texto de la novedad; si el modelo se lo
+ *    inventa, se descarta. La confianza tiene que ser alta.
+ *  - Coste acotado: máximo N candidatas y N llamadas al modelo por corrida/día.
+ *  - Lo confirmado se guarda y se vuelve a aplicar hasta que la página se
+ *    interviene o el aviso caduca: una novedad del lunes no se pierde el martes.
+ */
+
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+import { normalizarUrl } from '../core/urls.ts';
+import { tokens } from './coverage.ts';
+import type { OverrideExactitud, PerfilUrl } from './seleccion.ts';
+
+export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html';
+
+export type FuenteNovedad = { nombre: string; url: string; tipo: TipoFuente };
+
+export type ConfigNovedades = {
+  activo: boolean;
+  motivo?: string;
+  /** Dominios que pueden respaldar un override. */
+  dominios: string[];
+  maxPorDia?: number;
+  maxDias?: number;
+  maxLlamadas?: number;
+  fuentes: FuenteNovedad[];
+};
+
+export type Novedad = {
+  fuente: string;
+  titulo: string;
+  resumen: string;
+  url: string;
+  /** ISO (YYYY-MM-DD) o null si la fuente no lo declara. */
+  fecha: string | null;
+};
+
+export type PaginaCandidata = {
+  url: string;
+  titulo: string;
+  /** Encabezados y primeras líneas del artículo vivo, para que el modelo compare. */
+  extracto: string;
+};
+
+export type RespuestaNovedad = {
+  ok: boolean;
+  /** URL de la página afectada, o null si la novedad no toca a ninguna. */
+  pagina: string | null;
+  /** El dato concreto que quedó mal (cifra, plazo, requisito). */
+  dato: string;
+  /** El cambio mínimo necesario en el artículo. */
+  cambio: string;
+  confianza: 'alta' | 'media' | 'baja';
+  motivo?: string;
+  usage?: { promptTokens?: number; completionTokens?: number; reasoningTokens?: number };
+  error?: string;
+};
+
+export type OverrideGuardado = {
+  url: string;
+  dato: string;
+  cambio: string;
+  fuente: string;
+  fuenteNombre: string;
+  fechaNovedad: string | null;
+  confirmadoEn: string;
+};
+
+export type CacheNovedades = {
+  vistos: Record<string, { fecha: string; resultado: 'override' | 'sin-efecto' | 'sin-pagina' }>;
+  overrides: Record<string, OverrideGuardado>;
+};
+
+export type Aplicada = OverrideGuardado;
+
+export type ResultadoRadar = {
+  activo: boolean;
+  motivo: string;
+  revisadas: number;
+  candidatas: number;
+  aplicadas: Aplicada[];
+  descartadas: string[];
+  uso: { entrada: number; salida: number; llamadas: number };
+};
+
+const DIAS_VIGENCIA_OVERRIDE = 60;
+
+const norm = (t: string): string =>
+  t
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const ENTIDADES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': "'",
+  '&nbsp;': ' ',
+  '&aacute;': 'á',
+  '&eacute;': 'é',
+  '&iacute;': 'í',
+  '&oacute;': 'ó',
+  '&uacute;': 'ú',
+  '&ntilde;': 'ñ',
+  '&Aacute;': 'Á',
+  '&Eacute;': 'É',
+  '&Iacute;': 'Í',
+  '&Oacute;': 'Ó',
+  '&Uacute;': 'Ú',
+  '&Ntilde;': 'Ñ',
+};
+
+export function limpiarHtml(t: string): string {
+  let s = t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  s = s.replace(/<[^>]+>/g, ' ');
+  s = s.replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
+  s = s.replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
+  for (const [k, v] of Object.entries(ENTIDADES)) s = s.split(k).join(v);
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/** dd/mm/yyyy (DOF) o ISO. Devuelve YYYY-MM-DD o null. */
+export function aIso(fecha: string | null | undefined): string | null {
+  if (!fecha) return null;
+  const t = fecha.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(t);
+  if (dmy) return `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}`;
+  return null;
+}
+
+const decodificar = (buffer: ArrayBuffer, contentType: string | null): string => {
+  const bytes = new Uint8Array(buffer);
+  const latin = /iso-8859-1|windows-1252/i.test(contentType ?? '');
+  return new TextDecoder(latin ? 'iso-8859-1' : 'utf-8').decode(bytes);
+};
+
+/** RSS 2.0: título, enlace, descripción y fecha. */
+export function parsearRss(xml: string, fuente: string): Novedad[] {
+  const salida: Novedad[] = [];
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
+  for (const item of items) {
+    const titulo = limpiarHtml(/(?:<title>)([\s\S]*?)(?:<\/title>)/i.exec(item)?.[1] ?? '');
+    const resumen = limpiarHtml(/(?:<description>)([\s\S]*?)(?:<\/description>)/i.exec(item)?.[1] ?? '');
+    const link = limpiarHtml(/(?:<link>)([\s\S]*?)(?:<\/link>)/i.exec(item)?.[1] ?? '');
+    const fecha = aIso(
+      /(?:<valueDate>|<pubDate>)([\s\S]*?)(?:<\/valueDate>|<\/pubDate>)/i.exec(item)?.[1] ?? '',
+    );
+    if (!titulo) continue;
+    salida.push({ fuente, titulo, resumen, url: link, fecha });
+  }
+  return salida;
+}
+
+/** WordPress REST: `[{date, link, title:{rendered}, excerpt:{rendered}}]`. */
+export function parsearWp(json: string, fuente: string): Novedad[] {
+  let filas: unknown;
+  try {
+    filas = JSON.parse(json);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(filas)) return [];
+  const salida: Novedad[] = [];
+  for (const f of filas) {
+    const x = f as { date?: string; link?: string; title?: { rendered?: string }; excerpt?: { rendered?: string } };
+    const titulo = limpiarHtml(x.title?.rendered ?? '');
+    if (!titulo) continue;
+    salida.push({
+      fuente,
+      titulo,
+      resumen: limpiarHtml(x.excerpt?.rendered ?? ''),
+      url: x.link ?? '',
+      fecha: aIso(x.date),
+    });
+  }
+  return salida;
+}
+
+/**
+ * gob.mx (SAT): el listado llega dentro de un script como HTML escapado
+ * (`\\"` y `\\/`). Se desescapa y se leen `<time datetime>` + `<h2>` + enlace.
+ */
+export function parsearGobMx(html: string, fuente: string): Novedad[] {
+  const plano = html.replace(/\\"/g, '"').replace(/\\\//g, '/');
+  const salida: Novedad[] = [];
+  const re =
+    /<time\s+datetime="([^"]+)"[\s\S]{0,400}?<h2>([\s\S]*?)<\/h2>[\s\S]{0,400}?<a[^>]+href="([^"]+)"/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(plano)) !== null) {
+    const titulo = limpiarHtml(m[2] ?? '');
+    if (!titulo) continue;
+    const link = m[3]!.startsWith('http') ? m[3]! : `https://www.gob.mx${m[3]!}`;
+    salida.push({ fuente, titulo, resumen: '', url: link, fecha: aIso(m[1]) });
+  }
+  return salida;
+}
+
+/** HTML genérico: artículos con h2/h3 y su enlace. Devuelve [] si no hay listado. */
+export function parsearHtml(html: string, fuente: string): Novedad[] {
+  const salida: Novedad[] = [];
+  const re = /<article\b[\s\S]*?<h[23][^>]*>([\s\S]*?)<\/h[23]>[\s\S]*?<a[^>]+href="([^"]+)"/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const titulo = limpiarHtml(m[1] ?? '');
+    if (!titulo) continue;
+    salida.push({ fuente, titulo, resumen: '', url: m[2]!, fecha: null });
+  }
+  return salida;
+}
+
+export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string): Novedad[] {
+  switch (tipo) {
+    case 'rss':
+      return parsearRss(cuerpo, fuente);
+    case 'wp':
+      return parsearWp(cuerpo, fuente);
+    case 'gobmx':
+      return parsearGobMx(cuerpo, fuente);
+    case 'html':
+      return parsearHtml(cuerpo, fuente);
+  }
+}
+
+const SENALES_FISCALES =
+  /(impuesto|tribut|fiscal|factur|cfdi|constancia|homoclave|\brfc\b|regimen|declara|retenci|plazo|providencia|gaceta|resoluci|decreto|\bley\b|\btasa\b|contribuyente|\brif\b|\bruc\b|itbms|seniat|\bdgi\b|exoner|arancel|aduan|comprobante|sat\b)/i;
+
+/** ¿La novedad habla de algo fiscal/normativo, o es una nota de oficina móvil? */
+export function esRelevante(n: Novedad): boolean {
+  return SENALES_FISCALES.test(norm(`${n.titulo} ${n.resumen}`));
+}
+
+export function dominioPermitido(url: string, dominios: string[]): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return dominios.some((d) => host === d.toLowerCase() || host.endsWith(`.${d.toLowerCase()}`));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * El dato que propone el modelo tiene que estar en la novedad: o una cifra, o
+ * dos palabras significativas seguidas. Sin esto, un «plazo de 30 días» inventado
+ * pasaría como verdad.
+ */
+export function datoVieneDeLaNovedad(dato: string, novedad: Novedad): boolean {
+  const texto = norm(`${novedad.titulo} ${novedad.resumen}`);
+  const d = norm(dato);
+  if (d.length < 6) return false;
+  const cifras = d.match(/\d+([.,]\d+)?/g) ?? [];
+  if (cifras.some((c) => texto.includes(c))) return true;
+  const palabras = d.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+  if (palabras.length < 2) return false;
+  const presentes = palabras.filter((w) => texto.includes(w)).length;
+  return presentes / palabras.length >= 0.6;
+}
+
+/**
+ * Páginas que podrían verse afectadas por la novedad.
+ *
+ * Se compara la CONSULTA PRINCIPAL de cada página con el texto de la novedad:
+ * la proporción de palabras de la consulta que aparecen en la noticia, con al
+ * menos dos coincidencias y consultas de dos o más palabras. Una consulta de una
+ * sola palabra («sat») coincide con todo y no identifica ningún artículo.
+ */
+export function paginasCandidatas(
+  novedad: Novedad,
+  perfiles: PerfilUrl[],
+  max = 3,
+): Array<{ perfil: PerfilUrl; ratio: number; hits: number }> {
+  const noticias = new Set(tokens(`${novedad.titulo} ${novedad.resumen}`));
+  return perfiles
+    .filter((p) => p.programa === 'IE')
+    .filter((p) => (p.tipo ?? 'ARTICLE') === 'ARTICLE' || p.tipo === 'TOOL')
+    .map((perfil) => {
+      const ordenadas = [...perfil.consultas].sort((a, b) => b.impressions - a.impressions);
+      let mejor = { ratio: 0, hits: 0 };
+      for (const c of ordenadas.slice(0, 6)) {
+        const qt = [...new Set(tokens(c.query))];
+        if (qt.length < 2) continue;
+        const hits = qt.filter((w) => noticias.has(w)).length;
+        const ratio = hits / qt.length;
+        if (ratio > mejor.ratio || (ratio === mejor.ratio && hits > mejor.hits)) mejor = { ratio, hits };
+      }
+      // El slug es la otra pista: una noticia sobre «constancia de situación
+      // fiscal» debe alcanzar a la página aunque sus consultas se llamen distinto.
+      const slugTokens = [...new Set(tokens(normalizarUrl(perfil.url).replace(/^https?:\/\/[^/]+/, '').replace(/-/g, ' ')))];
+      const hitsSlug = slugTokens.filter((w) => noticias.has(w)).length;
+      const ratioSlug = slugTokens.length > 0 ? hitsSlug / slugTokens.length : 0;
+      if (hitsSlug >= 2 && ratioSlug >= 0.5 && ratioSlug > mejor.ratio) mejor = { ratio: ratioSlug, hits: hitsSlug };
+      return { perfil, ...mejor };
+    })
+    .filter((x) => x.ratio >= 0.6 && x.hits >= 2)
+    .sort((a, b) => b.ratio - a.ratio || b.hits - a.hits)
+    .slice(0, max);
+}
+
+export function leerCache(ruta: string): CacheNovedades {
+  try {
+    const j = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<CacheNovedades>;
+    return { vistos: j.vistos ?? {}, overrides: j.overrides ?? {} };
+  } catch {
+    return { vistos: {}, overrides: {} };
+  }
+}
+
+export function guardarCache(ruta: string, cache: CacheNovedades): void {
+  mkdirSync(dirname(ruta), { recursive: true });
+  const tmp = `${ruta}.tmp`;
+  writeFileSync(tmp, JSON.stringify(cache, null, 2), 'utf8');
+  renameSync(tmp, ruta);
+}
+
+const hash = (s: string): string => createHash('sha1').update(s).digest('hex').slice(0, 16);
+
+const diasDesde = (iso: string, hoy: Date): number =>
+  Math.floor((hoy.getTime() - new Date(iso).getTime()) / 86_400_000);
+
+const textoDelArticulo = (html: string): string => {
+  const sinScripts = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ');
+  const bloques = [...sinScripts.matchAll(/<h[123][^>]*>([\s\S]*?)<\/h[123]>|<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+    .map((m) => limpiarHtml(m[1] ?? m[2] ?? ''))
+    .filter((t) => t.length > 20);
+  return bloques.slice(0, 14).join('\n').slice(0, 2400);
+};
+
+export type OpcionesRadar = {
+  market: string;
+  perfiles: PerfilUrl[];
+  config: ConfigNovedades;
+  cachePath: string;
+  hoy: Date;
+  offline: boolean;
+  leerArticulo: (url: string) => Promise<string | null>;
+  evaluar: (o: { novedad: Novedad; paginas: PaginaCandidata[] }) => Promise<RespuestaNovedad>;
+  fetchImpl?: typeof fetch;
+  /** false = no escribir la caché (dry-run). */
+  guardar?: boolean;
+  log?: (m: string) => void;
+};
+
+/**
+ * Aplica al mercado lo que ya está confirmado y busca novedades nuevas.
+ * Devuelve las que quedaron como override; el ciclo las usa para decidir.
+ */
+export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar> {
+  const log = o.log ?? (() => {});
+  const uso = { entrada: 0, salida: 0, llamadas: 0 };
+  const vacio: ResultadoRadar = {
+    activo: o.config.activo,
+    motivo: o.config.motivo ?? '',
+    revisadas: 0,
+    candidatas: 0,
+    aplicadas: [],
+    descartadas: [],
+    uso,
+  };
+  if (!o.config.activo) return vacio;
+
+  const cache = leerCache(o.cachePath);
+  const ahoraIso = o.hoy.toISOString();
+  const aplicadas: Aplicada[] = [];
+  const descartadas: string[] = [];
+
+  const ponerOverride = (url: string, ov: OverrideExactitud): void => {
+    const perfil = o.perfiles.find((p) => normalizarUrl(p.url) === normalizarUrl(url));
+    if (!perfil) return;
+    perfil.override = ov;
+  };
+
+  // 1. Lo confirmado en días anteriores sigue vigente hasta que se intervenga.
+  for (const [url, ov] of Object.entries(cache.overrides)) {
+    const edad = diasDesde(ov.confirmadoEn, o.hoy);
+    if (!Number.isFinite(edad) || edad > DIAS_VIGENCIA_OVERRIDE) {
+      delete cache.overrides[url];
+      continue;
+    }
+    ponerOverride(ov.url, {
+      tipo: 'VERIFIED_ACCURACY_RISK',
+      fuenteOficial: ov.fuente,
+      datoIncorrecto: ov.dato,
+      cambioRequerido: ov.cambio,
+      confianza: 'alta',
+      aprobacionNecesaria: false,
+    });
+    aplicadas.push(ov);
+  }
+
+  if (o.offline) return { ...vacio, aplicadas, motivo: 'modo offline: no se consultan fuentes' };
+
+  // 2. Leer las fuentes del día (una petición por fuente).
+  const buscar = o.fetchImpl ?? fetch;
+  const leidas: Novedad[] = [];
+  let revisadas = 0;
+  for (const fuente of o.config.fuentes) {
+    try {
+      const res = await buscar(fuente.url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+          Accept: 'application/rss+xml, application/json, text/html;q=0.9',
+        },
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!res.ok) {
+        descartadas.push(`${fuente.nombre}: HTTP ${res.status}`);
+        continue;
+      }
+      const cuerpo = decodificar(await res.arrayBuffer(), res.headers.get('content-type'));
+      const items = parsearFuente(fuente.tipo, cuerpo, fuente.nombre);
+      revisadas += items.length;
+      log(`  novedades ${fuente.nombre}: ${items.length} titular(es)`);
+      leidas.push(...items);
+    } catch (e) {
+      descartadas.push(`${fuente.nombre}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  const maxDias = o.config.maxDias ?? 21;
+  const nuevas = leidas
+    .filter((n) => esRelevante(n))
+    .filter((n) => {
+      if (!n.fecha) return true;
+      const d = diasDesde(n.fecha, o.hoy);
+      return Number.isFinite(d) && d >= -1 && d <= maxDias;
+    })
+    .filter((n) => n.url !== '' && dominioPermitido(n.url, o.config.dominios))
+    .filter((n) => !cache.vistos[hash(n.url)])
+    .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''))
+    .slice(0, o.config.maxPorDia ?? 5);
+
+  const maxLlamadas = o.config.maxLlamadas ?? 3;
+  let llamadas = 0;
+
+  for (const novedad of nuevas) {
+    const clave = hash(novedad.url);
+    const cercanas = paginasCandidatas(novedad, o.perfiles);
+    if (cercanas.length === 0) {
+      cache.vistos[clave] = { fecha: ahoraIso, resultado: 'sin-pagina' };
+      descartadas.push(`«${novedad.titulo}»: no se vincula a ninguna página del blog`);
+      continue;
+    }
+    if (llamadas >= maxLlamadas) break;
+
+    const paginas: PaginaCandidata[] = [];
+    for (const { perfil } of cercanas) {
+      const html = await o.leerArticulo(perfil.url);
+      paginas.push({
+        url: perfil.url,
+        titulo: perfil.consultas[0]?.query ?? perfil.url,
+        extracto: html ? textoDelArticulo(html) : '(no se pudo leer el artículo)',
+      });
+    }
+
+    llamadas += 1;
+    let r: RespuestaNovedad;
+    try {
+      r = await o.evaluar({ novedad, paginas });
+    } catch (e) {
+      descartadas.push(`«${novedad.titulo}»: el modelo falló (${e instanceof Error ? e.message : String(e)})`);
+      continue;
+    }
+    if (r.usage) {
+      uso.entrada += r.usage.promptTokens ?? 0;
+      uso.salida += r.usage.completionTokens ?? 0;
+      uso.llamadas += 1;
+    }
+    if (!r.ok) {
+      descartadas.push(`«${novedad.titulo}»: ${r.error ?? 'sin respuesta'}`);
+      continue;
+    }
+
+    const pagina = r.pagina ? paginas.find((p) => normalizarUrl(p.url) === normalizarUrl(r.pagina!)) : undefined;
+    if (!pagina || r.confianza !== 'alta' || !datoVieneDeLaNovedad(r.dato, novedad)) {
+      cache.vistos[clave] = { fecha: ahoraIso, resultado: 'sin-efecto' };
+      descartadas.push(
+        `«${novedad.titulo}»: ${!pagina ? 'el modelo no señala una página' : r.confianza !== 'alta' ? `confianza ${r.confianza}` : 'el dato propuesto no aparece en la novedad'}`,
+      );
+      continue;
+    }
+
+    const ov: OverrideGuardado = {
+      url: normalizarUrl(pagina.url),
+      dato: r.dato,
+      cambio: r.cambio,
+      fuente: novedad.url,
+      fuenteNombre: novedad.fuente,
+      fechaNovedad: novedad.fecha,
+      confirmadoEn: ahoraIso,
+    };
+    cache.overrides[ov.url] = ov;
+    cache.vistos[clave] = { fecha: ahoraIso, resultado: 'override' };
+    ponerOverride(ov.url, {
+      tipo: 'VERIFIED_ACCURACY_RISK',
+      fuenteOficial: novedad.url,
+      datoIncorrecto: ov.dato,
+      cambioRequerido: ov.cambio,
+      confianza: 'alta',
+      aprobacionNecesaria: false,
+    });
+    aplicadas.push(ov);
+  }
+
+  if (o.guardar !== false) guardarCache(o.cachePath, cache);
+  return {
+    activo: true,
+    motivo: '',
+    revisadas,
+    candidatas: nuevas.length,
+    aplicadas,
+    descartadas,
+    uso,
+  };
+}

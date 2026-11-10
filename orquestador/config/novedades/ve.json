@@ -1,0 +1,9 @@
+{
+  "activo": false,
+  "motivo": "SENIAT responde 403 a cualquier cliente (curl y Chromium headless) y la Gaceta Oficial no expone un listado legible: sin fuente oficial verificable no se inventa una novedad. El mercado sigue trabajando con Search Console.",
+  "dominios": ["seniat.gob.ve", "www.seniat.gob.ve", "gacetaoficial.gob.ve", "www.gacetaoficial.gob.ve"],
+  "maxPorDia": 3,
+  "maxDias": 21,
+  "maxLlamadas": 2,
+  "fuentes": []
+}
