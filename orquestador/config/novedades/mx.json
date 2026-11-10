@@ -1,0 +1,11 @@
+{
+  "activo": true,
+  "dominios": ["dof.gob.mx", "www.dof.gob.mx", "gob.mx", "www.gob.mx", "sat.gob.mx", "www.sat.gob.mx"],
+  "maxPorDia": 5,
+  "maxDias": 21,
+  "maxLlamadas": 3,
+  "fuentes": [
+    { "nombre": "DOF — Sumario del día", "url": "https://dof.gob.mx/sumario.xml", "tipo": "rss" },
+    { "nombre": "SAT — Prensa y comunicados", "url": "https://www.gob.mx/sat/archivo/prensa", "tipo": "gobmx" }
+  ]
+}
