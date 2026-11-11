@@ -39,6 +39,7 @@ import { efectoDe } from '../src/pipeline/decidir.ts';
 import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
+import { avisoSinAccion, avisoTrabajo } from '../src/notify/aviso.ts';
 import { aplicarFormatoGuia } from '../src/drafts/paseFormato.ts';
 import { actualizarCuerpo } from '../src/drafts/actualizarCuerpo.ts';
 import { h1De } from '../src/editorial/auditoria.ts';
@@ -1732,25 +1733,24 @@ if (flag('dry-run') || !efecto.puedeArticulo) {
     log('Sin generación: el estado no autoriza brief ni artículo. Cero tokens consumidos.');
     const sugerencias = sugerenciasParaManana();
     await avisar(
-      [
-        `⏸️ ${marketId.toUpperCase()} · ${efecto.estado}`,
-        '',
-        efecto.motivo,
-        ...(efecto.url ? [`URL: ${efecto.url}`] : []),
-        `Consulta: «${elegida.c.query}» · embudo ${elegida.decision} · decisión final ${efecto.estado}`,
-        ...(sugerencias.length > 0 ? ['', 'Qué queda por hacer:', ...sugerencias] : []),
-        ...(radar && radar.aplicadas.length > 0
-          ? [
-              '',
-              'Novedades oficiales pendientes:',
-              ...radar.aplicadas.slice(0, 3).map((a) => `· ${a.url.replace('https://blog.alegra.com', '')} — ${a.dato} (${a.fuenteNombre})`),
-            ]
-          : radar?.activo && radar.revisadas > 0
-            ? ['', `Novedades: ${radar.revisadas} titulares revisados, ninguno contradice lo publicado.`]
-            : []),
-        '',
-        `Tokens: 0 · ${efecto.accion}`,
-      ].join(String.fromCharCode(10)),
+      avisoSinAccion({
+        mercado: marketId,
+        motivo: efecto.motivo,
+        url: efecto.url ?? null,
+        consulta: elegida.c.query,
+        embudo: elegida.decision,
+        pendientes: sugerencias,
+        novedades:
+          radar && radar.aplicadas.length > 0
+            ? radar.aplicadas.slice(0, 3).map((a) => `${a.url.replace('https://blog.alegra.com', '')} — ${a.dato} (${a.fuenteNombre})`)
+            : radar?.activo && radar.revisadas > 0
+              ? [`${radar.revisadas} titulares revisados, ninguno contradice lo publicado.`]
+              : [],
+        tokens: 0,
+        tarea: `${marketId}::sin-accion`,
+        cuando: new Date(),
+        pipeline: `pipeline IE ${marketId.toUpperCase()}`,
+      }),
     );
   }
   saveState(STATE_PATH, state);
@@ -2919,6 +2919,9 @@ if (!integridad.ok) {
 }
 type Pub = { ok: boolean; modo: string; postId?: number; link?: string; estado?: string; error?: string; mediaId?: number; slugCambiado?: boolean };
 let pub: Pub | null = null;
+// Lo que el aviso final necesita y se calcula dentro del bloque de publicación.
+let etiquetasAsignadas: number[] = [];
+let metaSeoOk: boolean | null = null;
 
 if (offline) {
   log('modo offline: no se publica');
@@ -2941,6 +2944,7 @@ if (offline) {
     ...(contenido.secondaryKeywords ?? []).slice(0, 2),
   ];
   const etiquetas: number[] = await asegurarEtiquetas(wpCfg, nombresEtiquetas);
+  etiquetasAsignadas = etiquetas;
   log(`etiquetas: ${etiquetas.length} · ${nombresEtiquetas.join(', ')}`);
 
   if (kind === 'nuevo') {
@@ -3105,11 +3109,13 @@ log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub
     log(meta.ok
       ? 'Rank Math: meta título, meta descripción y keyword foco guardados'
       : `Rank Math: NO se guardó — ${meta.error}`);
+    metaSeoOk = meta.ok;
   } else if (pub.ok) {
     // Sin id no hay Rank Math posible: el artículo se publica con el snippet por
     // defecto y en el editor los campos quedan vacíos (Panamá, CUFE, 6-nov).
     // Antes esto solo se veía abriendo la entrada; ahora se dice.
     log('Rank Math: NO se escribió — la publicación no devolvió el id de la entrada');
+    metaSeoOk = false;
     await avisar(
       [
         `⚠️ ${marketId.toUpperCase()} · publicado sin Rank Math`,
@@ -3160,24 +3166,69 @@ log('resumen de estado: ' + Object.entries(summary(state)).map(([k, v]) => `${k}
 log('');
 log('Escrituras en WordPress: ' + (pub ? (pub.ok ? `publicado (${pub.link ?? 'id ' + pub.postId})` : `NO publicado — ${pub.error}`) : 'ninguna'));
 
-await avisar([
-  `${evaluacion.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${job.status}`,
-  '',
-  `${contenido.title}`,
-  `Decisión: ${elegida.decision.toLowerCase()} · forma ${evaluacion.forma?.shape ?? 'n/d'}`,
-  `${evaluacion.tecnica.metrics.words} palabras · validación ${evaluacion.ok ? 'PASA' : 'FALLA'} · ${research.verified.length} fuente(s) oficial(es)${sinFuente ? ' — SIN VERIFICAR' : ''}`,
-  `Tokens: ${uso.entrada + uso.salida} (entrada ${uso.entrada} · salida ${uso.salida} · razonamiento ${uso.razonamiento})`,
-  `Funnel: ${elegida.funnel} · intentos: ${reparacion.intentos.length}`,
-  herramienta
-    ? `Lead magnet: ${herramienta.name}`
-    : 'Lead magnet: sugerido y pendiente de construir (alerta generada)',
-  '',
-  pub
-    ? (pub.ok
-        ? (pub.estado === 'draft'
-            ? `BORRADOR (no público): https://${market.host}/wp-admin/post.php?post=${pub.postId}&action=edit`
-            : `PUBLICADO: ${pub.link ?? `${baseUrl}${slug}/`}`)
-        : `Publicación falló: ${pub.error}`)
-    : 'Sin cambios en WordPress.',
-  `Propuesta: ${dir}`,
-].join('\n'));
+// El aviso final es la única superficie que se ve: dice qué se hizo, sobre qué
+// URL, con qué compuertas y qué quedó. Antes mezclaba «decisión», «funnel» y
+// «forma» en una línea y no había forma de saber si el cambio estaba en vivo.
+const resultadoPublicacion: 'publicado' | 'borrador' | 'sin-cambios' | 'fallo' = pub
+  ? pub.ok
+    ? pub.estado === 'draft'
+      ? 'borrador'
+      : 'publicado'
+    : 'fallo'
+  : 'sin-cambios';
+const perfilElegido = decision.url ? perfiles.find((p) => normalizarUrl(p.url) === normalizarUrl(decision.url as string)) : undefined;
+const seoChequeos = evaluacion.seo?.chequeos ?? [];
+const compuertasCriticas = [
+  evaluacion.integridad.ok,
+  evaluacion.errores.length === 0,
+  evaluacion.completitud.aprobado,
+  (evaluacion.seo?.porcentaje ?? 100) >= 70,
+  research.verified.length > 0,
+];
+const compuertasImportantes = [...seoChequeos.map((c) => c.ok), evaluacion.avisos.length === 0];
+const categorias = categoriaPara(marketId, elegida.c.query);
+
+await avisar(
+  avisoTrabajo({
+    mercado: marketId,
+    resultado: resultadoPublicacion,
+    esNuevo: kind === 'nuevo',
+    titulo: contenido.title,
+    slug,
+    url: pub?.ok ? (pub.link ?? `${baseUrl}${slug}/`) : (decision.url ?? null),
+    editUrl: pub?.postId ? `https://${market.host}/wp-admin/post.php?post=${pub.postId}&action=edit` : null,
+    alcance,
+    cambio: cambioMinimo,
+    porque: {
+      cola: [elegida.funnel, kind === 'nuevo' ? 'artículo nuevo' : 'actualización', elegida.decision].filter(Boolean).join(' · '),
+      consulta: elegida.c.query,
+      impresiones: elegida.c.impressions ?? 0,
+      ctr: elegida.c.ctr ?? 0,
+      posicion: elegida.c.position ?? 0,
+      potencial: perfilElegido ? potencialDePagina(perfilElegido) : (elegida.c.impressions ?? 0),
+      motivo: elegida.motivo ?? '',
+    },
+    calidad: {
+      criticos: { pasan: compuertasCriticas.filter(Boolean).length, total: compuertasCriticas.length },
+      importantes: { pasan: compuertasImportantes.filter(Boolean).length, total: compuertasImportantes.length },
+      seo: evaluacion.seo?.total ?? null,
+      aeo: evaluacion.aeo?.aeoStructural ?? null,
+      palabras: evaluacion.tecnica.metrics.words,
+      faqs: evaluacion.forma?.metrics.faqs ?? 0,
+    },
+    fuentes: [...new Set(research.verified.map((f) => f.institution).filter(Boolean))],
+    rankMath: {
+      escrito: metaSeoOk === true,
+      titulo: contenido.title,
+      descripcion: contenido.metaDescription,
+      keyword: contenido.primaryKeyword,
+    },
+    etiquetas: etiquetasAsignadas,
+    categoria: categorias.length > 0 ? `id ${categorias.join(', ')}` : null,
+    error: pub?.error ?? null,
+    tokens: uso,
+    tarea: job.id,
+    cuando: new Date(),
+    pipeline: `pipeline IE ${marketId.toUpperCase()}`,
+  }),
+);
