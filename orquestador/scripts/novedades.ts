@@ -34,7 +34,7 @@ import {
   type Novedad,
   type PaginaCandidata,
 } from '../src/jobs/novedades.ts';
-import { evaluarNovedad } from '../src/llm/novedad.ts';
+import { evaluarNovedad, proponerArticuloNuevo } from '../src/llm/novedad.ts';
 import { llmConfigFromEnv } from '../src/llm/client.ts';
 
 loadEnv();
@@ -161,6 +161,7 @@ const r = await aplicarNovedades({
   offline: false,
   leerArticulo,
   evaluar: ({ novedad, paginas }) => evaluarNovedad(llm, novedad, paginas),
+  proponer: (novedad) => proponerArticuloNuevo(llm, novedad),
   guardar: !dryRun,
   log: (m) => console.log(m),
 });
@@ -171,6 +172,11 @@ for (const a of r.aplicadas) {
   console.log(`    dato: ${a.dato}`);
   console.log(`    cambio: ${a.cambio}`);
   console.log(`    fuente: ${a.fuenteNombre} · ${a.fuente}`);
+}
+for (const c of r.creaciones) {
+  console.log(`  ✎ artículo nuevo: «${c.consulta}»`);
+  console.log(`    por qué: ${c.motivo}`);
+  console.log(`    fuente: ${c.fuenteNombre} · ${c.fuente}`);
 }
 for (const d of r.descartadas.slice(0, 10)) console.log(`  · descartada: ${d}`);
 if (r.uso.llamadas > 0) console.log(`modelo: ${r.uso.llamadas} llamada(s) · ${r.uso.entrada + r.uso.salida} tokens`);

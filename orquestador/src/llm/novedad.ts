@@ -107,3 +107,67 @@ export async function evaluarNovedad(
     usage: r.usage,
   };
 }
+
+// ── Propuesta de artículo nuevo (novedad sin cobertura) ─────────────────────
+
+export type PropuestaArticulo = {
+  ok: boolean;
+  consulta: string;
+  titulo: string;
+  motivo: string;
+  confianza: 'alta' | 'media' | 'baja';
+  usage?: { promptTokens?: number; completionTokens?: number; reasoningTokens?: number };
+  error?: string;
+};
+
+const SISTEMA_ARTICULO = `Eres el editor de un blog fiscal para dueños de negocio (Inteligencia Empresarial de Alegra).
+Recibes UNA novedad oficial que NO tiene ninguna página en el blog que la cubra.
+
+Tu tarea: decidir si justifica un artículo nuevo y, si sí, proponer el enfoque.
+
+Reglas:
+- Un artículo nuevo se justifica solo si hay un cambio normativo concreto que afecte a una pyme
+  (nuevas reglas de facturación, plazos, requisitos, tasas, trámites obligatorios).
+- Una nota de servicios, un evento, una oficina móvil o un sorteo NO justifican artículo: confianza "baja".
+- "consulta" es la frase que escribiría un dueño de negocio en Google: 3 a 8 palabras, sin
+  «artículo», sin «guía», sin la palabra «blog».
+- "titulo" es un título de trabajo, concreto y sin promesas vacías.
+- "motivo" explica en una línea qué cambió y a quién afecta.
+
+Devuelve SOLO este JSON:
+{"justifica": true|false, "consulta": "...", "titulo": "...", "motivo": "...", "confianza": "alta|media|baja"}`;
+
+export async function proponerArticuloNuevo(llm: LlmConfig, novedad: Novedad): Promise<PropuestaArticulo> {
+  const r = await complete(llm, {
+    system: SISTEMA_ARTICULO,
+    user: [
+      `NOVEDAD (${novedad.fuente}, ${novedad.fecha ?? 'sin fecha'})`,
+      `Título: ${novedad.titulo}`,
+      novedad.resumen ? `Resumen: ${novedad.resumen}` : '',
+      `URL: ${novedad.url}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    level: 'none',
+    json: true,
+    temperature: 0,
+    maxTokens: 500,
+  });
+  if (!r.ok) {
+    return { ok: false, consulta: '', titulo: '', motivo: '', confianza: 'baja', error: r.error };
+  }
+  const j = parsear(r.text);
+  if (!j) {
+    return { ok: false, consulta: '', titulo: '', motivo: '', confianza: 'baja', error: 'respuesta no JSON', usage: r.usage };
+  }
+  const conf = String(j.confianza ?? 'baja').toLowerCase();
+  const confianza: PropuestaArticulo['confianza'] = conf === 'alta' ? 'alta' : conf === 'media' ? 'media' : 'baja';
+  return {
+    ok: j.justifica === true,
+    consulta: typeof j.consulta === 'string' ? j.consulta.trim() : '',
+    titulo: typeof j.titulo === 'string' ? j.titulo.trim() : '',
+    motivo: typeof j.motivo === 'string' ? j.motivo.trim() : '',
+    confianza,
+    usage: r.usage,
+  };
+}
