@@ -59,8 +59,8 @@ import { UMBRAL_POTENCIAL, potencialClics } from '../src/jobs/decision.ts';
 import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '../src/jobs/restauracion.ts';
 import { buscarRota } from '../src/jobs/urlsRojas.ts';
 import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
-import { aplicarNovedades, type ConfigNovedades, type ResultadoRadar } from '../src/jobs/novedades.ts';
-import { evaluarNovedad } from '../src/llm/novedad.ts';
+import { aplicarNovedades, consumirCreacion, type ConfigNovedades, type CreacionNovedad, type ResultadoRadar } from '../src/jobs/novedades.ts';
+import { evaluarNovedad, proponerArticuloNuevo } from '../src/llm/novedad.ts';
 import { MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
 import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
@@ -1295,15 +1295,19 @@ if ((process.env.EDITORIAL_NOVEDADES ?? '1') !== '0' && existsSync(rutaNovedades
         }
       },
       evaluar: ({ novedad, paginas }) => evaluarNovedad(cfgLlm, novedad, paginas),
+      proponer: (novedad) => proponerArticuloNuevo(cfgLlm, novedad),
       log: (m) => log(m),
     });
     log(
       radar.activo
-        ? `novedades: ${radar.revisadas} titulares · ${radar.candidatas} candidata(s) · ${radar.aplicadas.length} dato(s) por corregir`
+        ? `novedades: ${radar.revisadas} titulares · ${radar.candidatas} candidata(s) · ${radar.aplicadas.length} dato(s) por corregir · ${radar.creaciones.length} artículo(s) nuevo(s)`
         : `novedades: inactivo (${radar.motivo})`,
     );
     for (const a of radar.aplicadas) {
       log(`  ⚑ ${a.url.replace('https://blog.alegra.com', '')} — ${a.dato}`);
+    }
+    for (const c of radar.creaciones) {
+      log(`  ✎ ${c.consulta} (${c.fuenteNombre})`);
     }
   } catch (e) {
     log(`novedades: no se pudo correr (${e instanceof Error ? e.message : String(e)}) — el ciclo continúa`);
@@ -1489,6 +1493,38 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
         revisionDias: 90,
       },
     };
+  }
+}
+
+// Una novedad oficial sin cobertura es un hueco con fuente: no espera a que
+// Search Console muestre demanda. Se escribe el artículo nuevo con esa fuente
+// obligatoria y el aviso dice de dónde salió el tema.
+let creacionNovedad: CreacionNovedad | null = null;
+if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
+  const nueva = (radar?.creaciones ?? []).find((c) => !c.usado) ?? null;
+  if (nueva) {
+    creacionNovedad = nueva;
+    elegida = {
+      ...elegida,
+      c: { ...elegida.c, query: nueva.consulta },
+      best: undefined,
+      motivo: nueva.motivo,
+      decision: 'CREAR_CON_ACTIVO',
+    } as unknown as typeof elegida;
+    decision = {
+      estado: 'CREATE_CANDIDATE',
+      motivo: `novedad oficial sin cobertura: «${nueva.consulta}» (${nueva.fuenteNombre})`,
+      hipotesis: {
+        problema: `ninguna pieza responde a «${nueva.consulta}» y la autoridad publicó un cambio concreto`,
+        consulta: nueva.consulta,
+        cambioMinimo: `crear un artículo que responda a «${nueva.consulta}» con la fuente oficial (${nueva.fuenteNombre}) y el dato en el primer bloque`,
+        porQue: nueva.motivo,
+        noTocar: ['URL de las entradas existentes'],
+        kpi: 'impresiones y clics de la URL nueva a 90 días',
+        revisionDias: 90,
+      },
+    };
+    log(`  hueco por novedad: «${nueva.consulta}» — ${nueva.motivo}`);
   }
 }
 
@@ -1774,6 +1810,16 @@ let job: Job = previo
 state.jobs[job.id] = job;
 saveState(STATE_PATH, state);
 
+// El hueco por novedad se consume al abrir el trabajo: no debe volver a proponerse
+// mañana ni competir con el reintento de este mismo job (que ya tiene su id).
+if (creacionNovedad) {
+  try {
+    consumirCreacion(join(ROOT, 'data', 'estado', 'novedades', `${marketId}.json`), creacionNovedad.consulta);
+    log(`  novedad consumida: «${creacionNovedad.consulta}»`);
+  } catch {
+    /* si no se puede marcar, el job ya tiene su id y no se duplica */
+  }
+}
 // Qué trabajo era: sin esto el aviso decía «falló en contenido» y no había
 // forma de saber sobre qué consulta ni sobre qué URL.
 const contextoDelTrabajo = (): string[] => {
@@ -1820,6 +1866,25 @@ const research = offline
       limits: ['fuente verificada en la corrida real; no se volvió a comprobar en modo offline'],
     }
   : await researchOfficial(join(ROOT, 'config', 'official-sources'), marketId, elegida.c.query);
+
+// La novedad que abrió el tema entra como fuente obligatoria: el artículo no se
+// escribe «de memoria», cita el documento que lo motivó. Se marca no verificable
+// cuando el portal bloquea la comprobación automática (SENIAT).
+if (creacionNovedad) {
+  const fuenteNovedad = {
+    id: `novedad-${normalizarUrl(creacionNovedad.fuente).slice(-24)}`,
+    title: creacionNovedad.titulo,
+    institution: creacionNovedad.fuenteNombre,
+    url: creacionNovedad.fuente,
+    covers: [creacionNovedad.consulta],
+    ...(creacionNovedad.fechaNovedad ? { publishedAt: creacionNovedad.fechaNovedad } : {}),
+    noVerificable: true,
+  };
+  research.sources.unshift(fuenteNovedad as never);
+  research.verified.unshift(fuenteNovedad as never);
+  research.ok = true;
+  log(`  fuente de la novedad: ${creacionNovedad.fuenteNombre} — ${creacionNovedad.fuente}`);
+}
 if (!research.ok) {
   if (market.sourcePolicy === 'con-aviso') {
     // El portal oficial es inalcanzable desde el servidor. No se simula la

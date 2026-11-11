@@ -83,9 +83,26 @@ export type OverrideGuardado = {
   confirmadoEn: string;
 };
 
+/**
+ * Novedad oficial que no tiene ninguna página que la cubra: no hay nada que
+ * corregir, hay que escribir. Es el hueco editorial con fuente, sin esperar a
+ * que Search Console muestre demanda.
+ */
+export type CreacionNovedad = {
+  consulta: string;
+  titulo: string;
+  motivo: string;
+  fuente: string;
+  fuenteNombre: string;
+  fechaNovedad: string | null;
+  confirmadoEn: string;
+  usado?: boolean;
+};
+
 export type CacheNovedades = {
-  vistos: Record<string, { fecha: string; resultado: 'override' | 'sin-efecto' | 'sin-pagina' }>;
+  vistos: Record<string, { fecha: string; resultado: 'override' | 'creacion' | 'sin-efecto' | 'sin-pagina' }>;
   overrides: Record<string, OverrideGuardado>;
+  creaciones: Record<string, CreacionNovedad>;
 };
 
 /**
@@ -136,6 +153,8 @@ export type ResultadoRadar = {
   revisadas: number;
   candidatas: number;
   aplicadas: Aplicada[];
+  /** Huecos editoriales con fuente: no hay página que cubra la novedad. */
+  creaciones: CreacionNovedad[];
   descartadas: string[];
   uso: { entrada: number; salida: number; llamadas: number };
 };
@@ -202,13 +221,19 @@ export function parsearRss(xml: string, fuente: string): Novedad[] {
   const salida: Novedad[] = [];
   const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
   for (const item of items) {
-    const titulo = limpiarHtml(/(?:<title>)([\s\S]*?)(?:<\/title>)/i.exec(item)?.[1] ?? '');
+    const tituloCrudo = limpiarHtml(/(?:<title>)([\s\S]*?)(?:<\/title>)/i.exec(item)?.[1] ?? '');
     const resumen = limpiarHtml(/(?:<description>)([\s\S]*?)(?:<\/description>)/i.exec(item)?.[1] ?? '');
     const link = limpiarHtml(/(?:<link>)([\s\S]*?)(?:<\/link>)/i.exec(item)?.[1] ?? '');
     const fecha = aIso(
       /(?:<valueDate>|<pubDate>)([\s\S]*?)(?:<\/valueDate>|<\/pubDate>)/i.exec(item)?.[1] ?? '',
     );
-    if (!titulo) continue;
+    if (!tituloCrudo) continue;
+    // En el sumario del DOF el <title> es solo la dependencia («SECRETARIA DE
+    // MARINA») y el título real de la nota vive en la descripción. Sin esto, el
+    // filtro lee «ley» o «concesión» de un addendum y propone artículos que no
+    // existen.
+    const esDependencia = /^[A-ZÁÉÍÓÚÑ0-9 ,.()-]{8,}$/.test(tituloCrudo);
+    const titulo = esDependencia && resumen ? resumen.slice(0, 200) : tituloCrudo;
     salida.push({ fuente, titulo, resumen, url: link, fecha });
   }
   return salida;
@@ -284,12 +309,48 @@ export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string):
   }
 }
 
+// Señales de que la nota le importa a una pyme: impuestos, facturación, trámites
+// fiscales, contabilidad o nómina. «Ley», «decreto», «resolución» y «plazo» NO
+// cuentan por sí solos: con ellos entraban convenios marítimos y circulares de
+// compras, y el radar gastaba el modelo en notas que no tocan al blog.
 const SENALES_FISCALES =
-  /(impuesto|tribut|fiscal|factur|cfdi|constancia|homoclave|\brfc\b|regimen|declara|retenci|plazo|providencia|gaceta|resoluci|decreto|\bley\b|\btasa\b|contribuyente|\brif\b|\bruc\b|itbms|seniat|\bdgi\b|exoner|arancel|aduan|comprobante|sat\b)/i;
+  /(impuesto|tribut|fiscal|factur|cfdi|constancia|homoclave|\brfc\b|regimen|declaraci|retenci|\biva\b|\bisr\b|contribuyente|\bsat\b|\bdgi\b|itbms|seniat|\brif\b|\bruc\b|comprobante|contabilidad|n[oó]mina|comercio exterior|aduan|arancel|exoner)/i;
 
 /** ¿La novedad habla de algo fiscal/normativo, o es una nota de oficina móvil? */
 export function esRelevante(n: Novedad): boolean {
   return SENALES_FISCALES.test(norm(`${n.titulo} ${n.resumen}`));
+}
+
+const RE_NORMATIVO =
+  /(providencia|resoluci[oó]n|decreto|reforma|nuev[oa]s? (normas?|reglas?|requisitos|plazos?|tasas?)|deroga|obligatori|entra en vigencia|gaceta|\bdof\b|\bley\b|reglamento|c[oó]digo fiscal|tasa de|porcentaje|plazo de|a partir del)/i;
+const RE_SERVICIO =
+  /(oficina m[oó]vil|sorteo|invita a|recorridos?|conferencia|entrevista|discurso|convenio|feria|jornada|webinar|capacitaci[oó]n|premio|reconocimiento|felicita|celebra)/i;
+// Publicaciones periódicas (tipo de cambio, TIIE, UDIS, recaudación): son datos
+// del día, no una norma. Con «tasa de» en la lista de señales, la nota diaria del
+// Banxico se colaba como cambio normativo y proponía un artículo.
+const RE_RUTINA =
+  /(tipo de cambio|tiie|tasa de inter[eé]s interbancaria|valor de las udis|\budis\b|inflaci[oó]n|recaudaci[oó]n|indicadores?|estad[ií]sticas?|precio del d[oó]lar|salario m[ií]nimo vigente|d[ií]as inh[aá]biles|presupuesto general)/i;
+
+/**
+ * ¿Es un cambio de fondo y no una nota de servicios? Solo un cambio normativo
+ * justifica abrir un artículo nuevo sin demanda medida; «el SAT llevará servicios
+ * a 24 estados» no.
+ */
+export function esCambioNormativo(n: Novedad): boolean {
+  const t = norm(`${n.titulo} ${n.resumen}`);
+  if (RE_SERVICIO.test(t) || RE_RUTINA.test(t)) return false;
+  return RE_NORMATIVO.test(t);
+}
+
+/** Marca una propuesta de artículo como ya usada, para no repetirla cada día. */
+export function consumirCreacion(ruta: string, consulta: string): void {
+  const cache = leerCache(ruta);
+  const clave = Object.keys(cache.creaciones).find(
+    (k) => norm(cache.creaciones[k]!.consulta) === norm(consulta),
+  );
+  if (!clave) return;
+  cache.creaciones[clave] = { ...cache.creaciones[clave]!, usado: true };
+  guardarCache(ruta, cache);
 }
 
 export function dominioPermitido(url: string, dominios: string[]): boolean {
@@ -374,9 +435,9 @@ export function fraseEstaEnElArticulo(frase: string, extracto: string): boolean 
 export function leerCache(ruta: string): CacheNovedades {
   try {
     const j = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<CacheNovedades>;
-    return { vistos: j.vistos ?? {}, overrides: j.overrides ?? {} };
+    return { vistos: j.vistos ?? {}, overrides: j.overrides ?? {}, creaciones: j.creaciones ?? {} };
   } catch {
-    return { vistos: {}, overrides: {} };
+    return { vistos: {}, overrides: {}, creaciones: {} };
   }
 }
 
@@ -409,6 +470,16 @@ export type OpcionesRadar = {
   offline: boolean;
   leerArticulo: (url: string) => Promise<string | null>;
   evaluar: (o: { novedad: Novedad; paginas: PaginaCandidata[] }) => Promise<RespuestaNovedad>;
+  /** Propone el artículo nuevo cuando no hay página que cubra el cambio. */
+  proponer?: (novedad: Novedad) => Promise<{
+    ok: boolean;
+    consulta: string;
+    titulo: string;
+    motivo: string;
+    confianza: 'alta' | 'media' | 'baja';
+    usage?: { promptTokens?: number; completionTokens?: number; reasoningTokens?: number };
+    error?: string;
+  }>;
   /** Archivo JSONL con novedades puestas a mano (canal de Venezuela). */
   manualPath?: string;
   fetchImpl?: typeof fetch;
@@ -430,6 +501,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     revisadas: 0,
     candidatas: 0,
     aplicadas: [],
+    creaciones: [],
     descartadas: [],
     uso,
   };
@@ -438,6 +510,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   const cache = leerCache(o.cachePath);
   const ahoraIso = o.hoy.toISOString();
   const aplicadas: Aplicada[] = [];
+  const creaciones: CreacionNovedad[] = [];
   const descartadas: string[] = [];
 
   const ponerOverride = (url: string, ov: OverrideExactitud): void => {
@@ -464,7 +537,17 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     aplicadas.push(ov);
   }
 
-  if (o.offline) return { ...vacio, aplicadas, motivo: 'modo offline: no se consultan fuentes' };
+  // 1.b Propuestas de artículo confirmadas que aún no se han usado.
+  for (const [clave, c] of Object.entries(cache.creaciones)) {
+    const edad = diasDesde(c.confirmadoEn, o.hoy);
+    if (!Number.isFinite(edad) || edad > DIAS_VIGENCIA_OVERRIDE) {
+      delete cache.creaciones[clave];
+      continue;
+    }
+    if (!c.usado) creaciones.push(c);
+  }
+
+  if (o.offline) return { ...vacio, aplicadas, creaciones, motivo: 'modo offline: no se consultan fuentes' };
 
   // 2. Leer las fuentes del día (una petición por fuente).
   const buscar = o.fetchImpl ?? fetch;
@@ -522,8 +605,46 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     const clave = hash(novedad.url);
     const cercanas = paginasCandidatas(novedad, o.perfiles);
     if (cercanas.length === 0) {
-      cache.vistos[clave] = { fecha: ahoraIso, resultado: 'sin-pagina' };
-      descartadas.push(`«${novedad.titulo}»: no se vincula a ninguna página del blog`);
+      // Sin página que la cubra: si es un cambio normativo de fondo, es un
+      // hueco editorial con fuente y se propone artículo nuevo. Una nota de
+      // servicios se descarta sin gastar modelo.
+      if (o.proponer && llamadas < maxLlamadas && esCambioNormativo(novedad)) {
+        llamadas += 1;
+        try {
+          const p = await o.proponer(novedad);
+          if (p.usage) {
+            uso.entrada += p.usage.promptTokens ?? 0;
+            uso.salida += p.usage.completionTokens ?? 0;
+            uso.llamadas += 1;
+          }
+          if (p.ok && p.confianza === 'alta' && p.consulta.trim().length >= 8) {
+            const c: CreacionNovedad = {
+              consulta: p.consulta.trim(),
+              titulo: p.titulo.trim() || p.consulta.trim(),
+              motivo: p.motivo.trim() || novedad.titulo,
+              fuente: novedad.url,
+              fuenteNombre: novedad.fuente,
+              fechaNovedad: novedad.fecha,
+              confirmadoEn: ahoraIso,
+            };
+            cache.creaciones[clave] = c;
+            cache.vistos[clave] = { fecha: ahoraIso, resultado: 'creacion' };
+            creaciones.push(c);
+            log(`  ✎ artículo nuevo propuesto: «${c.consulta}»`);
+            continue;
+          }
+          descartadas.push(
+            `«${novedad.titulo}»: no justifica artículo nuevo (${p.ok ? p.confianza : (p.error ?? 'sin respuesta')})`,
+          );
+        } catch (e) {
+          descartadas.push(`«${novedad.titulo}»: el modelo falló (${e instanceof Error ? e.message : String(e)})`);
+        }
+      } else {
+        descartadas.push(
+          `«${novedad.titulo}»: sin página que la cubra${esCambioNormativo(novedad) ? ' (sin cupo para proponer hoy)' : ' y no es un cambio normativo'}`,
+        );
+      }
+      cache.vistos[clave] = cache.vistos[clave] ?? { fecha: ahoraIso, resultado: 'sin-pagina' };
       continue;
     }
     if (llamadas >= maxLlamadas) break;
@@ -604,6 +725,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     revisadas,
     candidatas: nuevas.length,
     aplicadas,
+    creaciones,
     descartadas,
     uso,
   };

@@ -13,9 +13,12 @@ import { join } from 'node:path';
 
 import {
   aplicarNovedades,
+  consumirCreacion,
   datoVieneDeLaNovedad,
   dominioPermitido,
+  esCambioNormativo,
   esRelevante,
+  fraseEstaEnElArticulo,
   leerManual,
   paginasCandidatas,
   parsearGobMx,
@@ -55,7 +58,8 @@ const perfil = (url: string, query: string): PerfilUrl => ({
 test('el RSS del DOF se lee con CDATA, entidades y fecha dd/mm/yyyy', () => {
   const items = parsearRss(RSS, 'DOF');
   assert.equal(items.length, 2);
-  assert.match(items[0]!.titulo, /HACIENDA/);
+  // El <title> del sumario es la dependencia; el título real está en la descripción.
+  assert.match(items[0]!.titulo, /Nuevos requisitos para la constancia/i);
   assert.match(items[0]!.resumen, /situación fiscal/);
   assert.equal(items[0]!.fecha, '2026-11-10');
   assert.equal(items[0]!.url, 'https://dof.gob.mx/nota_detalle.php?codigo=1&fecha=10/11/2026');
@@ -243,7 +247,136 @@ test('sin fuente legible el radar es inactivo y no toca nada', async () => {
   assert.equal(p.override, undefined);
 });
 
-// ── Canal manual (Venezuela) ────────────────────────────────────────────────
+// ── Artículo nuevo por novedad sin cobertura ────────────────────────────────
+
+const RSS_NORMATIVO = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<item>
+  <title>SECRETARIA DE HACIENDA Y CREDITO PUBLICO</title>
+  <link>https://dof.gob.mx/nota_detalle.php?codigo=9&amp;fecha=10/11/2026</link>
+  <description><![CDATA[Providencia: nuevas normas para la emisión de facturas electrónicas. Deroga el esquema anterior y fija un plazo de 90 días.]]></description>
+  <valueDate>10/11/2026</valueDate>
+</item>
+</channel></rss>`;
+
+test('solo un cambio normativo de fondo justifica artículo nuevo', () => {
+  const base = { fuente: 'DOF', url: 'https://dof.gob.mx/x', fecha: null, resumen: '' };
+  assert.equal(
+    esCambioNormativo({ ...base, titulo: 'Providencia: nuevas normas de facturación electrónica', resumen: 'Deroga el esquema anterior y fija un plazo de 90 días.' }),
+    true,
+  );
+  assert.equal(esCambioNormativo({ ...base, titulo: 'SAT llevará servicios gratuitos y sin cita a 24 estados' }), false);
+  assert.equal(esCambioNormativo({ ...base, titulo: 'Invita SAT al Sorteo El Buen Fin 2026' }), false);
+  assert.equal(
+    esCambioNormativo({
+      ...base,
+      titulo: 'ORGANISMOS AUTONOMOS BANCO DE MEXICO',
+      resumen: 'Tasa de interés interbancaria de equilibrio de fondeo a un día hábil bancario.',
+    }),
+    false,
+    'la publicación diaria del Banxico no es una norma',
+  );
+});
+
+test('la frase señalada tiene que estar literalmente en el artículo', () => {
+  const extracto = '<h2>Constancia</h2><p>El trámite tarda 15 días y se hace en línea.</p>';
+  assert.equal(fraseEstaEnElArticulo('El trámite tarda 15 días', extracto), true);
+  assert.equal(fraseEstaEnElArticulo('El trámite tarda 30 días', extracto), false);
+  assert.equal(fraseEstaEnElArticulo('corto', extracto), false);
+});
+
+test('sin página que la cubra, la novedad propone un artículo nuevo', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nov-'));
+  const p = perfil('https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/', 'constancia de situacion fiscal');
+  let propuestas = 0;
+  const r = await aplicarNovedades({
+    market: 'mx',
+    perfiles: [p],
+    config: { ...cfg, fuentes: [{ nombre: 'DOF', url: 'https://dof.gob.mx/sumario.xml', tipo: 'rss' }] },
+    cachePath: join(dir, 'novedades.json'),
+    hoy: new Date('2026-11-10T12:00:00Z'),
+    offline: false,
+    leerArticulo: async () => null,
+    evaluar: async () => respuesta({ pagina: null }),
+    proponer: async () => {
+      propuestas += 1;
+      return {
+        ok: true,
+        consulta: 'nuevas normas de facturacion electronica',
+        titulo: 'Qué cambia con las nuevas normas de facturación electrónica',
+        motivo: 'la autoridad derogó el esquema anterior y fijó 90 días',
+        confianza: 'alta',
+      };
+    },
+    fetchImpl: (async () => new Response(RSS_NORMATIVO, { status: 200 })) as unknown as typeof fetch,
+  });
+  assert.equal(propuestas, 1);
+  assert.equal(r.creaciones.length, 1);
+  assert.equal(r.creaciones[0]!.consulta, 'nuevas normas de facturacion electronica');
+  assert.match(r.creaciones[0]!.fuente, /dof\.gob\.mx/);
+
+  // Al día siguiente sigue disponible sin volver a preguntar.
+  let otraVez = 0;
+  const r2 = await aplicarNovedades({
+    market: 'mx',
+    perfiles: [p],
+    config: { ...cfg, fuentes: [{ nombre: 'DOF', url: 'https://dof.gob.mx/sumario.xml', tipo: 'rss' }] },
+    cachePath: join(dir, 'novedades.json'),
+    hoy: new Date('2026-11-11T12:00:00Z'),
+    offline: false,
+    leerArticulo: async () => null,
+    evaluar: async () => respuesta({ pagina: null }),
+    proponer: async () => {
+      otraVez += 1;
+      return { ok: false, consulta: '', titulo: '', motivo: '', confianza: 'baja' };
+    },
+    fetchImpl: (async () => new Response(RSS_NORMATIVO, { status: 200 })) as unknown as typeof fetch,
+  });
+  assert.equal(otraVez, 0, 'la noticia ya estaba vista');
+  assert.equal(r2.creaciones.length, 1, 'la propuesta sigue vigente');
+
+  // Consumida, deja de ofrecerse.
+  consumirCreacion(join(dir, 'novedades.json'), 'nuevas normas de facturacion electronica');
+  const r3 = await aplicarNovedades({
+    market: 'mx',
+    perfiles: [p],
+    config: { ...cfg, fuentes: [{ nombre: 'DOF', url: 'https://dof.gob.mx/sumario.xml', tipo: 'rss' }] },
+    cachePath: join(dir, 'novedades.json'),
+    hoy: new Date('2026-11-12T12:00:00Z'),
+    offline: false,
+    leerArticulo: async () => null,
+    evaluar: async () => respuesta({ pagina: null }),
+    fetchImpl: (async () => new Response(RSS_NORMATIVO, { status: 200 })) as unknown as typeof fetch,
+  });
+  assert.equal(r3.creaciones.length, 0);
+});
+
+test('una nota de servicios no gasta una propuesta de artículo', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nov-'));
+  const rss = RSS_NORMATIVO.replace(
+    'Providencia: nuevas normas para la emisión de facturas electrónicas. Deroga el esquema anterior y fija un plazo de 90 días.',
+    'El SAT llevará servicios gratuitos y sin cita a 24 estados durante noviembre.',
+  ).replace('SECRETARIA DE HACIENDA Y CREDITO PUBLICO', 'SAT llevará servicios gratuitos y sin cita');
+  const p = perfil('https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/', 'constancia de situacion fiscal');
+  let propuestas = 0;
+  const r = await aplicarNovedades({
+    market: 'mx',
+    perfiles: [p],
+    config: { ...cfg, fuentes: [{ nombre: 'SAT', url: 'https://www.gob.mx/sat/x', tipo: 'rss' }] },
+    cachePath: join(dir, 'novedades.json'),
+    hoy: new Date('2026-11-10T12:00:00Z'),
+    offline: false,
+    leerArticulo: async () => null,
+    evaluar: async () => respuesta({ pagina: null }),
+    proponer: async () => {
+      propuestas += 1;
+      return { ok: false, consulta: '', titulo: '', motivo: '', confianza: 'baja' };
+    },
+    fetchImpl: (async () => new Response(rss, { status: 200 })) as unknown as typeof fetch,
+  });
+  assert.equal(propuestas, 0);
+  assert.equal(r.creaciones.length, 0);
+});
 
 const MANUAL = `# una línea por novedad
 {"url":"https://www.gacetaoficial.gob.ve/gaceta/43484","texto":"Providencia SNAT/2026/00093: reforma del RIF en el SENIAT.\\nCambia el trámite de renovar el RIF y fija un plazo de 180 días para actualizar los datos."}
