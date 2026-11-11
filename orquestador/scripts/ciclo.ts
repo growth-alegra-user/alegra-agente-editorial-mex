@@ -20,7 +20,18 @@ import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { normalizarUrl } from '../src/core/urls.ts';
 import type { GscRow } from '../src/core/types.ts';
-import { keywordOverview, serpTop, type AhrefsKeyword } from '../src/connectors/ahrefs.ts';
+import { keywordOverview, lecturaDelSerp, serpTop, type AhrefsKeyword, type SerpItem } from '../src/connectors/ahrefs.ts';
+import {
+  cortar,
+  estimarUnidades,
+  guardarEstado,
+  leerEstado,
+  puedeGastar,
+  registrar,
+  resumenConsumo,
+  topeDesdeEntorno,
+  type EstadoAhrefs,
+} from '../src/connectors/ahrefs-presupuesto.ts';
 import {
   elegirTrabajoDelDia,
   elegirContinuo,
@@ -388,6 +399,22 @@ const volumenes = new Map<string, number | null>();
 // El volumen de Ahrefs se cobra por fila devuelta: lo pedido se guarda 24 h,
 // igual que el SERP. Reintentar el mismo día no vuelve a costar unidades.
 const CACHE_VOLUMEN = join(ROOT, 'data', 'cache', 'volumen');
+// Presupuesto de Ahrefs: la API REST no devuelve el coste real, así que se
+// estima (filas × 42) y se corta al llegar al tope del día o del mes.
+const AHREFS_ESTADO = join(ROOT, 'data', 'estado', 'ahrefs.json');
+const topeAhrefs = topeDesdeEntorno();
+let ahrefsEstado: EstadoAhrefs = leerEstado(AHREFS_ESTADO, now);
+// Consumo de ESTA corrida (el estado guarda el del día): el aviso no debe decir
+// «3 llamadas» cuando el ciclo hizo cero y las otras dos fueron de una prueba.
+let ahrefsCorrida = { llamadas: 0, filas: 0, unidades: 0 };
+const anotarAhrefs = (filas: number): void => {
+  ahrefsCorrida = {
+    llamadas: ahrefsCorrida.llamadas + 1,
+    filas: ahrefsCorrida.filas + filas,
+    unidades: ahrefsCorrida.unidades + estimarUnidades(filas),
+  };
+};
+
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
 } else {
@@ -400,10 +427,22 @@ if (offline) {
     `${marketId}-${createHash('sha1').update([...claves].sort().join('|')).digest('hex').slice(0, 16)}.json`,
   );
   const guardado = leerCacheFresca<{ at: number; rows: AhrefsKeyword[]; units?: number }>(archivoVolumen);
+  const permiso = guardado ? null : puedeGastar(ahrefsEstado, claves.length, now, topeAhrefs);
+  if (permiso && !permiso.permitido) {
+    ahrefsEstado = cortar(ahrefsEstado, `volumen: ${permiso.motivo}`, now);
+    log(`  AVISO: Ahrefs cortado por presupuesto (${permiso.motivo}) → se prioriza sin volumen`);
+  }
   const ah = guardado
     ? { ok: true as const, rows: guardado.rows, units: guardado.units ?? 0, origen: 'caché' as const }
-    : { ...(await keywordOverview(claves, marketId)), origen: 'Ahrefs' as const };
-  if (ah.ok && !guardado) guardarCache(archivoVolumen, { rows: ah.rows, units: ah.units ?? 0 });
+    : permiso && !permiso.permitido
+      ? { ok: false as const, rows: [] as AhrefsKeyword[], units: 0, error: permiso.motivo, origen: 'presupuesto' as const }
+      : { ...(await keywordOverview(claves, marketId)), origen: 'Ahrefs' as const };
+  if (ah.ok && !guardado) {
+    guardarCache(archivoVolumen, { rows: ah.rows, units: ah.units ?? 0 });
+    ahrefsEstado = registrar(ahrefsEstado, ah.rows.length || claves.length, now);
+    anotarAhrefs(ah.rows.length || claves.length);
+    guardarEstado(AHREFS_ESTADO, ahrefsEstado);
+  }
   if (ah.ok) {
     for (const r of ah.rows) volumenes.set(r.keyword.toLowerCase(), r.volume);
     const costo = ah.origen === 'caché' ? ' · de caché, 0 unidades' : ah.units && ah.units > 0 ? ` · ${ah.units} unidades` : '';
@@ -429,9 +468,21 @@ const serpDe = async (query: string): Promise<{ items: Array<{ url: string; posi
     if (Date.now() - guardado.at < TTL_SERP) return { items: guardado.items, origen: 'caché' };
   } catch { /* sin caché previa */ }
 
-  const ah = await serpTop(query, marketId);
+  const ah = await (async () => {
+    const permiso = puedeGastar(ahrefsEstado, 10, now, topeAhrefs);
+    if (!permiso.permitido) {
+      ahrefsEstado = cortar(ahrefsEstado, `serp «${query}»: ${permiso.motivo}`, now);
+      guardarEstado(AHREFS_ESTADO, ahrefsEstado);
+      log(`  AVISO: SERP de «${query}» omitido por presupuesto (${permiso.motivo})`);
+      return { ok: false as const, rows: [] as SerpItem[], units: 0, error: permiso.motivo };
+    }
+    return serpTop(query, marketId);
+  })();
   if (ah.ok && ah.rows.length > 0) {
     writeFileSync(archivo, JSON.stringify({ at: Date.now(), items: ah.rows }));
+    ahrefsEstado = registrar(ahrefsEstado, ah.rows.length, now);
+    anotarAhrefs(ah.rows.length);
+    guardarEstado(AHREFS_ESTADO, ahrefsEstado);
     return { items: ah.rows, origen: 'Ahrefs' };
   }
   // Sin SERP no se inventa posición: el inventario y Search Console siguen dando
@@ -444,10 +495,15 @@ const inventarioResponde = (query: string, umbral = 0.75): boolean =>
   inventario.some((i) => overlapRatio(query, i.title) >= umbral || overlapRatio(query, i.slug.replace(/-/g, ' ')) >= umbral);
 
 let serpsPagados = 0;
+// Lectura del SERP por consulta: si el resultado de arriba es navegacional o de
+// un dominio enorme, mejorar el título no recupera el clic.
+const lecturasSerp = new Map<string, string>();
 for (const c of candidatas) {
   const sinSerp = { items: [] as Array<{ url: string; position: number }>, origen: 'sin SERP' };
   const serp = inventarioResponde(c.query) ? sinSerp : await serpDe(c.query);
   if (serp.origen === 'Ahrefs') serpsPagados += 1;
+  const lectura = lecturaDelSerp(serp.items as SerpItem[]);
+  if (lectura) lecturasSerp.set(c.query, lectura);
   const volumen = volumenes.get(c.query.toLowerCase()) ?? null;
 
   const cov = checkCoverage({
@@ -480,6 +536,15 @@ for (const c of candidatas) {
 
 if (!offline) {
   log(`  consultas de pago: volumen en 1 llamada + ${serpsPagados} de SERP (de ${candidatas.length} candidatas)`);
+}
+if (ahrefsCorrida.llamadas > 0) {
+  log(`  esta corrida: ${ahrefsCorrida.llamadas} llamada(s) · ${ahrefsCorrida.filas} fila(s) · ≈${ahrefsCorrida.unidades.toLocaleString('es-MX')} unidades`);
+}
+log(`  ${resumenConsumo(ahrefsEstado, now, topeAhrefs)}`);
+for (const [consulta, lectura] of lecturasSerp) log(`  SERP «${consulta}»: ${lectura}`);
+if (ahrefsEstado.cortes.length > 0) {
+  const ultimo = ahrefsEstado.cortes.at(-1)!;
+  log(`  último corte de presupuesto: ${ultimo.motivo}`);
 }
 
 // Mezcla editorial 40/40/20 sobre lo ya producido para este mercado.
@@ -3206,7 +3271,7 @@ await avisar(
       ctr: elegida.c.ctr ?? 0,
       posicion: elegida.c.position ?? 0,
       potencial: perfilElegido ? potencialDePagina(perfilElegido) : (elegida.c.impressions ?? 0),
-      motivo: elegida.motivo ?? '',
+      motivo: [elegida.motivo ?? '', lecturasSerp.get(elegida.c.query) ?? ''].filter(Boolean).join(' · '),
     },
     calidad: {
       criticos: { pasan: compuertasCriticas.filter(Boolean).length, total: compuertasCriticas.length },
@@ -3217,6 +3282,10 @@ await avisar(
       faqs: evaluacion.forma?.metrics.faqs ?? 0,
     },
     fuentes: [...new Set(research.verified.map((f) => f.institution).filter(Boolean))],
+    datos:
+      ahrefsCorrida.llamadas > 0
+        ? `Ahrefs: ${ahrefsCorrida.llamadas} llamada(s) · ${ahrefsCorrida.filas} fila(s) · ≈${ahrefsCorrida.unidades.toLocaleString('es-MX')} unidades · hoy ${(ahrefsEstado.porDia[now.toISOString().slice(0, 10)]?.unidades ?? 0).toLocaleString('es-MX')}/${topeAhrefs.dia.toLocaleString('es-MX')}`
+        : null,
     rankMath: {
       escrito: metaSeoOk === true,
       titulo: contenido.title,

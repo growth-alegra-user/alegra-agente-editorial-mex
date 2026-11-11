@@ -53,6 +53,8 @@ export type DatosTrabajo = {
   porque: Porque;
   calidad: Calidad;
   fuentes: string[];
+  /** Consumo de proveedores de pago en esta corrida (Ahrefs), si hubo. */
+  datos?: string | null;
   rankMath: { escrito: boolean; titulo: string; descripcion: string; keyword: string };
   etiquetas: number[];
   categoria: string | null;
@@ -190,6 +192,7 @@ export function avisoTrabajo(d: DatosTrabajo): string {
 
   lineas.push('', lineaCambio(d));
   if (d.fuentes.length > 0) lineas.push(`Fuentes oficiales: ${d.fuentes.join(' · ')}`);
+  if (d.datos) lineas.push(`Datos de pago: ${d.datos}`);
   if (d.editUrl) lineas.push('', `Editar: ${d.editUrl}`);
   if (d.url && d.resultado === 'publicado') lineas.push(`URL pública: ${d.url}`);
 
