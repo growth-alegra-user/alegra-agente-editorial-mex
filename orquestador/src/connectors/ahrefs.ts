@@ -71,22 +71,69 @@ export async function keywordOverview(keywords: string[], marketId: string): Pro
   return { ok: true, rows, units: r.units };
 }
 
-/** Top de Google para una consulta, con posición y URL. */
-export async function serpTop(keyword: string, marketId: string, depth = 10): Promise<AhrefsResult<{ url: string; position: number }>> {
+/** Top de Google para una consulta, con posición, URL y contexto del resultado. */
+export type SerpItem = {
+  url: string;
+  position: number;
+  /** `organic`, `sitelink` o `question`: un sitelink sobre un portal oficial es navegacional. */
+  tipo: string | null;
+  /** Autoridad del dominio que rankea: marca cuánto cuesta desplazarlo. */
+  dr: number | null;
+};
+
+export async function serpTop(keyword: string, marketId: string, depth = 10): Promise<AhrefsResult<SerpItem>> {
   if (!ahrefsDisponible()) return { ok: false, rows: [], units: 0, error: 'sin token de Ahrefs' };
 
   const r = await pedir('serp-overview/serp-overview', {
     keyword,
     country: paisAhrefs(marketId),
-    select: 'position,url',
+    select: 'position,url,type,domain_rating',
     top_positions: String(depth),
   });
   if (!r.ok) return { ok: false, rows: [], units: 0, error: r.error };
 
   const lista = (r.cuerpo as { positions?: Array<Record<string, unknown>> }).positions ?? [];
-  const rows = lista
-    .map((s) => ({ url: String(s.url ?? ''), position: Number(s.position ?? 0) }))
+  const rows: SerpItem[] = lista
+    .map((s) => ({
+      url: String(s.url ?? ''),
+      position: Number(s.position ?? 0),
+      tipo: typeof s.type === 'string' ? s.type : null,
+      dr: typeof s.domain_rating === 'number' ? s.domain_rating : null,
+    }))
     .filter((s) => s.url.length > 0 && s.position > 0)
     .sort((a, b) => a.position - b.position);
   return { ok: true, rows, units: r.units };
+}
+
+/**
+ * Lectura editorial del SERP.
+ *
+ * Medido contra la API real: `type` llega **null** por REST (el MCP sí lo trae),
+ * así que la señal que queda es `domain_rating`, que sí viene. Si el top 5 está
+ * copado por dominios de autoridad, mejorar el título no mueve la aguja; la nota
+ * lo dice para que quien lea el aviso no espere milagros de un cambio de meta.
+ * Sin datos suficientes devuelve `null` y el ciclo decide como siempre.
+ */
+export function lecturaDelSerp(items: SerpItem[]): string | null {
+  if (items.length === 0) return null;
+  const host = (u: string): string => {
+    try {
+      return new URL(u).hostname;
+    } catch {
+      return u;
+    }
+  };
+  const organicos = items
+    .filter((i) => i.tipo !== 'sitelink' && i.dr !== null)
+    .sort((a, b) => a.position - b.position);
+  const fuertes = organicos.filter((i) => i.position <= 5 && (i.dr ?? 0) >= 80);
+  if (fuertes.length >= 2) {
+    const drs = fuertes.map((f) => f.dr as number);
+    const rango = Math.min(...drs) === Math.max(...drs) ? `DR ${drs[0]}` : `DR ${Math.min(...drs)}-${Math.max(...drs)}`;
+    return `SERP dominada por dominios de autoridad (${fuertes.length} en el top 5, ${rango})`;
+  }
+  const primero = organicos[0];
+  if (primero?.tipo === 'question') return `respuesta directa en la SERP (${host(primero.url)})`;
+  if (items.every((i) => i.tipo === 'sitelink')) return 'SERP sin resultados orgánicos: solo sitelinks';
+  return null;
 }
