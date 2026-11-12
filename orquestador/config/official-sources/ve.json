@@ -20,5 +20,62 @@
     "verifiedHttp": 200,
     "noVerificable": true,
     "notes": "Responde 200 hoy; si el portal empieza a rechazar al servidor se sigue citando el enlace declarando la limitación."
+  },
+  {
+    "id": "fccpv",
+    "title": "Federación de Colegios de Contadores Públicos de Venezuela — normas contables y libros",
+    "institution": "FCCPV",
+    "url": "https://fccpv.org/",
+    "covers": [
+      "libros contables",
+      "libro diario",
+      "libro mayor",
+      "libro de inventarios",
+      "libro de compras",
+      "libro de ventas",
+      "libros societarios",
+      "libros auxiliares",
+      "legalización de libros",
+      "cierre contable",
+      "normas contables",
+      "VEN-NIF",
+      "estados financieros",
+      "ajuste por inflación",
+      "contabilidad"
+    ],
+    "verifiedAt": "2026-11-12",
+    "verifiedHttp": 200,
+    "notes": "Portada y Biblioteca Virtual responden 200. No tiene sección de noticias (404 en /noticias, /comunicados y /prensa): sirve como fuente de normas y criterios, no como radar de novedades."
+  },
+  {
+    "id": "saren",
+    "title": "Servicio Autónomo de Registros y Notarías",
+    "institution": "SAREN",
+    "url": "https://www.saren.gob.ve/",
+    "covers": [
+      "registro mercantil",
+      "registro de comercio",
+      "sociedades mercantiles",
+      "documento constitutivo",
+      "estatutos sociales",
+      "actas de asamblea",
+      "objeto social",
+      "sucursales",
+      "libros societarios",
+      "notarías"
+    ],
+    "verifiedAt": "2026-11-12",
+    "verifiedHttp": 200,
+    "notes": "Responde 200. Trámites y requisitos del registro mercantil; verificar el procedimiento vigente en el portal antes de describirlo como obligación."
+  },
+  {
+    "id": "asamblea-nacional",
+    "title": "Asamblea Nacional de Venezuela — leyes sancionadas y noticias legislativas",
+    "institution": "Asamblea Nacional",
+    "url": "https://www.asambleanacional.gob.ve/noticias",
+    "covers": ["leyes", "código de comercio", "reforma legal", "ley sancionada", "normativa empresarial", "regulación"],
+    "verifiedAt": "2026-11-12",
+    "verifiedHttp": 200,
+    "notes": "Portada de noticias con fecha; las leyes sancionadas se publican el día de su aprobación, antes de salir en Gaceta Oficial."
   }
 ]

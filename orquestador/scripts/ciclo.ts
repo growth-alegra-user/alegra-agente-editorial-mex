@@ -3318,7 +3318,9 @@ if (offline) {
         ...(media.ok && media.id ? { mediaId: media.id } : {}),
         metaTitulo: contenido.title,
         metaDescripcion: contenido.metaDescription,
-        estado: flag('borrador') ? 'draft' : 'publish',
+        // Los primeros artículos nuevos de un mercado conviene revisarlos antes de
+        // publicarlos: `EDITORIAL_NUEVOS_BORRADOR=1` los deja como borrador.
+        estado: flag('borrador') || process.env.EDITORIAL_NUEVOS_BORRADOR === '1' ? 'draft' : 'publish',
         categorias: categoriaPara(marketId, elegida.c.query),
         etiquetas,
       },
