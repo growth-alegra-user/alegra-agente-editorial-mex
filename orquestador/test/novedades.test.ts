@@ -21,7 +21,9 @@ import {
   fraseEstaEnElArticulo,
   leerManual,
   paginasCandidatas,
+  parsearAsambleaVe,
   parsearDofDia,
+  parsearGacetaParlamentaria,
   parsearGobMx,
   parsearRss,
   type ConfigNovedades,
@@ -297,6 +299,28 @@ test('el sumario de un día anterior se lee con su título real', () => {
   assert.match(items[1]!.titulo, /Ley de Ingresos de la Federación para el Ejercicio Fiscal 2027/);
   assert.equal(items[1]!.url, 'https://dof.gob.mx/nota_detalle.php?codigo=5803341&fecha=10/11/2026');
   assert.equal(items[1]!.fecha, '2026-11-10');
+});
+
+test('la Gaceta Parlamentaria se lee por su índice y enlaza al ancla del día', () => {
+  const html = `<a class="Seccion" href="#Acuerdos">Acuerdos</a><ul><li>
+    <a class="Indice" href="#Acuerdo1"> De la junta directiva de la Comisión de Puntos Constitucionales, para informar sobre las iniciativas turnadas </a>
+  </li></ul><a class="Seccion" href="#Iniciativas">Iniciativas</a><ul><li>
+    <a class="Indice" href="#Iniciativa1"> Iniciativa con proyecto de decreto por el que se reforma la Ley del Impuesto sobre la Renta en materia de deducciones </a>
+  </li></ul>`;
+  const items = parsearGacetaParlamentaria(html, 'GP', '2026-11-11', 'https://gaceta.diputados.gob.mx/Gaceta/66/2026/nov/20261111.html');
+  assert.equal(items.length, 2);
+  assert.match(items[1]!.titulo, /Ley del Impuesto sobre la Renta/);
+  assert.equal(items[1]!.url, 'https://gaceta.diputados.gob.mx/Gaceta/66/2026/nov/20261111.html#Iniciativa1');
+  assert.equal(items[1]!.fecha, '2026-11-11');
+});
+
+test('las noticias de la Asamblea Nacional se leen con su fecha', () => {
+  const html = `<div><a href="https://www.asambleanacional.gob.ve/noticias/aprueban-ley-de-impuesto"><h3 class="uk-card-title"><b>Aprueban ley de impuesto a las grandes transacciones</b></h3></a>
+  <div><a href="https://www.asambleanacional.gob.ve/noticias/aprueban-ley-de-impuesto"><img src="x.jpg"></a><small>Fecha: 11/11/2026</small></div></div>`;
+  const items = parsearAsambleaVe(html, 'Asamblea Nacional');
+  assert.equal(items.length, 1);
+  assert.match(items[0]!.titulo, /impuesto a las grandes transacciones/);
+  assert.equal(items[0]!.fecha, '2026-11-11');
 });
 
 test('sin página que la cubra, la novedad propone un artículo nuevo', async () => {
