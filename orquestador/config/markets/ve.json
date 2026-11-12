@@ -42,8 +42,22 @@
     "Gaceta Oficial",
     "BCV",
     "INE",
-    "IVSS",
-    "Ministerio del Trabajo"
+    "FCCPV",
+    "SAREN"
+  ],
+  "temasExcluidos": {
+    "patron": "n[oó]mina|salario|sueldo|prestaciones sociales|liquidaci[oó]n laboral|vacaciones|aguinaldo|finiquito|horas extra|jornada laboral|trabajador|patron[oa]|ivss|seguro social|inces|lottt|relaci[oó]n laboral|contrato de trabajo|utilidades (laborales|a los trabajadores)",
+    "motivo": "Instrucción editorial del proyecto: nómina y gestión laboral fuera de alcance hasta autorización expresa. Se aplica a la creación, a la intervención y al radar."
+  },
+  "clustersPrioritarios": [
+    {
+      "nombre": "Indicadores financieros",
+      "nota": "Una sola URL propietaria por intención: «indicadores», «ratios» y «razones financieras» no son tres artículos. Las métricas hijas solo si la intención es autónoma."
+    },
+    {
+      "nombre": "Libros contables empresariales",
+      "nota": "Guía matriz de libros + Diario/Mayor/Inventarios; no crear una URL por libro sin intención distinta demostrada. Diferenciar libro mercantil, fiscal, societario y auxiliar."
+    }
   ],
   "competitors": [],
   "ctrBenchmarks": [

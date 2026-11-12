@@ -1,18 +1,31 @@
 {
   "activo": true,
-  "motivo": "SENIAT responde 403 y la Gaceta Oficial no expone listado; se usa la Asamblea Nacional (leyes sancionadas) y el formulario manual como respaldo.",
+  "motivo": "SENIAT responde 403 y la Gaceta Oficial no expone listado; se usa la Asamblea Nacional (leyes sancionadas), FCCPV (normas contables), SAPI y CIIP, y el formulario manual como respaldo.",
   "dominios": [
     "seniat.gob.ve",
     "www.seniat.gob.ve",
     "gacetaoficial.gob.ve",
     "www.gacetaoficial.gob.ve",
     "asambleanacional.gob.ve",
-    "www.asambleanacional.gob.ve"
+    "www.asambleanacional.gob.ve",
+    "fccpv.org",
+    "www.fccpv.org",
+    "biblioteca.fccpv.org",
+    "sapi.gob.ve",
+    "www.sapi.gob.ve",
+    "ciip.gob.ve",
+    "www.ciip.gob.ve",
+    "saren.gob.ve",
+    "www.saren.gob.ve",
+    "bcv.org.ve",
+    "www.bcv.org.ve"
   ],
   "maxPorDia": 3,
   "maxDias": 45,
   "maxLlamadas": 2,
+  "excluir": "n[oó]mina|salario|sueldo|prestaciones sociales|liquidaci[oó]n laboral|vacaciones|aguinaldo|finiquito|horas extra|jornada laboral|trabajador|patron[oa]|ivss|seguro social|inces|lottt|relaci[oó]n laboral|contrato de trabajo|utilidades (laborales|a los trabajadores)",
   "fuentes": [
-    { "nombre": "Asamblea Nacional — Noticias", "url": "https://www.asambleanacional.gob.ve/noticias", "tipo": "asamblea-ve" }
+    { "nombre": "Asamblea Nacional — Noticias", "url": "https://www.asambleanacional.gob.ve/noticias", "tipo": "asamblea-ve" },
+    { "nombre": "CIIP — Inversión", "url": "https://ciip.gob.ve/prensa", "tipo": "listado" }
   ]
 }

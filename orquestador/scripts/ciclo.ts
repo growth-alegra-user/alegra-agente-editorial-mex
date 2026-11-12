@@ -898,6 +898,22 @@ const elegiblesEtapa1 = new Set(
 const CACHE_DEMANDA = join(ROOT, 'data', 'cache', 'demanda');
 const TTL_DEMANDA = 7 * 24 * 60 * 60 * 1000;
 
+// Temas que el mercado declara fuera de alcance (Venezuela: nómina y laboral).
+// Se aplica a las consultas y a los términos de Ahrefs antes de proponer nada.
+const patronExcluido = (market as { temasExcluidos?: { patron?: string } }).temasExcluidos?.patron;
+const temaExcluido = (texto: string): boolean => {
+  if (!patronExcluido) return false;
+  const plano = texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  try {
+    return new RegExp(patronExcluido, 'i').test(plano);
+  } catch {
+    return true; // un patrón roto cierra la puerta, no la abre
+  }
+};
+
 const huecosConAhrefs = async (): Promise<
   Array<{
     tipo: 'CREAR';
@@ -965,7 +981,7 @@ const huecosConAhrefs = async (): Promise<
         .filter(Boolean)
         .map((s) => s.replace(/-/g, ' ')),
     );
-    const huecos = huecosDeDemanda(terminos ?? [], {
+    const huecos = huecosDeDemanda((terminos ?? []).filter((t) => !temaExcluido(t.keyword)), {
       // Umbral más bajo que el del selector: si una pieza ya trata el tema, el
       // hueco no pide artículo nuevo, pide ampliarla. Con 0.75 se colaban como
       // «sin cubrir» variantes de la constancia que el blog ya tiene.
@@ -998,6 +1014,7 @@ const huecosConAhrefs = async (): Promise<
 };
 
 const colaB = sinCaptar
+  .filter((c) => !temaExcluido(c.query))
   .filter((c) => !piezaParaConsulta(c.query))
   .filter((c) => !compiteConPiezaReciente(c.query))
   .sort((a, b) => b.impressions - a.impressions)
