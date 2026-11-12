@@ -393,12 +393,36 @@ const catalogo = loadTools(join(ROOT, 'config', 'tools'), marketId);
 
 const oportunidades: Oportunidad[] = [];
 
-// Volumen: UNA sola llamada para todas las candidatas (antes era una por cada
-// una). Ahrefs cobra por petición, no por keyword.
+// Volumen: UNA sola llamada para TODAS las consultas que falten. Ahrefs cobra
+// por fila devuelta (~42 unidades), así que lo caro no es la petición sino volver
+// a pedir una keyword ya conocida.
 const volumenes = new Map<string, number | null>();
-// El volumen de Ahrefs se cobra por fila devuelta: lo pedido se guarda 24 h,
-// igual que el SERP. Reintentar el mismo día no vuelve a costar unidades.
-const CACHE_VOLUMEN = join(ROOT, 'data', 'cache', 'volumen');
+// Caché POR KEYWORD, no por conjunto: antes la clave era el hash de la lista de
+// candidatas y, como la lista cambia todos los días, la caché casi nunca servía y
+// se pagaban las 6 filas otra vez. El volumen se mueve una vez al mes: 30 días.
+const CACHE_VOLUMEN = join(ROOT, 'data', 'cache', 'volumen', marketId);
+const TTL_VOLUMEN = 30 * 24 * 60 * 60 * 1000;
+const archivoVolumen = (keyword: string): string =>
+  join(CACHE_VOLUMEN, `${createHash('sha1').update(keyword.trim().toLowerCase()).digest('hex').slice(0, 16)}.json`);
+
+const volumenGuardado = (keyword: string): AhrefsKeyword | null => {
+  try {
+    const j = JSON.parse(readFileSync(archivoVolumen(keyword), 'utf8')) as { at: number; row: AhrefsKeyword };
+    if (!j.row || typeof j.at !== 'number' || Date.now() - j.at > TTL_VOLUMEN) return null;
+    return j.row;
+  } catch {
+    return null;
+  }
+};
+
+const guardarVolumen = (row: AhrefsKeyword): void => {
+  try {
+    mkdirSync(CACHE_VOLUMEN, { recursive: true });
+    writeFileSync(archivoVolumen(row.keyword), JSON.stringify({ at: Date.now(), row }), 'utf8');
+  } catch {
+    /* sin caché se sigue: solo cuesta unidades la próxima vez */
+  }
+};
 // Presupuesto de Ahrefs: la API REST no devuelve el coste real, así que se
 // estima (filas × 42) y se corta al llegar al tope del día o del mes.
 const AHREFS_ESTADO = join(ROOT, 'data', 'estado', 'ahrefs.json');
@@ -418,46 +442,54 @@ const anotarAhrefs = (filas: number): void => {
 if (offline) {
   for (const c of candidatas) volumenes.set(c.query, fx!.volume[c.query] ?? null);
 } else {
-  // Solo Ahrefs: una llamada para todas las consultas. Da volumen, dificultad,
+  // Solo Ahrefs: una llamada con lo que no esté en caché. Da volumen, dificultad,
   // potencial de tráfico e intenciones. Si no responde, se decide sin volumen y
   // el log lo dice: nunca se inventa una cifra.
   const claves = candidatas.map((c) => c.query);
-  const archivoVolumen = join(
-    CACHE_VOLUMEN,
-    `${marketId}-${createHash('sha1').update([...claves].sort().join('|')).digest('hex').slice(0, 16)}.json`,
-  );
-  const guardado = leerCacheFresca<{ at: number; rows: AhrefsKeyword[]; units?: number }>(archivoVolumen);
-  const permiso = guardado ? null : puedeGastar(ahrefsEstado, claves.length, now, topeAhrefs);
-  if (permiso && !permiso.permitido) {
-    ahrefsEstado = cortar(ahrefsEstado, `volumen: ${permiso.motivo}`, now);
-    log(`  AVISO: Ahrefs cortado por presupuesto (${permiso.motivo}) → se prioriza sin volumen`);
+  const faltantes: string[] = [];
+  let deCache = 0;
+  for (const k of claves) {
+    const row = volumenGuardado(k);
+    if (row) {
+      volumenes.set(k.toLowerCase(), row.volume);
+      deCache += 1;
+    } else {
+      faltantes.push(k);
+    }
   }
-  const ah = guardado
-    ? { ok: true as const, rows: guardado.rows, units: guardado.units ?? 0, origen: 'caché' as const }
-    : permiso && !permiso.permitido
-      ? { ok: false as const, rows: [] as AhrefsKeyword[], units: 0, error: permiso.motivo, origen: 'presupuesto' as const }
-      : { ...(await keywordOverview(claves, marketId)), origen: 'Ahrefs' as const };
-  if (ah.ok && !guardado) {
-    guardarCache(archivoVolumen, { rows: ah.rows, units: ah.units ?? 0 });
-    ahrefsEstado = registrar(ahrefsEstado, ah.rows.length || claves.length, now);
-    anotarAhrefs(ah.rows.length || claves.length);
-    guardarEstado(AHREFS_ESTADO, ahrefsEstado);
-  }
-  if (ah.ok) {
-    for (const r of ah.rows) volumenes.set(r.keyword.toLowerCase(), r.volume);
-    const costo = ah.origen === 'caché' ? ' · de caché, 0 unidades' : ah.units && ah.units > 0 ? ` · ${ah.units} unidades` : '';
-    log(`  volumen: ${ah.origen === 'caché' ? 'Ahrefs cacheado' : 'Ahrefs'} · ${ah.rows.length} consulta(s)${costo}`);
+
+  if (faltantes.length === 0) {
+    log(`  volumen: caché · ${deCache} consulta(s) · 0 unidades`);
   } else {
-    log(`  AVISO: Ahrefs no respondió (${ah.error ?? 'sin detalle'}) → se prioriza sin volumen`);
+    const permiso = puedeGastar(ahrefsEstado, faltantes.length, now, topeAhrefs);
+    if (!permiso.permitido) {
+      ahrefsEstado = cortar(ahrefsEstado, `volumen: ${permiso.motivo}`, now);
+      log(`  AVISO: Ahrefs cortado por presupuesto (${permiso.motivo}) → se prioriza sin volumen`);
+    } else {
+      const ah = await keywordOverview(faltantes, marketId);
+      if (ah.ok) {
+        for (const r of ah.rows) {
+          volumenes.set(r.keyword.toLowerCase(), r.volume);
+          guardarVolumen(r);
+        }
+        ahrefsEstado = registrar(ahrefsEstado, ah.rows.length || faltantes.length, now);
+        anotarAhrefs(ah.rows.length || faltantes.length);
+        guardarEstado(AHREFS_ESTADO, ahrefsEstado);
+        log(`  volumen: Ahrefs · ${ah.rows.length} nueva(s)${deCache > 0 ? ` + ${deCache} de caché` : ''} · 0 filas repetidas`);
+      } else {
+        log(`  AVISO: Ahrefs no respondió (${ah.error ?? 'sin detalle'}) → se prioriza sin volumen`);
+      }
+    }
   }
 }
 
 // SERP: se pide solo cuando hace falta. Si el inventario del blog ya responde a
 // la consulta con solapamiento alto, el SERP no cambia la decisión y se ahorra.
-// Lo pedido se guarda 24 h: reintentar el mismo día no vuelve a costar.
+// Se guarda 7 días: la posición la manda Search Console, el SERP aquí solo sirve
+// para saber contra quién se compite (y eso no cambia de un día a otro).
 const CACHE_SERP = join(ROOT, 'data', 'cache', 'serp');
 mkdirSync(CACHE_SERP, { recursive: true });
-const TTL_SERP = 24 * 60 * 60 * 1000;
+const TTL_SERP = Number(process.env.AHREFS_SERP_TTL_HORAS ?? 168) * 60 * 60 * 1000;
 
 const serpDe = async (query: string): Promise<{ items: Array<{ url: string; position: number }>; origen: string }> => {
   if (offline) return { items: (fx!.serp[query] ?? []).map((url, i) => ({ url, position: i + 1 })), origen: 'fixture' };

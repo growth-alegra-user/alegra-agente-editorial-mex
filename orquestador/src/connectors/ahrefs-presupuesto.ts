@@ -71,8 +71,8 @@ export function guardarEstado(ruta: string, estado: EstadoAhrefs): void {
 export type Tope = { dia: number; mes: number };
 
 export const topeDesdeEntorno = (): Tope => ({
-  dia: Number(process.env.AHREFS_TOPE_DIA ?? 6_000),
-  mes: Number(process.env.AHREFS_TOPE_MES ?? 60_000),
+  dia: Number(process.env.AHREFS_TOPE_DIA ?? 3_000),
+  mes: Number(process.env.AHREFS_TOPE_MES ?? 40_000),
 });
 
 export type Permiso = { permitido: boolean; motivo: string; unidades: number; hoy: number; mes: number };

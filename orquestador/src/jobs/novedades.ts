@@ -139,7 +139,11 @@ export function leerManual(ruta: string): Novedad[] {
       titulo: (lineas[0] ?? texto).slice(0, 200),
       resumen: lineas.slice(1).join(' ').slice(0, 1500),
       url,
-      fecha: aIso(fila.fecha) ?? aIso(new Date().toISOString()),
+      // La fecha de publicación la firma la autoridad, no el formulario: poner
+      // «hoy» hacía que una entrada registrada con el reloj del servidor un día
+      // por delante se descartara como «del futuro» y desapareciera en silencio.
+      // Sin fecha, la ventana no la filtra (y el radar la evalúa igual).
+      fecha: (fila.fecha ?? '').trim() || null,
     });
   }
   return salida;
@@ -586,13 +590,19 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   }
 
   const maxDias = o.config.maxDias ?? 21;
+  // Tolerancia de 2 días hacia el futuro: el reloj del servidor y el del portal no
+  // siempre coinciden y una nota «del futuro» se descartaba sin decir nada.
+  const enVentana = (n: Novedad): boolean => {
+    if (!n.fecha) return true;
+    const d = diasDesde(n.fecha, o.hoy);
+    return Number.isFinite(d) && d >= -2 && d <= maxDias;
+  };
+  for (const n of leidas) {
+    if (!enVentana(n)) descartadas.push(`«${n.titulo.slice(0, 80)}»: fuera de la ventana de ${maxDias} días (${n.fecha})`);
+  }
   const nuevas = leidas
     .filter((n) => esRelevante(n))
-    .filter((n) => {
-      if (!n.fecha) return true;
-      const d = diasDesde(n.fecha, o.hoy);
-      return Number.isFinite(d) && d >= -1 && d <= maxDias;
-    })
+    .filter(enVentana)
     .filter((n) => n.url !== '' && dominioPermitido(n.url, o.config.dominios))
     .filter((n) => !cache.vistos[hash(n.url)])
     .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''))
