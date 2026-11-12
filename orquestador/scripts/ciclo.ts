@@ -463,7 +463,9 @@ const guardarVolumen = (row: AhrefsKeyword): void => {
 };
 // Presupuesto de Ahrefs: la API REST no devuelve el coste real, así que se
 // estima (filas × 42) y se corta al llegar al tope del día o del mes.
-const AHREFS_ESTADO = join(ROOT, 'data', 'estado', 'ahrefs.json');
+// El contador es POR MERCADO: con uno global, el tercer mercado del día se
+// quedaba sin presupuesto para la demanda (3 mercados × 1.092 unidades > 3.000).
+const AHREFS_ESTADO = join(ROOT, 'data', 'estado', 'ahrefs', `${marketId}.json`);
 const topeAhrefs = topeDesdeEntorno();
 let ahrefsEstado: EstadoAhrefs = leerEstado(AHREFS_ESTADO, now);
 // Consumo de ESTA corrida (el estado guarda el del día): el aviso no debe decir

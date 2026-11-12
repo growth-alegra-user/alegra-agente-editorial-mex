@@ -72,7 +72,7 @@ export type Tope = { dia: number; mes: number };
 
 export const topeDesdeEntorno = (): Tope => ({
   dia: Number(process.env.AHREFS_TOPE_DIA ?? 3_000),
-  mes: Number(process.env.AHREFS_TOPE_MES ?? 40_000),
+  mes: Number(process.env.AHREFS_TOPE_MES ?? 20_000),
 });
 
 export type Permiso = { permitido: boolean; motivo: string; unidades: number; hoy: number; mes: number };
