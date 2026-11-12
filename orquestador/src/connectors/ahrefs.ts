@@ -106,6 +106,40 @@ export async function serpTop(keyword: string, marketId: string, depth = 10): Pr
 }
 
 /**
+ * Términos que Google sugiere para unas semillas, ordenados por volumen.
+ *
+ * Es la única forma de ver demanda que NO tenemos: Search Console solo muestra lo
+ * que ya rozamos. Medido: `keywords` es la clave (con `keyword` responde 400) y
+ * `order_by=volume:desc` funciona.
+ */
+export type TerminoDemanda = { keyword: string; volume: number | null; difficulty: number | null };
+
+export async function matchingTerms(
+  seeds: string[],
+  marketId: string,
+  limit = 20,
+): Promise<AhrefsResult<TerminoDemanda>> {
+  if (!ahrefsDisponible() || seeds.length === 0) return { ok: false, rows: [], units: 0, error: 'sin token de Ahrefs' };
+
+  const r = await pedir('keywords-explorer/matching-terms', {
+    keywords: seeds.join(','),
+    country: paisAhrefs(marketId),
+    select: 'keyword,volume,difficulty',
+    order_by: 'volume:desc',
+    limit: String(limit),
+  });
+  if (!r.ok) return { ok: false, rows: [], units: 0, error: r.error };
+
+  const lista = (r.cuerpo as { keywords?: Array<Record<string, unknown>> }).keywords ?? [];
+  const rows: TerminoDemanda[] = lista.map((k) => ({
+    keyword: String(k.keyword ?? ''),
+    volume: typeof k.volume === 'number' ? k.volume : null,
+    difficulty: typeof k.difficulty === 'number' ? k.difficulty : null,
+  }));
+  return { ok: true, rows, units: r.units };
+}
+
+/**
  * Lectura editorial del SERP.
  *
  * Medido contra la API real: `type` llega **null** por REST (el MCP sí lo trae),
