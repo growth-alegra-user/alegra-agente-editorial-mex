@@ -10,6 +10,37 @@ import {
 import { tokens, overlapRatio, checkCoverage, decideFromCoverage } from '../src/jobs/coverage.ts';
 import { matchSources, loadCatalog } from '../src/jobs/research.ts';
 
+test('el glosario no cuenta como cobertura: si solo hay ficha, el tema es hueco', () => {
+  const r = checkCoverage({
+    query: 'libro diario',
+    marketHost: 'blog.alegra.com',
+    marketPath: '/venezuela',
+    inventory: [
+      {
+        url: 'https://blog.alegra.com/venezuela/glosario/libro-diario-de-contabilidad/',
+        slug: 'libro-diario-de-contabilidad',
+        title: 'libro diario de contabilidad',
+        type: 'glosario',
+      },
+    ],
+    serpItems: [],
+  });
+  assert.notEqual(r.verdict, 'CUBIERTA', 'una ficha de glosario no resuelve la consulta');
+  assert.equal(r.candidates.length, 0);
+
+  // Y con un artículo de verdad, sí cubre.
+  const conArticulo = checkCoverage({
+    query: 'libro diario',
+    marketHost: 'blog.alegra.com',
+    marketPath: '/venezuela',
+    inventory: [
+      { url: 'https://blog.alegra.com/venezuela/libro-diario/', slug: 'libro-diario', title: 'libro diario', type: 'posts' },
+    ],
+    serpItems: [],
+  });
+  assert.equal(conArticulo.verdict, 'CUBIERTA');
+});
+
 test('jobId es determinista y normaliza tildes y símbolos', () => {
   assert.equal(jobId('mx', 'nuevo', 'Tabla de Retención en la Fuente'), 'mx::nuevo::tabla-de-retencion-en-la-fuente');
   assert.equal(jobId('mx', 'nuevo', '  ¿Qué es el IVA?  '), 'mx::nuevo::que-es-el-iva');

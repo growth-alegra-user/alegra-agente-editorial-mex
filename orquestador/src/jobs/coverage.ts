@@ -11,6 +11,14 @@
 
 export type InventoryItem = { url: string; slug: string; title: string; type?: string; modified?: string; date?: string };
 
+/**
+ * Un glosario define un término; no es un artículo que resuelva la demanda de una
+ * consulta. No cuenta como cobertura: si la única pieza que «habla» del tema es
+ * una ficha de glosario, el mercado sigue teniendo un hueco y hay que escribir el
+ * artículo. Regla del proyecto, igual en todos los mercados.
+ */
+export const esEntradaDeGlosario = (type?: string): boolean => (type ?? '').trim().toLowerCase() === 'glosario';
+
 export type CoverageCandidate = {
   url: string;
   title: string;
@@ -100,6 +108,9 @@ export function checkCoverage(input: {
 
   // 2. Inventario: solapamiento de título y slug.
   for (const item of inventory) {
+    // Una ficha de glosario no cubre la consulta: define el término, no la
+    // resuelve. Si el inventario solo tiene glosario, la decisión es crear.
+    if (esEntradaDeGlosario(item.type)) continue;
     const o = Math.max(overlapRatio(query, item.title), overlapRatio(query, item.slug.replace(/-/g, ' ')));
     if (o >= 0.5) {
       candidates.push({

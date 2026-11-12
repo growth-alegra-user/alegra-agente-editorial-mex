@@ -103,7 +103,7 @@ import {
   loadState, saveState, createJob, touch, isCompleted, jobId, MAX_INTENTOS, summary,
   type Job, type State,
 } from '../src/jobs/store.ts';
-import { checkCoverage, decideFromCoverage, overlapRatio, type InventoryItem } from '../src/jobs/coverage.ts';
+import { checkCoverage, decideFromCoverage, esEntradaDeGlosario, overlapRatio, type InventoryItem } from '../src/jobs/coverage.ts';
 import type { ScoredAlert } from '../src/pipeline/alertas.ts';
 
 loadEnv();
@@ -298,7 +298,11 @@ if (!wpCfg && !offline) {
 const inv = offline
   ? { total: fx!.inventory.length, articles: fx!.inventory as never, authMode: 'fixture' as const }
   : await fetchInventory(wpCfg!, { types: market.wpPostTypes, perPage: 100, maxPages: 10 });
-const inventario: InventoryItem[] = inv.articles.map((a) => ({
+// El glosario no entra en el inventario de cobertura: define términos, no
+// resuelve consultas. Si un tema solo tiene ficha de glosario, sigue siendo hueco.
+type EntradaInv = { type?: string; url: string; slug: string; modified?: string; date?: string };
+const soloArticulos = (inv.articles as EntradaInv[]).filter((a) => !esEntradaDeGlosario(a.type));
+const inventario: InventoryItem[] = soloArticulos.map((a) => ({
   url: a.url,
   slug: a.slug,
   title: a.slug.replace(/-/g, ' '),
@@ -306,7 +310,9 @@ const inventario: InventoryItem[] = inv.articles.map((a) => ({
   ...(a.modified ? { modified: a.modified } : {}),
   ...(a.date ? { date: a.date } : {}),
 }));
-log(`inventario: ${inv.total} entradas`);
+log(
+  `inventario: ${inv.total} entradas · ${inv.total - soloArticulos.length} de glosario (no cuentan como cobertura) · ${soloArticulos.length} artículos`,
+);
 
 const now = new Date();
 const window = windowEndingAt(reportingCutoff(now, 3), 28);
