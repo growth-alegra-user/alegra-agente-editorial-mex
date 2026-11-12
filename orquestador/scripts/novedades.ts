@@ -32,6 +32,7 @@ import {
   parsearDofDia,
   parsearFuente,
   parsearGacetaParlamentaria,
+  parsearListado,
   type ConfigNovedades,
   type Novedad,
   type PaginaCandidata,
@@ -161,10 +162,14 @@ if (sinModelo) {
         headers: { 'User-Agent': 'Mozilla/5.0 Chrome/120', Accept: 'application/rss+xml, application/json, text/html' },
         signal: AbortSignal.timeout(25_000),
       });
+      if (!res.ok) {
+        console.log(`\n${fuente.nombre}: HTTP ${res.status}`);
+        continue;
+      }
       const bytes = new Uint8Array(await res.arrayBuffer());
       const latin = /iso-8859-1|windows-1252/i.test(res.headers.get('content-type') ?? '');
       const cuerpo = new TextDecoder(latin ? 'iso-8859-1' : 'utf-8').decode(bytes);
-      const items = parsearFuente(fuente.tipo, cuerpo, fuente.nombre);
+      const items = fuente.tipo === 'listado' ? parsearListado(cuerpo, fuente.nombre, fuente.url) : parsearFuente(fuente.tipo, cuerpo, fuente.nombre);
       const rel = items.filter(esRelevante);
       console.log(`\n${fuente.nombre}: ${items.length} titulares · ${rel.length} relevantes`);
       for (const n of rel.slice(0, 8)) {

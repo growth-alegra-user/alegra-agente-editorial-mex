@@ -26,7 +26,7 @@ import { normalizarUrl } from '../core/urls.ts';
 import { tokens } from './coverage.ts';
 import type { OverrideExactitud, PerfilUrl } from './seleccion.ts';
 
-export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html' | 'dof-dias' | 'gaceta-dias' | 'asamblea-ve';
+export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html' | 'dof-dias' | 'gaceta-dias' | 'asamblea-ve' | 'listado';
 
 export type FuenteNovedad = {
   nombre: string;
@@ -47,6 +47,12 @@ export type ConfigNovedades = {
   maxDias?: number;
   maxLlamadas?: number;
   fuentes: FuenteNovedad[];
+  /**
+   * Temas que este mercado NO trabaja nunca. Es un regex aplicado sobre el texto
+   * de la novedad antes de cualquier análisis: en Venezuela, nómina y gestión
+   * laboral están excluidas por instrucción editorial del proyecto.
+   */
+  excluir?: string;
 };
 
 export type Novedad = {
@@ -371,6 +377,33 @@ export function parsearAsambleaVe(html: string, fuente: string): Novedad[] {
   return salida;
 }
 
+/**
+ * Listado genérico: enlaces con texto largo, resueltos contra la URL de la fuente.
+ * Sirve para portales institucionales sin RSS ni API (FCCPV, SAPI, CIIP). Es
+ * deliberadamente permisivo: el filtro fiscal y el de dominio recortan después,
+ * y lo que sobrevive pasa por el modelo, que es el que decide.
+ */
+export function parsearListado(html: string, fuente: string, baseUrl: string): Novedad[] {
+  const salida: Novedad[] = [];
+  const re = /<a[^>]+href="([^"#]+)"[^>]*>([\s\S]{25,260}?)<\/a>/gi;
+  const vistos = new Set<string>();
+  for (const m of html.matchAll(re)) {
+    const href = (m[1] ?? '').trim();
+    const texto = limpiarHtml(m[2] ?? '');
+    if (!href || texto.length < 25 || /^(javascript|mailto|tel):/i.test(href)) continue;
+    let url: string;
+    try {
+      url = new URL(href, baseUrl).toString();
+    } catch {
+      continue;
+    }
+    if (url === baseUrl || vistos.has(url)) continue;
+    vistos.add(url);
+    salida.push({ fuente, titulo: texto.slice(0, 200), resumen: texto, url, fecha: null });
+  }
+  return salida.slice(0, 60);
+}
+
 export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string): Novedad[] {
   switch (tipo) {
     case 'rss':
@@ -387,6 +420,8 @@ export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string):
       return parsearAsambleaVe(cuerpo, fuente);
     case 'gaceta-dias':
       return parsearGacetaParlamentaria(cuerpo, fuente, null, '');
+    case 'listado':
+      return []; // necesita la URL base: se parsea en el bucle con parsearListado
   }
 }
 
@@ -400,6 +435,20 @@ const SENALES_FISCALES =
 /** ¿La novedad habla de algo fiscal/normativo, o es una nota de oficina móvil? */
 export function esRelevante(n: Novedad): boolean {
   return SENALES_FISCALES.test(norm(`${n.titulo} ${n.resumen}`));
+}
+
+/**
+ * ¿Cae en un tema excluido de este mercado? Se aplica antes que la relevancia:
+ * un artículo sobre nómina no debe ni evaluarse. Sin patrones, no excluye nada.
+ */
+export function esTemaExcluido(n: Novedad, patron?: string): boolean {
+  if (!patron) return false;
+  try {
+    return new RegExp(patron, 'i').test(norm(`${n.titulo} ${n.resumen}`));
+  } catch {
+    // Un regex mal escrito no debe abrir la puerta: se trata como exclusión.
+    return true;
+  }
 }
 
 const RE_NORMATIVO =
@@ -717,7 +766,8 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
         continue;
       }
       const cuerpo = decodificar(await res.arrayBuffer(), res.headers.get('content-type'));
-      const items = parsearFuente(fuente.tipo, cuerpo, fuente.nombre);
+      const items =
+        fuente.tipo === 'listado' ? parsearListado(cuerpo, fuente.nombre, fuente.url) : parsearFuente(fuente.tipo, cuerpo, fuente.nombre);
       revisadas += items.length;
       log(`  novedades ${fuente.nombre}: ${items.length} titular(es)`);
       leidas.push(...items);
@@ -738,6 +788,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     if (!enVentana(n)) descartadas.push(`«${n.titulo.slice(0, 80)}»: fuera de la ventana de ${maxDias} días (${n.fecha})`);
   }
   const nuevas = leidas
+    .filter((n) => !esTemaExcluido(n, o.config.excluir))
     .filter((n) => esRelevante(n))
     .filter(enVentana)
     .filter((n) => n.url !== '' && dominioPermitido(n.url, o.config.dominios))

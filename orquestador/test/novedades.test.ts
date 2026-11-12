@@ -18,6 +18,7 @@ import {
   dominioPermitido,
   esCambioNormativo,
   esRelevante,
+  esTemaExcluido,
   fraseEstaEnElArticulo,
   leerManual,
   paginasCandidatas,
@@ -321,6 +322,15 @@ test('las noticias de la Asamblea Nacional se leen con su fecha', () => {
   assert.equal(items.length, 1);
   assert.match(items[0]!.titulo, /impuesto a las grandes transacciones/);
   assert.equal(items[0]!.fecha, '2026-11-11');
+});
+
+test('un tema excluido no se evalúa ni con modelo', () => {
+  const base = { fuente: 'X', url: 'https://x', fecha: null };
+  const patron = 'n[oó]mina|prestaciones sociales|utilidades (laborales|a los trabajadores)';
+  assert.equal(esTemaExcluido({ ...base, titulo: 'Nuevo cálculo de prestaciones sociales', resumen: '' }, patron), true);
+  assert.equal(esTemaExcluido({ ...base, titulo: 'Providencia sobre retenciones de IVA', resumen: '' }, patron), false);
+  assert.equal(esTemaExcluido({ ...base, titulo: 'Nómina', resumen: '' }, undefined), false, 'sin patrón no excluye');
+  assert.equal(esTemaExcluido({ ...base, titulo: 'cualquier cosa', resumen: '' }, '(['), true, 'un regex roto cierra la puerta');
 });
 
 test('sin página que la cubra, la novedad propone un artículo nuevo', async () => {
