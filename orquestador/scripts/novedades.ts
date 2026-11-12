@@ -29,6 +29,7 @@ import {
   aplicarNovedades,
   esRelevante,
   paginasCandidatas,
+  parsearDofDia,
   parsearFuente,
   type ConfigNovedades,
   type Novedad,
@@ -121,6 +122,30 @@ const leerArticulo = async (url: string): Promise<string | null> => {
 if (sinModelo) {
   for (const fuente of config.fuentes) {
     try {
+      if (fuente.tipo === 'dof-dias') {
+        const dias = Math.min(7, Math.max(1, fuente.dias ?? 4));
+        let total = 0;
+        const rel: Novedad[] = [];
+        for (let i = 0; i < dias; i += 1) {
+          const d = new Date(now.getTime() - 6 * 3_600_000 - i * 86_400_000);
+          const res = await fetch(
+            `https://dof.gob.mx/index.php?year=${d.getUTCFullYear()}&month=${d.getUTCMonth() + 1}&day=${d.getUTCDate()}`,
+            { headers: { 'User-Agent': 'Mozilla/5.0 Chrome/120' }, signal: AbortSignal.timeout(25_000) },
+          );
+          if (!res.ok) continue;
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          const cuerpo = new TextDecoder('iso-8859-1').decode(bytes);
+          total += parsearDofDia(cuerpo, `${fuente.nombre} ${d.toISOString().slice(0, 10)}`).length;
+          rel.push(...parsearDofDia(cuerpo, `${fuente.nombre} ${d.toISOString().slice(0, 10)}`).filter(esRelevante));
+        }
+        console.log(`\n${fuente.nombre}: ${total} titulares · ${rel.length} relevantes en ${dias} día(s)`);
+        for (const n of rel.slice(0, 10)) {
+          const cercanas = paginasCandidatas(n, perfiles);
+          const link = cercanas[0] ? `${(cercanas[0].ratio * 100).toFixed(0)} % → ${cercanas[0].perfil.url.replace(/^https?:\/\/[^/]+/, '')}` : 'sin página parecida';
+          console.log(`  · ${n.fecha ?? 's/f'} · ${n.titulo.slice(0, 95)} → ${link}`);
+        }
+        continue;
+      }
       const res = await fetch(fuente.url, {
         headers: { 'User-Agent': 'Mozilla/5.0 Chrome/120', Accept: 'application/rss+xml, application/json, text/html' },
         signal: AbortSignal.timeout(25_000),
