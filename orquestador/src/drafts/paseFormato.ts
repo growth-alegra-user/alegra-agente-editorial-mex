@@ -18,6 +18,56 @@ import type { LlmConfig } from '../llm/client.ts';
 
 export type Uso = { entrada: number; salida: number; razonamiento: number; llamadas: number };
 
+/**
+ * Tablas al formato de la guía: contenedor con scroll horizontal y `scope` en
+ * las celdas de encabezado.
+ *
+ * El redactor escribe tablas HTML sueltas —sin `scope` ni scroll— y en móvil se
+ * salen de la pantalla. Esto es determinista (no llama al modelo) e idempotente:
+ * si la tabla ya viene tratada, no la toca.
+ */
+export function normalizarTablas(html: string): string {
+  const yaEnvuelta = (pos: number): boolean => {
+    const previo = html.slice(Math.max(0, pos - 600), pos);
+    const ultimoFigure = previo.lastIndexOf('<figure');
+    if (ultimoFigure < 0) return false;
+    const cola = previo.slice(ultimoFigure);
+    if (/<\/figure>/i.test(cola)) return false; // esa figure ya se cerró antes de la tabla
+    // La figure de Gutenberg (`wp-block-table`) no lleva scroll: no cuenta.
+    return /overflow-x/i.test(cola);
+  };
+
+  let salida = '';
+  let cursor = 0;
+  const re = /<table\b[^>]*>[\s\S]*?<\/table>/gi;
+  for (const m of html.matchAll(re)) {
+    const desde = m.index ?? 0;
+    let tabla = m[0];
+    salida += html.slice(cursor, desde);
+
+    // 1. `scope` en los encabezados que no lo traen: por defecto encabezan la
+    // fila; los del `thead` encabezan la columna y se corrigen después.
+    tabla = tabla.replace(/<th\b([^>]*)>/gi, (todo, attrs: string) => (/scope=/i.test(attrs) ? todo : `<th scope="row"${attrs}>`));
+    tabla = tabla.replace(/<thead\b[\s\S]*?<\/thead>/gi, (thead) => thead.replace(/scope="row"/gi, 'scope="col"'));
+
+    // 2. Estilo base de la guía si la tabla no lo trae.
+    const estiloGuia = 'width:100%;min-width:680px;border-collapse:separate;border-spacing:0;border:1px solid #D9E7E5;border-radius:14px;';
+    tabla = tabla.replace(/<table\b([^>]*)>/i, (todo, attrs: string) => {
+      if (/min-width:680px/i.test(attrs)) return todo; // ya tratada: idempotente
+      if (/style="/i.test(attrs)) {
+        return `<table${attrs.replace(/style="([^"]*)"/i, (_s, css: string) => `style="${css.replace(/\s*$/, '')};${estiloGuia}"`)}>`;
+      }
+      return `<table style="${estiloGuia}"${attrs}>`;
+    });
+
+    // 3. Contenedor con scroll, si no lo tiene ya.
+    salida += yaEnvuelta(desde) ? tabla : `<figure style="margin:26px 0;overflow-x:auto;">\n${tabla}\n</figure>`;
+    cursor = desde + m[0].length;
+  }
+  salida += html.slice(cursor);
+  return salida;
+}
+
 export type ResultadoPase = {
   html: string;
   aplicado: string[];
@@ -126,6 +176,13 @@ export async function aplicarFormatoGuia(o: {
       html = insertarDatosClave(html, datosClave(f.items, o.fuente ? { fuente: o.fuente } : {}));
       aplicado.push('datos clave');
     }
+  }
+
+  // ── Tablas al formato de la guía (determinista, no cuesta modelo) ──────────
+  const conTablas = normalizarTablas(html);
+  if (conTablas !== html) {
+    html = conTablas;
+    aplicado.push('tablas');
   }
 
   // ── Compuerta final: si algo se rompió, se devuelve el original ────────────
