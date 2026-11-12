@@ -13,6 +13,7 @@
 import { join } from 'node:path';
 import { appendFileSync, mkdirSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { loadEnv, getGscAccessToken, ROOT } from '../src/auth.ts';
 import { getMarket, loadMarkets } from '../src/markets.ts';
 import { wpConfigFor, fetchInventory } from '../src/connectors/wordpress.ts';
@@ -20,7 +21,8 @@ import { querySearchAnalytics } from '../src/connectors/gsc.ts';
 import { reportingCutoff, windowEndingAt } from '../src/core/periods.ts';
 import { normalizarUrl } from '../src/core/urls.ts';
 import type { GscRow } from '../src/core/types.ts';
-import { keywordOverview, lecturaDelSerp, serpTop, type AhrefsKeyword, type SerpItem } from '../src/connectors/ahrefs.ts';
+import { keywordOverview, lecturaDelSerp, matchingTerms, serpTop, type AhrefsKeyword, type SerpItem, type TerminoDemanda } from '../src/connectors/ahrefs.ts';
+import { huecosDeDemanda } from '../src/jobs/demanda.ts';
 import {
   cortar,
   estimarUnidades,
@@ -213,6 +215,42 @@ const cfgArticulo: LlmConfig = {
 };
 
 const log = (m: string): void => console.log(m);
+
+// ── CARRILES ────────────────────────────────────────────────────────────────
+// Dos trabajos distintos —optimizar URLs vivas y crear artículos— competían por
+// un solo turno al día: el que ganaba se comía el día entero. Ahora cada uno
+// tiene su carril. Con `ambos` (defecto) el carril de creación corre primero en
+// su propio proceso y este sigue como optimizador: así un fallo de creación no
+// tumba la intervención y el estado (colas, enfriamiento, canibalización) sigue
+// siendo uno solo. El volumen de Ahrefs se comparte por caché, así que el segundo
+// carril casi no cuesta unidades.
+const CARRIL_CRUDO = (
+  args.find((a) => a.startsWith('--lane='))?.split('=')[1] ??
+  process.env.EDITORIAL_LANE ??
+  'ambos'
+).toLowerCase();
+const CARRIL = ['creador', 'creator'].includes(CARRIL_CRUDO)
+  ? 'creador'
+  : ['optimizador', 'optimizer'].includes(CARRIL_CRUDO)
+    ? 'optimizador'
+    : 'ambos';
+const ES_HIJO = process.env.EDITORIAL_LANE_CHILD === '1';
+// En `ambos`, este proceso termina siendo el optimizador.
+const CARRIL_EFECTIVO = CARRIL === 'creador' ? 'creador' : 'optimizador';
+const soloOptimizar = CARRIL_EFECTIVO === 'optimizador';
+const soloCrear = CARRIL_EFECTIVO === 'creador';
+
+if (CARRIL === 'ambos' && !ES_HIJO && !flag('plan')) {
+  log('carril: ambos → primero creación (proceso aparte), después optimización');
+  const argsHijo = args.filter((a) => !a.startsWith('--lane='));
+  const r = spawnSync(process.execPath, [process.argv[1] ?? 'scripts/ciclo.ts', ...argsHijo, '--lane=creador'], {
+    stdio: 'inherit',
+    env: { ...process.env, EDITORIAL_LANE_CHILD: '1' },
+  });
+  log(`carril creación: ${r.status === 0 ? 'terminado' : `salió con código ${r.status ?? 'sin estado'}`}`);
+}
+if (CARRIL !== 'ambos') log(`carril: ${CARRIL_EFECTIVO}`);
+
 log(`disparador: ${DISPARADOR}${DISPARADOR === 'cron' ? ' (sin terminal: Scheduled Task)' : ' (terminal interactiva)'}`);
 
 // Aviso al chat. Nunca puede tumbar una corrida: si el webhook falla, se
@@ -852,6 +890,113 @@ const elegiblesEtapa1 = new Set(
   colaA.map((c) => c.url).filter((u): u is string => Boolean(u)).map((u) => normalizarUrl(u)),
 );
 
+/**
+ * Huecos de demanda con Ahrefs. Solo lo usa el carril de creación: es la demanda
+ * que Search Console no puede ver porque no tenemos ni una URL. Una consulta por
+ * mercado y semana (caché 7 días), con el mismo presupuesto que el resto.
+ */
+const CACHE_DEMANDA = join(ROOT, 'data', 'cache', 'demanda');
+const TTL_DEMANDA = 7 * 24 * 60 * 60 * 1000;
+
+const huecosConAhrefs = async (): Promise<
+  Array<{
+    tipo: 'CREAR';
+    url: undefined;
+    query: string;
+    impresiones: number;
+    clics: number;
+    ctr: number;
+    posicion: number;
+    prioridad: number;
+    motivo: string;
+  }>
+> => {
+  if (offline) return [];
+  try {
+    // Semillas: las consultas con más impresiones (no las primeras de la lista).
+    // Sus «hermanas» son la demanda que no cubrimos; los términos de una sola
+    // palabra se descartan porque arrastran ruido («rfc» → RFC de internet).
+    const semillas = [...candidatas]
+      .sort((a, b) => b.impressions - a.impressions)
+      .map((c) => c.query)
+      .filter((q) => q.split(/\s+/).length >= 3)
+      .filter((q, i, all) => all.indexOf(q) === i)
+      .slice(0, 3);
+    if (semillas.length === 0) return [];
+
+    const archivo = join(CACHE_DEMANDA, `${marketId}-${createHash('sha1').update(semillas.join('|')).digest('hex').slice(0, 12)}.json`);
+    let terminos: TerminoDemanda[] | null = null;
+    try {
+      const j = JSON.parse(readFileSync(archivo, 'utf8')) as { at: number; terminos: TerminoDemanda[] };
+      if (Date.now() - j.at < TTL_DEMANDA) terminos = j.terminos;
+    } catch {
+      /* sin caché previa */
+    }
+
+    if (!terminos) {
+      const permiso = puedeGastar(ahrefsEstado, 20, now, topeAhrefs);
+      if (!permiso.permitido) {
+        ahrefsEstado = cortar(ahrefsEstado, `demanda: ${permiso.motivo}`, now);
+        guardarEstado(AHREFS_ESTADO, ahrefsEstado);
+        log(`  AVISO: huecos de demanda omitidos por presupuesto (${permiso.motivo})`);
+        return [];
+      }
+      const r = await matchingTerms(semillas, marketId, 20);
+      if (!r.ok) {
+        log(`  AVISO: Ahrefs no dio términos para la demanda (${r.error ?? 'sin detalle'})`);
+        return [];
+      }
+      terminos = r.rows;
+      ahrefsEstado = registrar(ahrefsEstado, r.rows.length || 20, now);
+      anotarAhrefs(r.rows.length || 20);
+      guardarEstado(AHREFS_ESTADO, ahrefsEstado);
+      try {
+        mkdirSync(CACHE_DEMANDA, { recursive: true });
+        writeFileSync(archivo, JSON.stringify({ at: Date.now(), terminos }), 'utf8');
+      } catch {
+        /* sin caché se repite la consulta la próxima semana */
+      }
+    }
+
+    const yaTrabajadas = new Set(
+      Object.values(state.jobs)
+        .filter((j) => j.marketId === marketId)
+        .map((j) => (j.result?.slug as string | undefined) ?? '')
+        .filter(Boolean)
+        .map((s) => s.replace(/-/g, ' ')),
+    );
+    const huecos = huecosDeDemanda(terminos ?? [], {
+      // Umbral más bajo que el del selector: si una pieza ya trata el tema, el
+      // hueco no pide artículo nuevo, pide ampliarla. Con 0.75 se colaban como
+      // «sin cubrir» variantes de la constancia que el blog ya tiene.
+      cubierta: (q) => inventarioResponde(q, 0.5),
+      descartadas: yaTrabajadas,
+      max: 4,
+    });
+    for (const h of huecos) log(`  hueco de demanda: «${h.consulta}» · ${h.motivo}`);
+    if (huecos.length === 0) {
+      const conVolumen = (terminos ?? []).filter((t) => (t.volume ?? 0) >= 300).length;
+      const faciles = (terminos ?? []).filter((t) => (t.volume ?? 0) >= 300 && t.difficulty !== null && t.difficulty <= 45).length;
+      log(`  demanda: ${(terminos ?? []).length} término(s) · ${conVolumen} con volumen ≥300 · ${faciles} además fáciles · 0 sin cobertura`);
+    }
+    return huecos.map((h) => ({
+      tipo: 'CREAR' as const,
+      url: undefined,
+      query: h.consulta,
+      // No son impresiones nuestras: es demanda del mercado. Prioridad = volumen.
+      impresiones: 0,
+      clics: 0,
+      ctr: 0,
+      posicion: 0,
+      prioridad: h.volumen,
+      motivo: h.motivo,
+    }));
+  } catch (e) {
+    log(`  AVISO: huecos de demanda fallaron (${e instanceof Error ? e.message : String(e)}) — el ciclo continúa`);
+    return [];
+  }
+};
+
 const colaB = sinCaptar
   .filter((c) => !piezaParaConsulta(c.query))
   .filter((c) => !compiteConPiezaReciente(c.query))
@@ -884,6 +1029,18 @@ const colaBTemas = temasNuevos
     motivo: 'tema pedido a mano: se produce aunque Search Console no lo vea todavía',
   }));
 colaB.unshift(...colaBTemas);
+
+// El carril de creación completa su cola con demanda que Search Console no ve:
+// temas que la gente busca, que el blog no cubre y que sabemos que podemos ganar.
+// Va detrás de lo probado (impresiones propias y temas pedidos a mano): si no hay
+// huecos, la cola queda como estaba.
+if (soloCrear) {
+  const deDemanda = await huecosConAhrefs();
+  if (deDemanda.length > 0) {
+    colaB.push(...deDemanda);
+    log(`  cola de creación: ${colaB.length} candidata(s), ${deDemanda.length} de demanda`);
+  }
+}
 
 // Racha de los últimos trabajos completados, leída del estado: no hace falta
 // guardar nada nuevo.
@@ -1240,17 +1397,20 @@ const comoOportunidad = (c: (typeof colaA)[number]): OportunidadElegida => {
 // candidata, para que una cola vacía no bloquee el día.
 let elegida: OportunidadElegida | undefined = forzar ? pendientes.find((o) => o.c.query.includes(forzar)) : undefined;
 if (!elegida) {
-  const deLaCola = turno?.turno === 'CREAR' ? colaB[0] : colaA[0];
+  // El carril recorta lo que este proceso puede tomar: el de creación no
+  // interviene y el de optimización no crea.
+  const colaDelCarril = soloOptimizar ? colaA[0] : colaB[0];
+  const deLaCola = forzar ? undefined : colaDelCarril;
   if (deLaCola) {
     elegida = comoOportunidad(deLaCola);
     log(`  turno aplicado: ${turno?.turno} · «${deLaCola.query}»`);
   } else {
-    elegida = crear[0] ?? intervenir[0];
+    elegida = soloOptimizar ? intervenir[0] : soloCrear ? crear[0] : (crear[0] ?? intervenir[0]);
   }
 }
 
 if (!elegida) {
-  log('\nNo hay oportunidad accionable en esta ventana: todas quedaron en DESCARTAR, NECESITA_DATOS o ya están hechas.');
+  log(`\nNo hay oportunidad accionable en esta ventana (carril ${CARRIL_EFECTIVO}): todas quedaron en DESCARTAR, NECESITA_DATOS o ya están hechas.`);
   if (apartadas.length > 0) log(`Ya trabajadas en este mercado: ${apartadas.map((o) => `«${o.c.query}»`).join(', ')}`);
   log('No se genera nada. El estado queda registrado para la próxima corrida.');
   process.exit(0);
