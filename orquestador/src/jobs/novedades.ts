@@ -26,9 +26,15 @@ import { normalizarUrl } from '../core/urls.ts';
 import { tokens } from './coverage.ts';
 import type { OverrideExactitud, PerfilUrl } from './seleccion.ts';
 
-export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html';
+export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html' | 'dof-dias';
 
-export type FuenteNovedad = { nombre: string; url: string; tipo: TipoFuente };
+export type FuenteNovedad = {
+  nombre: string;
+  url: string;
+  tipo: TipoFuente;
+  /** Solo `dof-dias`: cuántos días hacia atrás se recorren. */
+  dias?: number;
+};
 
 export type ConfigNovedades = {
   activo: boolean;
@@ -300,6 +306,29 @@ export function parsearHtml(html: string, fuente: string): Novedad[] {
   return salida;
 }
 
+/**
+ * Sumario de un día concreto del DOF (`index.php?year=&month=&day=`).
+ *
+ * El `sumario.xml` solo trae el día en que se consulta: si la reforma se publica
+ * el viernes y el ciclo corre el lunes, no la ve. Esta página sí, y el título de
+ * cada nota viene en el texto del enlace.
+ */
+export function parsearDofDia(html: string, fuente: string): Novedad[] {
+  const salida: Novedad[] = [];
+  const re = /<a[^>]+href="\/nota_detalle\.php\?codigo=(\d+)&(?:amp;)?fecha=([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  const vistos = new Set<string>();
+  for (const m of html.matchAll(re)) {
+    const codigo = m[1] ?? '';
+    const fechaCruda = (m[2] ?? '').replace(/&amp;/g, '&');
+    const titulo = limpiarHtml(m[3] ?? '');
+    if (!codigo || !titulo || vistos.has(codigo)) continue;
+    vistos.add(codigo);
+    const url = `https://dof.gob.mx/nota_detalle.php?codigo=${codigo}&fecha=${fechaCruda}`;
+    salida.push({ fuente, titulo, resumen: titulo, url, fecha: aIso(fechaCruda) });
+  }
+  return salida;
+}
+
 export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string): Novedad[] {
   switch (tipo) {
     case 'rss':
@@ -310,6 +339,8 @@ export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string):
       return parsearGobMx(cuerpo, fuente);
     case 'html':
       return parsearHtml(cuerpo, fuente);
+    case 'dof-dias':
+      return parsearDofDia(cuerpo, fuente);
   }
 }
 
@@ -568,6 +599,37 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   }
   for (const fuente of o.config.fuentes) {
     try {
+      // El sumario del DOF solo trae el día en curso; esta fuente recorre los
+      // últimos días para no perder una publicación si el ciclo no corrió ese día.
+      if (fuente.tipo === 'dof-dias') {
+        const dias = Math.min(7, Math.max(1, fuente.dias ?? 4));
+        let total = 0;
+        // La fecha se calcula en hora de Ciudad de México (UTC-6): a las 00:30 UTC
+        // el «hoy» de UTC ya es mañana y el sumario de ese día todavía no existe.
+        for (let i = 0; i < dias; i += 1) {
+          const d = new Date(o.hoy.getTime() - 6 * 3_600_000 - i * 86_400_000);
+          const url = `https://dof.gob.mx/index.php?year=${d.getUTCFullYear()}&month=${d.getUTCMonth() + 1}&day=${d.getUTCDate()}`;
+          const res = await buscar(url, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+              Accept: 'text/html;q=0.9',
+            },
+            signal: AbortSignal.timeout(25_000),
+          });
+          if (!res.ok) {
+            descartadas.push(`${fuente.nombre} ${d.toISOString().slice(0, 10)}: HTTP ${res.status}`);
+            continue;
+          }
+          // El DOF es ISO-8859-1 aunque no siempre lo declare.
+          const cuerpo = decodificar(await res.arrayBuffer(), 'text/html; charset=ISO-8859-1');
+          const items = parsearDofDia(cuerpo, `${fuente.nombre} ${d.toISOString().slice(0, 10)}`);
+          total += items.length;
+          leidas.push(...items);
+        }
+        revisadas += total;
+        log(`  novedades ${fuente.nombre}: ${total} titular(es) en ${dias} día(s)`);
+        continue;
+      }
       const res = await buscar(fuente.url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',

@@ -6,6 +6,7 @@
   "maxLlamadas": 3,
   "fuentes": [
     { "nombre": "DOF — Sumario del día", "url": "https://dof.gob.mx/sumario.xml", "tipo": "rss" },
+    { "nombre": "DOF — Últimos días", "url": "", "tipo": "dof-dias", "dias": 5 },
     { "nombre": "SAT — Prensa y comunicados", "url": "https://www.gob.mx/sat/archivo/prensa", "tipo": "gobmx" }
   ]
 }

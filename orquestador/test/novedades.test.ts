@@ -21,6 +21,7 @@ import {
   fraseEstaEnElArticulo,
   leerManual,
   paginasCandidatas,
+  parsearDofDia,
   parsearGobMx,
   parsearRss,
   type ConfigNovedades,
@@ -283,6 +284,19 @@ test('la frase señalada tiene que estar literalmente en el artículo', () => {
   assert.equal(fraseEstaEnElArticulo('El trámite tarda 15 días', extracto), true);
   assert.equal(fraseEstaEnElArticulo('El trámite tarda 30 días', extracto), false);
   assert.equal(fraseEstaEnElArticulo('corto', extracto), false);
+});
+
+test('el sumario de un día anterior se lee con su título real', () => {
+  const html = `<table><tr><td>
+    <a href="/nota_detalle.php?codigo=5803339&amp;fecha=10/11/2026" class="enlaces"> Sexto Addendum al T&iacute;tulo de Concesi&oacute;n para la Administraci&oacute;n Portuaria Integral </a>
+  </td></tr><tr><td>
+    <a href="/nota_detalle.php?codigo=5803341&amp;fecha=10/11/2026" class="enlaces"> Ley de Ingresos de la Federaci&oacute;n para el Ejercicio Fiscal 2027 </a>
+  </td></tr></table>`;
+  const items = parsearDofDia(html, 'DOF — Últimos días 2026-11-10');
+  assert.equal(items.length, 2);
+  assert.match(items[1]!.titulo, /Ley de Ingresos de la Federación para el Ejercicio Fiscal 2027/);
+  assert.equal(items[1]!.url, 'https://dof.gob.mx/nota_detalle.php?codigo=5803341&fecha=10/11/2026');
+  assert.equal(items[1]!.fecha, '2026-11-10');
 });
 
 test('sin página que la cubra, la novedad propone un artículo nuevo', async () => {
