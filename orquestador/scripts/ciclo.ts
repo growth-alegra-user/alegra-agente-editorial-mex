@@ -330,10 +330,49 @@ type C = { query: string; impressions: number; clicks: number; ctr: number; posi
 // Temas propuestos a mano (--tema="...") para producir contenido NUEVO: no
 // vienen de Search Console porque todavía no existe una página que los rankee.
 // Su demanda se comprueba después con Ahrefs y su cobertura con el inventario.
-const temasNuevos = process.argv.slice(2)
-  .filter((a) => a.startsWith('--tema='))
-  .map((a) => a.slice('--tema='.length).trim())
-  .filter((t) => t.length > 2);
+// Además de la línea de comandos, se leen de una cola en disco
+// (`config/temas/<mercado>.json` versionada, y `data/entrada/temas/<mercado>.json`
+// de runtime): el cron no puede llevar flags, así que sin la cola un tema pedido a
+// mano solo se producía en la corrida manual.
+const COLA_TEMAS = join(ROOT, 'data', 'entrada', 'temas', `${marketId}.json`);
+const COLA_TEMAS_CONFIG = join(ROOT, 'config', 'temas', `${marketId}.json`);
+const leerLista = (ruta: string): string[] => {
+  try {
+    const j = JSON.parse(readFileSync(ruta, 'utf8')) as unknown;
+    return Array.isArray(j) ? j.filter((t): t is string => typeof t === 'string' && t.trim().length > 2) : [];
+  } catch {
+    return [];
+  }
+};
+const leerColaTemas = (): string[] => {
+  const vistos = new Set<string>();
+  return [...leerLista(COLA_TEMAS_CONFIG), ...leerLista(COLA_TEMAS)].filter((t) => {
+    const k = t.trim().toLowerCase();
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+};
+const quitarDeColaTemas = (consumido: string): void => {
+  // Solo se toca la cola de runtime: la de config se resuelve por `consultaResuelta`.
+  const cola = leerLista(COLA_TEMAS);
+  const resto = cola.filter((t) => t.trim().toLowerCase() !== consumido.trim().toLowerCase());
+  if (resto.length === cola.length) return;
+  try {
+    writeFileSync(COLA_TEMAS, JSON.stringify(resto, null, 1), 'utf8');
+    log(`  tema consumido de la cola: «${consumido}» (quedan ${resto.length})`);
+  } catch {
+    /* si no se puede escribir, el job ya existe y no se duplica */
+  }
+};
+
+const temasNuevos = [
+  ...process.argv.slice(2)
+    .filter((a) => a.startsWith('--tema='))
+    .map((a) => a.slice('--tema='.length).trim())
+    .filter((t) => t.length > 2),
+  ...leerColaTemas(),
+];
 
 // Una consulta ya resuelta no vuelve a entrar, y se descarta ANTES de cortar la
 // lista. Antes se cortaba primero: en un mercado maduro las 6 de mas
@@ -2098,6 +2137,9 @@ if (creacionNovedad) {
 }
 // Qué trabajo era: sin esto el aviso decía «falló en contenido» y no había
 // forma de saber sobre qué consulta ni sobre qué URL.
+// Un tema pedido a mano se saca de la cola al abrir su trabajo: el cron no lleva
+// flags y sin esto se reintentaría todos los días.
+quitarDeColaTemas(elegida.c.query);
 const contextoDelTrabajo = (): string[] => {
   const lineas = [`Consulta: «${elegida?.c?.query ?? '—'}»`];
   const url = decision?.url ?? elegida?.best;
