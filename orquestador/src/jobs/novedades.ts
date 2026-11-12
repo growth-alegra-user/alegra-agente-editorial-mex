@@ -26,14 +26,16 @@ import { normalizarUrl } from '../core/urls.ts';
 import { tokens } from './coverage.ts';
 import type { OverrideExactitud, PerfilUrl } from './seleccion.ts';
 
-export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html' | 'dof-dias';
+export type TipoFuente = 'rss' | 'wp' | 'gobmx' | 'html' | 'dof-dias' | 'gaceta-dias' | 'asamblea-ve';
 
 export type FuenteNovedad = {
   nombre: string;
   url: string;
   tipo: TipoFuente;
-  /** Solo `dof-dias`: cuántos días hacia atrás se recorren. */
+  /** `dof-dias` / `gaceta-dias`: cuántos días hacia atrás se recorren. */
   dias?: number;
+  /** `gaceta-dias`: número de legislatura (LXVI = 66). Cambia cada tres años. */
+  legislatura?: number;
 };
 
 export type ConfigNovedades = {
@@ -329,6 +331,46 @@ export function parsearDofDia(html: string, fuente: string): Novedad[] {
   return salida;
 }
 
+/**
+ * Gaceta Parlamentaria (Cámara de Diputados): el índice del día, con una entrada
+ * por documento. Es la fuente que avisa de una reforma ANTES de que se publique
+ * en el DOF: el dictamen aprobado sale aquí semanas antes que la ley.
+ */
+export function parsearGacetaParlamentaria(html: string, fuente: string, fechaIso: string | null, urlBase: string): Novedad[] {
+  const salida: Novedad[] = [];
+  const re = /<a[^>]*class="Indice"[^>]*href="#([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  const vistos = new Set<string>();
+  for (const m of html.matchAll(re)) {
+    const ancla = m[1] ?? '';
+    const texto = limpiarHtml(m[2] ?? '');
+    if (!ancla || texto.length < 20 || vistos.has(ancla)) continue;
+    vistos.add(ancla);
+    salida.push({ fuente, titulo: texto.slice(0, 200), resumen: texto, url: `${urlBase}#${ancla}`, fecha: fechaIso });
+  }
+  return salida;
+}
+
+/**
+ * Noticias de la Asamblea Nacional (Venezuela). Es la única fuente venezolana
+ * legible: el SENIAT responde 403 y la Gaceta Oficial no expone listado. Una ley
+ * sancionada aparece aquí el día que se aprueba, y la Gaceta la publica después.
+ */
+export function parsearAsambleaVe(html: string, fuente: string): Novedad[] {
+  const salida: Novedad[] = [];
+  const re =
+    /<a[^>]+href="(https:\/\/www\.asambleanacional\.gob\.ve\/noticias\/[^"]+)"[^>]*>\s*<h3[^>]*>([\s\S]*?)<\/h3>[\s\S]{0,600}?<small>\s*Fecha:\s*([0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4})/gi;
+  const vistos = new Set<string>();
+  for (const m of html.matchAll(re)) {
+    const url = m[1] ?? '';
+    const titulo = limpiarHtml(m[2] ?? '');
+    const fecha = aIso(m[3] ?? '');
+    if (!url || !titulo || vistos.has(url)) continue;
+    vistos.add(url);
+    salida.push({ fuente, titulo: titulo.slice(0, 200), resumen: titulo, url, fecha });
+  }
+  return salida;
+}
+
 export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string): Novedad[] {
   switch (tipo) {
     case 'rss':
@@ -341,6 +383,10 @@ export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string):
       return parsearHtml(cuerpo, fuente);
     case 'dof-dias':
       return parsearDofDia(cuerpo, fuente);
+    case 'asamblea-ve':
+      return parsearAsambleaVe(cuerpo, fuente);
+    case 'gaceta-dias':
+      return parsearGacetaParlamentaria(cuerpo, fuente, null, '');
   }
 }
 
@@ -349,7 +395,7 @@ export function parsearFuente(tipo: TipoFuente, cuerpo: string, fuente: string):
 // cuentan por sí solos: con ellos entraban convenios marítimos y circulares de
 // compras, y el radar gastaba el modelo en notas que no tocan al blog.
 const SENALES_FISCALES =
-  /(impuesto|tribut|fiscal|factur|cfdi|constancia|homoclave|\brfc\b|regimen|declaraci|retenci|\biva\b|\bisr\b|contribuyente|\bsat\b|\bdgi\b|itbms|seniat|\brif\b|\bruc\b|comprobante|contabilidad|n[oó]mina|comercio exterior|aduan|arancel|exoner)/i;
+  /(impuesto|tribut|fiscal|factur|cfdi|constancia|homoclave|\brfc\b|r[eé]gimen(?:es)? fiscal(?:es)?|resico|declaraci|retenci|\biva\b|\bisr\b|contribuyente|\bsat\b|\bdgi\b|itbms|seniat|\brif\b|\bruc\b|comprobante|contabilidad|n[oó]mina|comercio exterior|aduan|arancel|exoner)/i;
 
 /** ¿La novedad habla de algo fiscal/normativo, o es una nota de oficina móvil? */
 export function esRelevante(n: Novedad): boolean {
@@ -628,6 +674,35 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
         }
         revisadas += total;
         log(`  novedades ${fuente.nombre}: ${total} titular(es) en ${dias} día(s)`);
+        continue;
+      }
+      if (fuente.tipo === 'gaceta-dias') {
+        const dias = Math.min(7, Math.max(1, fuente.dias ?? 3));
+        const legislatura = fuente.legislatura ?? 66;
+        const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        let total = 0;
+        for (let i = 0; i < dias; i += 1) {
+          const d = new Date(o.hoy.getTime() - 6 * 3_600_000 - i * 86_400_000);
+          const ymd = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+          const url = `https://gaceta.diputados.gob.mx/Gaceta/${legislatura}/${d.getUTCFullYear()}/${meses[d.getUTCMonth()]}/${ymd}.html`;
+          const res = await buscar(url, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+              Accept: 'text/html;q=0.9',
+            },
+            signal: AbortSignal.timeout(25_000),
+          });
+          if (!res.ok) {
+            descartadas.push(`${fuente.nombre} ${d.toISOString().slice(0, 10)}: HTTP ${res.status}`);
+            continue;
+          }
+          const cuerpo = decodificar(await res.arrayBuffer(), 'text/html; charset=ISO-8859-1');
+          const items = parsearGacetaParlamentaria(cuerpo, `${fuente.nombre} ${d.toISOString().slice(0, 10)}`, d.toISOString().slice(0, 10), url);
+          total += items.length;
+          leidas.push(...items);
+        }
+        revisadas += total;
+        log(`  novedades ${fuente.nombre}: ${total} documento(s) en ${dias} día(s)`);
         continue;
       }
       const res = await buscar(fuente.url, {

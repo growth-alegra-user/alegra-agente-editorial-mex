@@ -1,9 +1,18 @@
 {
   "activo": true,
-  "motivo": "Sin fuente automática legible (SENIAT 403 y Gaceta Oficial sin listado): se alimenta a mano desde el formulario de novedades. Cada entrada exige enlace oficial y pasa por las mismas compuertas.",
-  "dominios": ["seniat.gob.ve", "www.seniat.gob.ve", "gacetaoficial.gob.ve", "www.gacetaoficial.gob.ve"],
+  "motivo": "SENIAT responde 403 y la Gaceta Oficial no expone listado; se usa la Asamblea Nacional (leyes sancionadas) y el formulario manual como respaldo.",
+  "dominios": [
+    "seniat.gob.ve",
+    "www.seniat.gob.ve",
+    "gacetaoficial.gob.ve",
+    "www.gacetaoficial.gob.ve",
+    "asambleanacional.gob.ve",
+    "www.asambleanacional.gob.ve"
+  ],
   "maxPorDia": 3,
   "maxDias": 45,
   "maxLlamadas": 2,
-  "fuentes": []
+  "fuentes": [
+    { "nombre": "Asamblea Nacional — Noticias", "url": "https://www.asambleanacional.gob.ve/noticias", "tipo": "asamblea-ve" }
+  ]
 }
