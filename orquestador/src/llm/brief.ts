@@ -251,7 +251,27 @@ function asStringArray(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 }
 
-/** Valida la forma y, sobre todo, que las afirmaciones citen evidencia real. */
+/**
+ * El brief solo puede pedir lo que se le autorizó. Si asigna frases propias
+ * («obligación libro diario SENIAT»), el validador las exige y el redactor
+ * nunca las vio: el artículo se rechaza por algo que nadie pidió. Se quedan
+ * solo las secundarias aprobadas, con su forma exacta.
+ *
+ * Devuelve las descartadas para poder dejarlas en el log.
+ */
+export function filtrarAsignadas(outline: BriefOutline[], secundarias: string[] | undefined): string[] {
+  const norm = (t: string): string =>
+    t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const aprobadas = new Set((secundarias ?? []).map(norm));
+  const inventadas: string[] = [];
+  for (const sec of outline) {
+    const antes = sec.keywords;
+    sec.keywords = antes.filter((k) => aprobadas.has(norm(k)));
+    inventadas.push(...antes.filter((k) => !aprobadas.has(norm(k))));
+  }
+  return inventadas;
+}
+
 export function validateBrief(
   raw: unknown,
   validIds: Set<string>,
@@ -321,6 +341,14 @@ export function validateBrief(
   // sobreoptimizar; dejarlas sin sección es prometer algo que nadie escribirá.
   const normSec = (t: string): string =>
     t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // El brief solo puede pedir lo que se le autorizó: se descartan las frases
+  // propias antes de validar el reparto por sección.
+  const inventadas = filtrarAsignadas(outline, opciones.secundarias);
+  if (inventadas.length > 0) {
+    console.log(`  brief: se descartan keywords no aprobadas: ${inventadas.join(' · ')}`);
+  }
+
   for (const sec of opciones.secundarias ?? []) {
     const buscada = normSec(sec);
     const secciones = new Set(outline.filter((x) => x.keywords.some((k) => normSec(k) === buscada)).map((x) => x.h2));

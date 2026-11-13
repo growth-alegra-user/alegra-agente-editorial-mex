@@ -32,6 +32,25 @@ export type Matriz = {
 
 const t = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
 const hay = (html: string, ...palabras: string[]): boolean => palabras.some((p) => t(html).includes(p));
+
+/**
+ * Sujetos obligados: la frase tiene que nombrar a quién le toca, no solo decir
+ * que algo es obligatorio. «El libro diario es obligatorio» no dice quién
+ * cumple; «los comerciantes y las sociedades mercantiles deben llevarlo» sí.
+ *
+ * Se exige sujeto + verbo de obligación en la MISMA frase: así «Alegra ayuda a
+ * las empresas a llevar su contabilidad» no pasa por aplicabilidad. Y no sirve
+ * «obligatorio» como sustituto: es el adjetivo, no el sujeto.
+ */
+const RE_SUJETO =
+  /\b(empresas?|comerciantes?|sociedades?(?: (?:mercantiles|anonimas|de responsabilidad))?|personas? (?:naturales?|jur[ií]dicas?)|contribuyentes?|sujetos? pasivos?|negocios?|pymes?|patronos?|emprendedores?|profesionales?|locatarios?|arrendadores?)\b/;
+const RE_OBLIGA =
+  /\b(deben?|deber[aá]n?|deber[ií]an?|obligad[oa]s?|est[aá]n obligad[oa]s?|est[aá] obligad[oa]|aplica|aplican|corresponde|corresponden|exigen?|est[aá]n sujetos?|est[aá] sujeto)\b/;
+
+export const sujetosObligados = (html: string): boolean =>
+  t(html)
+    .split(/[.;:!?]+/)
+    .some((frase) => RE_SUJETO.test(frase) && RE_OBLIGA.test(frase));
 const tablas = (html: string): number => (html.match(/<table/gi) ?? []).length;
 const pasos = (html: string): boolean => /<(ol|ul)[\s\S]*?<li/i.test(html) || /\d\.\s/.test(t(html));
 const fuenteOficial = (html: string): boolean =>
@@ -75,7 +94,7 @@ const POR_TIPO: Record<TipoEditorial, Requisito[]> = {
   CONCEPT_GUIDE: [
     FUENTE_OFICIAL,
     REQ('definicion', 'MUST_COVER', 'definición directa', (h) => hay(h, 'es ', 'consiste', 'se refiere', 'significa')),
-    REQ('aplicabilidad', 'MUST_COVER', 'a quién aplica', (h) => hay(h, 'aplica', 'obligad', 'empresas', 'contribuyentes')),
+    REQ('aplicabilidad', 'MUST_COVER', 'a quién aplica', sujetosObligados),
     REQ('ejemplo', 'SHOULD_COVER', 'ejemplo o caso', (h) => hay(h, 'ejemplo', 'por ejemplo')),
   ],
   PROCEDURE_GUIDE: [
