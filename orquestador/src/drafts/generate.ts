@@ -140,9 +140,11 @@ export type DraftRequest = {
   correccion?: string;
   /**
    * Esqueleto aprobado en el brief. Si viene, el redactor no elige la
-   * estructura: escribe estos H2 en este orden.
+   * estructura: escribe estos H2 en este orden. `keywords` es lo que la puerta
+   * va a exigir dentro de cada sección: si no se le dice aquí, se le exige a
+   * ciegas (rechazo ve-libro-diario, 2026-11-13).
    */
-  outline?: Array<{ h2: string; h3?: string[] }>;
+  outline?: Array<{ h2: string; h3?: string[]; keywords?: string[] }>;
   /**
    * Cómo se llama cada cosa en el país (SFEP en Panamá, CFDI en México) y qué
    * términos de otros mercados están prohibidos.
@@ -239,6 +241,8 @@ export function buildUserPrompt(req: DraftRequest): string {
     req.outline.forEach((o, i) => {
       lines.push(`${i + 1}. H2 «${o.h2}»`);
       for (const h3 of o.h3 ?? []) lines.push(`   · H3 «${h3}»`);
+      // Se exige dentro de la sección: si no se dice aquí, se pide a ciegas.
+      for (const k of o.keywords ?? []) lines.push(`   · Debe mencionar: «${k}»`);
     });
     lines.push('- Escribe esos H2 con esas palabras, en ese orden y sin añadir otros H2.');
     lines.push('- Cada H2 lleva al menos dos párrafos; los H3 van dentro de su sección.');

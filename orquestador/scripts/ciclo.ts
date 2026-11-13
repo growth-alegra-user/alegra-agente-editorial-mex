@@ -81,7 +81,7 @@ import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief, type Brief } from '../src/llm/brief.ts';
-import { generateDraft, type DraftResult } from '../src/drafts/generate.ts';
+import { buildUserPrompt, generateDraft, type DraftResult } from '../src/drafts/generate.ts';
 import { renderDraft, type DraftContent } from '../src/drafts/render.ts';
 import { DEFAULT_RULES } from '../src/drafts/seo.ts';
 import { loadTools, pickTool, writeToolAlert } from '../src/drafts/tools.ts';
@@ -2452,7 +2452,12 @@ const draftReq = {
   ...(market.terminologia ? { terminologia: market.terminologia } : {}),
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // El esqueleto del brief es el contrato de estructura del artículo.
-  ...(briefObj && briefObj.outline.length > 0 ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3 })) } : {}),
+  // El esqueleto del brief es el contrato de estructura del artículo. Va con sus
+  // `keywords` porque son las mismas que la puerta exige después: una sola
+  // fuente para redactor y validador.
+  ...(briefObj && briefObj.outline.length > 0
+    ? { outline: briefObj.outline.map((o) => ({ h2: o.h2, h3: o.h3, keywords: o.keywords })) }
+    : {}),
   // Los enlaces que eligió el brief van primero (con su texto ancla ya pensado);
   // el resto completa hasta cinco, que bastan para el mínimo y ahorran contexto
   // en cada intento: el prompt se paga en todas las llamadas.
@@ -2962,6 +2967,20 @@ if (!reparacion.ok) {
     ),
     'utf8',
   );
+  // Rastro del contrato: sin esto un rechazo no se puede explicar —ni repetir—
+  // porque el brief, lo que se le pidió al redactor y lo que se validó no
+  // quedaban en ningún sitio.
+  try {
+    if (briefObj) writeFileSync(join(rechazado, 'brief.json'), JSON.stringify(briefObj, null, 2), 'utf8');
+    writeFileSync(
+      join(rechazado, 'asignaciones.json'),
+      JSON.stringify((briefObj?.outline ?? []).map((o) => ({ h2: o.h2, keywords: o.keywords })), null, 2),
+      'utf8',
+    );
+    writeFileSync(join(rechazado, 'contrato-redactor.txt'), buildUserPrompt(draftReq), 'utf8');
+  } catch {
+    /* el rechazo ya está registrado; el rastro es un extra */
+  }
   await fallar(
     'contenido',
     new Error(
