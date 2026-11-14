@@ -438,6 +438,62 @@ export function extractJson(text: string): unknown | null {
       /* siguiente intento */
     }
   }
+  // Última red: una respuesta cortada por el límite de tokens. Se cierra el JSON
+  // en el último valor completo en vez de perder la corrida del mercado.
+  return repararTruncado(text);
+}
+
+/** Cierra comillas y llaves abiertas. `null` si el desbalance es imposible. */
+function cerrarBalance(t: string): string | null {
+  const pila: string[] = [];
+  let enTexto = false;
+  let escape = false;
+  for (const ch of t) {
+    if (enTexto) {
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === '"') enTexto = false;
+      continue;
+    }
+    if (ch === '"') enTexto = true;
+    else if (ch === '{' || ch === '[') pila.push(ch);
+    else if (ch === '}' || ch === ']') {
+      const abre = pila.pop();
+      if ((ch === '}' && abre !== '{') || (ch === ']' && abre !== '[')) return null;
+    }
+  }
+  let s = t;
+  if (enTexto) s += '"';
+  for (let i = pila.length - 1; i >= 0; i--) s += pila[i] === '{' ? '}' : ']';
+  return s;
+}
+
+/**
+ * JSON cortado a media respuesta: se prueban cortes en cada coma, del final
+ * hacia atrás, y se cierra el objeto en el último punto válido.
+ */
+export function repararTruncado(text: string): unknown | null {
+  const desde = text.indexOf('{');
+  if (desde === -1) return null;
+  const cuerpo = text.slice(desde).replace(/```[\s\S]*$/, '').trimEnd();
+
+  const intentar = (trozo: string): unknown | null => {
+    const cerrado = cerrarBalance(trozo);
+    if (!cerrado) return null;
+    try {
+      return JSON.parse(cerrado);
+    } catch {
+      return null;
+    }
+  };
+
+  const directo = intentar(cuerpo);
+  if (directo) return directo;
+
+  for (let corte = cuerpo.lastIndexOf(','); corte > 0; corte = cuerpo.lastIndexOf(',', corte - 1)) {
+    const r = intentar(cuerpo.slice(0, corte));
+    if (r) return r;
+  }
   return null;
 }
 
@@ -489,16 +545,31 @@ export async function generateBrief(
 
   if (!llm.ok) return { ok: false, rejectedClaims: [], avisos: [], evidence, llm, error: llm.error };
 
-  const parsed = extractJson(llm.text);
+  let parsed = extractJson(llm.text);
   if (parsed === null) {
-    return {
-      ok: false,
-      rejectedClaims: [],
-      avisos: [],
-      evidence,
-      llm,
-      error: `el modelo no devolvió JSON válido. Inicio de la respuesta: ${llm.text.slice(0, 200).replace(/\s+/g, ' ')}`,
-    };
+    // Si ni el cierre por balance salva la respuesta, se pide una vez más. Antes
+    // esto se llevaba por delante el día entero del mercado (MX, 2026-11-14).
+    const reintento = await completer(cfg, {
+      system: SYSTEM,
+      user: pedir(
+        '\n\nCORRECCIÓN OBLIGATORIA: la respuesta anterior no fue JSON válido (llegó cortada o con texto alrededor). Devuelve SOLO el objeto JSON completo, sin explicación antes ni después.',
+      ),
+      level: 'low',
+      json: true,
+      temperature: 0.2,
+      maxTokens: 12000,
+    });
+    if (reintento.ok) parsed = extractJson(reintento.text);
+    if (parsed === null) {
+      return {
+        ok: false,
+        rejectedClaims: [],
+        avisos: [],
+        evidence,
+        llm: reintento.ok ? reintento : llm,
+        error: `el modelo no devolvió JSON válido tras dos intentos. Inicio de la respuesta: ${llm.text.slice(0, 200).replace(/\s+/g, ' ')}`,
+      };
+    }
   }
 
   const { brief, rejectedClaims, errors } = validateBrief(parsed, validIds, opcionesValidacion);

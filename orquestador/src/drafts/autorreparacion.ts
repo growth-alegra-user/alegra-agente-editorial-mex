@@ -73,14 +73,15 @@ export function puedeReintentar(o: OpcionesReparacion, intentosHechos: number): 
   return o.presupuestoRestante >= (o.costePorIntento ?? 0);
 }
 
-/** Generador barato cuando el presupuesto aprieta. */
-export function generadorPara(o: OpcionesReparacion, intentosHechos: number): 'principal' | 'barato' {
-  const max = o.maxIntentos ?? 3;
-  // El último intento siempre va con el modelo barato: corregir es más fácil
-  // que escribir, y así el artículo nunca se queda a medias por créditos.
-  if (intentosHechos >= max - 1) return 'barato';
+/** Generador barato cuando el presupuesto aprieta — no por ir último. */
+export function generadorPara(o: OpcionesReparacion, _intentosHechos: number): 'principal' | 'barato' {
+  // Antes el último intento iba siempre con el modelo barato «para no quedarse
+  // sin créditos». Medido en el rechazo de ve-libro-diario (2026-11-13): el
+  // intento 3 con el barato empeoró el artículo (4 fallos frente a 1 del
+  // intento 2). Se decide por presupuesto, no por número de intento.
+  if (process.env.EDITORIAL_REPARACION_BARATA === '1') return 'barato';
   if (o.presupuestoRestante !== undefined && o.costePorIntento !== undefined) {
-    return o.presupuestoRestante < o.costePorIntento * 2 ? 'barato' : 'principal';
+    return o.presupuestoRestante < o.costePorIntento * 1.2 ? 'barato' : 'principal';
   }
   return 'principal';
 }

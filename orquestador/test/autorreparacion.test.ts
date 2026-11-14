@@ -35,9 +35,9 @@ test('si nada pasa, devuelve agotado con el motivo real', async () => {
   assert.match(r.motivo, /fuente_oficial/);
 });
 
-test('el ultimo intento usa el modelo barato', () => {
+test('el último intento no se degrada: sigue con el modelo principal', () => {
   assert.equal(generadorPara({ faltantes: faltan, maxIntentos: 3 }, 0), 'principal');
-  assert.equal(generadorPara({ faltantes: faltan, maxIntentos: 3 }, 2), 'barato');
+  assert.equal(generadorPara({ faltantes: faltan, maxIntentos: 3 }, 2), 'principal');
 });
 
 test('sin presupuesto para otro intento, no se reintenta', () => {
@@ -46,7 +46,7 @@ test('sin presupuesto para otro intento, no se reintenta', () => {
 });
 
 test('con presupuesto justo cambia a barato en vez de detenerse', () => {
-  assert.equal(generadorPara({ faltantes: faltan, maxIntentos: 3, presupuestoRestante: 600, costePorIntento: 500 }, 1), 'barato');
+  assert.equal(generadorPara({ faltantes: faltan, maxIntentos: 3, presupuestoRestante: 550, costePorIntento: 500 }, 1), 'barato');
 });
 
 test('el segundo intento recibe la instruccion quirurgica', async () => {
