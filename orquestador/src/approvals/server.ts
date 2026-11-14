@@ -154,9 +154,9 @@ function renderHoy(dataDir: string): string {
   }).join('');
 
   return `<h1>Qué hizo el agente</h1>
-    <div class="sub">Estado por mercado y propuestas disponibles. Nada de esto está publicado.</div>
+    <div class="sub">Estado por mercado: lo último que hizo cada uno y lo que quedó en disco para revisar.</div>
     ${tarjetas}
-    <footer>Los artículos se abren tal como quedarían. Publicar requiere aprobación humana.</footer>`;
+    <footer>El ciclo publica solo y lo deja dicho en el aviso del Chat. Esta página muestra lo último que hizo cada mercado y las propuestas que quedaron en disco.</footer>`;
 }
 
 function renderDecision(
@@ -257,7 +257,10 @@ export function createApprovalServer(opts: ApprovalServerOptions) {
     }
 
     // Ver un artefacto de propuesta (artículo, infografía o la ficha en markdown).
-    const art = /^\/p\/([a-z]{2})\/([a-z0-9-]+)\/(articulo\.html|infografia\.png|PROPUESTA\.md)$/.exec(url.pathname);
+    // El slug admite mayúsculas: las carpetas de rechazo llevan la marca de
+    // tiempo ISO («rechazado-2026-11-13T13-22-52-854Z»), y con el patrón anterior
+    // /hoy enlazaba a rechazos que su propia ruta no podía abrir.
+    const art = /^\/p\/([a-z]{2})\/([A-Za-z0-9-]+)\/(articulo\.html|infografia\.png|PROPUESTA\.md)$/.exec(url.pathname);
     if (art) {
       const [, mk, slug, file] = art as unknown as [string, string, string, string];
       const ruta = join(opts.dataDir ?? 'data', 'propuestas', `${mk}-${slug}`, file);

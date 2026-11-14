@@ -84,7 +84,7 @@ test('el bucle repararHastaAprobar corrige solo lo que falta y aprueba en el int
   assert.match(instrucciones[1] ?? '', /BLOQUEANTES/);
 });
 
-test('si nada pasa, el último intento va con el modelo barato y devuelve el motivo', async () => {
+test('si nada pasa, se agota con el modelo principal y devuelve el motivo', async () => {
   const modelos: string[] = [];
   const r = await repararHastaAprobar<string>({
     generar: async (_instruccion, _n, modelo) => {
@@ -100,7 +100,7 @@ test('si nada pasa, el último intento va con el modelo barato y devuelve el mot
 
   assert.equal(r.ok, false);
   assert.equal(r.agotado, true);
-  assert.deepEqual(modelos, ['principal', 'principal', 'barato']);
+  assert.deepEqual(modelos, ['principal', 'principal', 'principal']);
   assert.match(r.motivo, /fuente_oficial/);
 });
 
