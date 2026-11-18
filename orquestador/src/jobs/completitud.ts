@@ -53,8 +53,38 @@ export const sujetosObligados = (html: string): boolean =>
     .some((frase) => RE_SUJETO.test(frase) && RE_OBLIGA.test(frase));
 const tablas = (html: string): number => (html.match(/<table/gi) ?? []).length;
 const pasos = (html: string): boolean => /<(ol|ul)[\s\S]*?<li/i.test(html) || /\d\.\s/.test(t(html));
-const fuenteOficial = (html: string): boolean =>
-  /href="[^"]*(sat\.gob\.mx|dof\.gob\.mx|dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|seniat\.gob\.ve|bcv\.org\.ve|imprenta\.gob\.ve)[^"]*"/i.test(html);
+
+/**
+ * ¿Este host es de una autoridad pública?
+ *
+ * Antes esto era una lista cerrada de ocho dominios y el resultado fue el peor
+ * posible: el catálogo de fuentes de México entrega `www.gob.mx/sat/...` al
+ * redactor, el sistema lo inyecta y la puerta lo rechazaba por no estar en la
+ * lista (MX, 18-nov: «remisiones», tres intentos perdidos por `fuente_oficial`).
+ * La misma lista dejaba fuera `css.gob.pa`, `www.saren.gob.ve` y
+ * `www.asambleanacional.gob.ve`, que están en el catálogo de su mercado.
+ *
+ * Regla: cuenta el dominio público del país (gob.mx, gob.pa, gob.ve, gov.co…) y
+ * cualquier dominio que el catálogo del mercado declare oficial. Un blog, una
+ * consultora o un medio de prensa siguen sin contar, que es lo que esta puerta
+ * protege.
+ */
+const DOMINIO_PUBLICO = /^(gob|gov|gub)\.[a-z]{2,3}$/i;
+
+export function esDominioOficial(url: string, extra: readonly string[] = []): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return false;
+  }
+  if (extra.some((d) => host === d || host.endsWith(`.${d}`))) return true;
+  const partes = host.split('.');
+  return DOMINIO_PUBLICO.test(partes.slice(-2).join('.'));
+}
+
+const fuenteOficial = (html: string, extra: readonly string[] = []): boolean =>
+  [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)].some((m) => esDominioOficial(m[1]!, extra));
 
 /** Dominios que en una comparativa no son «el producto comparado». */
 const NO_ES_PRODUCTO = /^(blog\.alegra\.com|(www\.)?(sat\.gob\.mx|dof\.gob\.mx|dgi\.mef\.gob\.pa|mef\.gob\.pa|gacetaoficial\.gob\.pa|seniat\.gob\.ve|bcv\.org\.ve|imprenta\.gob\.ve|facebook\.com|instagram\.com|x\.com|twitter\.com|linkedin\.com|youtube\.com))$/i;
@@ -160,7 +190,11 @@ export function clasificarTipoEditorial(senales: string[]): TipoEditorial {
   return 'CONCEPT_GUIDE';
 }
 
-export function matrizCobertura(tipo: TipoEditorial, market: string, o: { minProductos?: number } = {}): Matriz {
+export function matrizCobertura(
+  tipo: TipoEditorial,
+  market: string,
+  o: { minProductos?: number; dominiosOficiales?: readonly string[]; fuenteOficialOpcional?: boolean } = {},
+): Matriz {
   // El número de fichas de producto lo decide quien las puede aportar: si el
   // SERP solo devolvió una página real, exigir dos condena el artículo a fallar
   // por un enlace que nadie puede fabricar sin inventarlo.
@@ -177,7 +211,28 @@ export function matrizCobertura(tipo: TipoEditorial, market: string, o: { minPro
             : r,
         )
       : POR_TIPO[tipo];
-  return { tipo, market, requisitos: [...COMUNES, ...propios] };
+  /**
+   * La fuente oficial se comprueba con los dominios del mercado, no con una
+   * lista fija: el catálogo es el que sabe qué portal es la autoridad de ese país.
+   *
+   * Y solo baja de nivel cuando el tema no tiene autoridad competente: una guía
+   * de concepto o de sector (qué es una nota de remisión) puede no tener portal
+   * oficial, y exigirla obliga al redactor a citar un trámite que no viene al
+   * caso. En materia fiscal, de plazos, de trámite o de cálculo sigue siendo
+   * obligatoria: ahí siempre hay una autoridad que responde.
+   */
+  const sinAutoridad = (tipo === 'CONCEPT_GUIDE' || tipo === 'SECTOR_GUIDE') && o.fuenteOficialOpcional === true;
+  const ajustados = propios.map((r) =>
+    r.id === 'fuente_oficial'
+      ? {
+          ...r,
+          nivel: r.nivel === 'OUT_OF_SCOPE' ? r.nivel : sinAutoridad ? ('SHOULD_COVER' as Nivel) : r.nivel,
+          ...(sinAutoridad ? { descripcion: `${r.descripcion} (opcional: este tema no tiene autoridad competente en el catálogo)` } : {}),
+          comprobar: (h: string): boolean => fuenteOficial(h, o.dominiosOficiales ?? []),
+        }
+      : r,
+  );
+  return { tipo, market, requisitos: [...COMUNES, ...ajustados] };
 }
 
 export type EstadoCompletitud =

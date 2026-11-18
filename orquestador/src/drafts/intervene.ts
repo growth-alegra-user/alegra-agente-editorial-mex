@@ -35,11 +35,20 @@ function authHeader(cfg: WpConfig): string {
 
 const H = { 'User-Agent': 'curl/8.7.1', Accept: 'application/json' };
 
-/** Lee la entrada viva por slug. Devuelve null si no existe. */
+/**
+ * Lee la entrada viva por slug. Devuelve null si no existe.
+ *
+ * Se pide `context=edit` para recibir `content.raw`: la fuente guardada. Con
+ * `content.rendered` llegaba el HTML ya filtrado por WordPress y los plugins,
+ * así que al reescribir el cuerpo se guardaba el índice del plugin dentro del
+ * artículo y se perdían los delimitadores de bloque — la entrada quedaba como
+ * una sola pieza de HTML imposible de editar (visto en cuatro entradas de
+ * México, 18-nov). Si el sitio no permite `raw`, se usa el render como respaldo.
+ */
 export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[] = ['posts']): Promise<LivePost | null> {
   for (const type of types) {
-    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish&per_page=1`;
-    const res = await guardedFetch(url, { method: 'GET', headers: { ...H, Authorization: authHeader(cfg) } });
+    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish&per_page=1&context=edit`;
+    const res = await guardedFetch(url, { method: 'GET', headers: { ...H, ...{ Authorization: authHeader(cfg) } } });
     if (res.status === 404) continue;
     if (!res.ok) throw new Error(`no se pudo leer la entrada: HTTP ${res.status}`);
 
@@ -50,9 +59,9 @@ export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[]
       status?: string;
       date?: string;
       modified?: string;
-      title?: { rendered?: string };
-      content?: { rendered?: string };
-      excerpt?: { rendered?: string };
+      title?: { raw?: string; rendered?: string };
+      content?: { raw?: string; rendered?: string };
+      excerpt?: { raw?: string; rendered?: string };
     }>;
 
     const p = rows[0];
@@ -65,9 +74,9 @@ export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[]
       status: p.status ?? 'publish',
       modified: p.modified ?? '',
       publicado: p.date ?? '',
-      title: p.title?.rendered ?? '',
-      content: p.content?.rendered ?? '',
-      excerpt: p.excerpt?.rendered ?? '',
+      title: p.title?.raw ?? p.title?.rendered ?? '',
+      content: p.content?.raw ?? p.content?.rendered ?? '',
+      excerpt: p.excerpt?.raw ?? p.excerpt?.rendered ?? '',
     };
   }
   return null;

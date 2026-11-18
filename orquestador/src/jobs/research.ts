@@ -43,6 +43,15 @@ export type ResearchResult = {
   sources: OfficialSource[];
   /** Fuentes del catálogo que respondieron 200 en esta pasada. */
   verified: OfficialSource[];
+  /**
+   * Ninguna fuente del catálogo cubre el tema de la consulta.
+   *
+   * No es lo mismo que «no hay fuente»: hay catálogo, pero ninguna entrada habla
+   * del tema. México, 18-nov: «remisiones» recibió como fuente la constancia de
+   * situación fiscal solo por ser la primera del catálogo. El redactor la citó,
+   * la puerta la rechazó igual y el artículo se perdió tras tres intentos.
+   */
+  sinCoberturaTematica?: boolean;
   error?: string;
   limits: string[];
 };
@@ -57,11 +66,32 @@ export function loadCatalog(configDir: string, marketId: string): OfficialSource
   }
 }
 
-/** Elige las fuentes del catálogo que cubren el tema de la consulta. */
+/** Sin tildes ni mayúsculas: «situacion» y «situación» son la misma consulta. */
+const sinTildes = (t: string): string =>
+  t
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+/**
+ * Elige las fuentes del catálogo que cubren el tema de la consulta.
+ *
+ * Sin coincidencia devuelve vacío a propósito. Antes devolvía la primera del
+ * catálogo, que es lo que puso la constancia de situación fiscal como fuente de
+ * un artículo sobre remisiones: un enlace oficial, sí, pero de otro tema.
+ *
+ * La comparación va sin tildes porque Search Console entrega las consultas como
+ * las escribe la gente («situacion») y el catálogo las guarda acentuadas.
+ */
 export function matchSources(sources: OfficialSource[], query: string): OfficialSource[] {
-  const q = query.toLowerCase();
-  const directas = sources.filter((s) => s.covers.some((c) => q.includes(c.toLowerCase()) || c.toLowerCase().includes(q)));
-  return directas.length > 0 ? directas : sources.slice(0, 1);
+  const q = sinTildes(query);
+  return sources.filter((s) =>
+    s.covers.some((c) => {
+      const cubre = sinTildes(c);
+      return cubre.length > 0 && (q.includes(cubre) || cubre.includes(q));
+    }),
+  );
 }
 
 /**
@@ -83,6 +113,12 @@ export async function researchOfficial(configDir: string, marketId: string, quer
   }
 
   const candidatas = matchSources(catalogo, query);
+  const sinCoberturaTematica = candidatas.length === 0;
+  if (sinCoberturaTematica) {
+    limits.push(
+      `ninguna fuente del catálogo de ${marketId.toUpperCase()} cubre «${query}»: no se cita un trámite ajeno al tema; el artículo no afirma cifras ni fechas exactas sin respaldo`,
+    );
+  }
   const verified: OfficialSource[] = [];
 
   const probar = async (s: OfficialSource, respaldo: boolean) => {
@@ -114,8 +150,10 @@ export async function researchOfficial(configDir: string, marketId: string, quer
   for (const s of candidatas) await probar(s, false);
 
   // Si ninguna fuente del tema responde se intenta el resto del catálogo del
-  // mercado: mejor una fuente oficial general que ninguna, declarándolo.
-  if (verified.length === 0) {
+  // mercado: mejor una fuente oficial general que ninguna, declarándolo. Eso NO
+  // se hace cuando el problema es que el catálogo no trata el tema: ahí la
+  // «fuente de respaldo» sería un trámite que no viene al caso.
+  if (verified.length === 0 && !sinCoberturaTematica) {
     const respaldo = catalogo.filter((s) => !candidatas.some((c) => c.id === s.id));
     for (const s of respaldo) await probar(s, true);
   }
@@ -125,7 +163,10 @@ export async function researchOfficial(configDir: string, marketId: string, quer
       ok: false,
       sources: candidatas,
       verified,
-      error: 'ninguna fuente oficial respondió correctamente',
+      ...(sinCoberturaTematica ? { sinCoberturaTematica: true } : {}),
+      error: sinCoberturaTematica
+        ? `el catálogo de ${marketId.toUpperCase()} no tiene ninguna fuente que cubra «${query}»`
+        : 'ninguna fuente oficial respondió correctamente',
       limits,
     };
   }

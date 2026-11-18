@@ -77,6 +77,18 @@ export type OpcionesEvaluacion = {
    * el ciclo; por defecto no, para no cambiar el comportamiento de los tests.
    */
   puertas?: boolean;
+  /**
+   * Dominios que cuentan como fuente oficial en este mercado (los del catálogo).
+   * Sin esto la puerta usaba una lista fija que rechazaba los portales que el
+   * propio catálogo entrega: `www.gob.mx`, `css.gob.pa`, `www.saren.gob.ve`.
+   */
+  dominiosOficiales?: string[];
+  /**
+   * El catálogo del mercado no cubre el tema: en una guía de concepto o de
+   * sector la fuente oficial pasa a recomendada en lugar de bloquear. En temas
+   * fiscales, de plazos, de trámite o de cálculo no cambia nada.
+   */
+  fuenteOficialOpcional?: boolean;
 };
 
 /** Esqueleto aprobado en el brief: el artículo debe respetar sus H2. */
@@ -178,7 +190,11 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
     o.requiereLeadMagnet === undefined ? (o.reglas ?? DEFAULT_RULES) : { ...(o.reglas ?? DEFAULT_RULES), requiereLeadMagnet: o.requiereLeadMagnet };
   const minimoSeo = o.minimoSeo ?? 76;
   const tipo = o.tipo ?? clasificarTipoEditorial(o.senalesTipo ?? []);
-  const matriz = matrizCobertura(tipo, o.market, { ...(o.minProductos !== undefined ? { minProductos: o.minProductos } : {}) });
+  const matriz = matrizCobertura(tipo, o.market, {
+    ...(o.minProductos !== undefined ? { minProductos: o.minProductos } : {}),
+    ...(o.dominiosOficiales ? { dominiosOficiales: o.dominiosOficiales } : {}),
+    ...(o.fuenteOficialOpcional ? { fuenteOficialOpcional: true } : {}),
+  });
 
   // 1. HTML íntegro: un bloque sin cerrar rompe el tema entero del sitio.
   const integridad = revisarHtml(html);
@@ -275,7 +291,15 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
               const detalle = bloqueantes.length > 0
                 ? `bloqueante: ${bloqueantes.map((f) => `${f.id} (${f.detalle})`).join(', ')}`
                 : `falla ${seo.fallidos.map((f) => f.id).join(', ')}`;
-              return `puntuación SEO ${seo.total}/100 (mínimo ${minimoSeo}); ${detalle}`;
+              // «densidad 3,4 % (0,5-2,5)» no dice qué hacer. El redactor necesita
+              // el número: cuántas apariciones sobran y cuál es el máximo.
+              const d = seo.densidad;
+              const sobra = d.apariciones - d.maximo;
+              const aritmetica =
+                bloqueantes.some((b) => b.id === 'densidad') && sobra > 0
+                  ? ` → quita ${sobra} aparición(es) de «${o.contenido?.primaryKeyword ?? ''}»: hoy hay ${d.apariciones} y el máximo es ${d.maximo} en ${d.palabras} palabras. Sustitúyelas por «el documento», «este comprobante» o el nombre completo del concepto, no las borres dejando huecos`
+                  : '';
+              return `puntuación SEO ${seo.total}/100 (mínimo ${minimoSeo}); ${detalle}${aritmetica}`;
             })(),
           },
         ]

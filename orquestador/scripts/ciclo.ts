@@ -57,7 +57,7 @@ import { aplicarFormatoGuia } from '../src/drafts/paseFormato.ts';
 import { actualizarCuerpo } from '../src/drafts/actualizarCuerpo.ts';
 import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
-import { esTemaComparativo } from '../src/jobs/completitud.ts';
+import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
 import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
@@ -2253,7 +2253,25 @@ if (creacionNovedad) {
   log(`  fuente de la novedad: ${creacionNovedad.fuenteNombre} — ${creacionNovedad.fuente}`);
 }
 if (!research.ok) {
-  if (market.sourcePolicy === 'con-aviso') {
+  // El catálogo del mercado no trata el tema. En una guía de concepto o de
+  // sector eso no impide escribir: el artículo sale marcado, sin cifras ni
+  // fechas exactas. En un tema fiscal, de plazos, de trámite o de cálculo sí:
+  // sin autoridad que citar no se publica, y se dice ANTES de gastar tokens.
+  const tipoInvestigacion = clasificarTipoEditorial([elegida.c.query]);
+  const citaEsOpcional = tipoInvestigacion === 'CONCEPT_GUIDE' || tipoInvestigacion === 'SECTOR_GUIDE';
+  if (research.sinCoberturaTematica && citaEsOpcional) {
+    log(`AVISO: ${research.error}`);
+    log('se escribe sin cita oficial: sin cifras ni fechas exactas; queda pendiente añadir la fuente al catálogo');
+    sinFuente = true;
+  } else if (research.sinCoberturaTematica) {
+    await fallar(
+      'investigacion',
+      new Error(
+        `${research.error}. Un tema de este tipo exige fuente oficial: añade la entrada a config/official-sources/${marketId}.json antes de reintentar.`,
+      ),
+      'necesita_datos',
+    );
+  } else if (market.sourcePolicy === 'con-aviso') {
     // El portal oficial es inalcanzable desde el servidor. No se simula la
     // verificación: el artículo se produce marcado y la limitación viaja con él.
     log(`AVISO: sin fuente oficial verificable — ${research.error}`);
@@ -2263,6 +2281,22 @@ if (!research.ok) {
     await fallar('investigacion', new Error(research.error ?? 'sin fuentes verificables'), 'necesita_datos');
   }
 }
+// Dominios que la puerta acepta como fuente oficial: los que el catálogo ya
+// declaró para este mercado. La regla del dominio público del país
+// (gob.mx, gob.pa, gob.ve…) vive en completitud.ts y se aplica siempre.
+const dominiosOficiales = [
+  ...new Set(
+    [...research.sources, ...research.verified]
+      .map((s) => {
+        try {
+          return new URL(s.url).hostname.toLowerCase().replace(/^www\./, '');
+        } catch {
+          return '';
+        }
+      })
+      .filter(Boolean),
+  ),
+];
 log(`verificadas: ${research.verified.length}`);
 for (const s of research.verified) log(`  ${s.verifiedHttp} · ${s.institution} — ${s.title}`);
 
@@ -2919,6 +2953,29 @@ const cfgReparacion: LlmConfig = {
 };
 const reglasDraft = { ...DEFAULT_RULES, requiereLeadMagnet: Boolean(herramienta) };
 const scopeMercado = { host: market.host, pathPrefix: market.basePath };
+
+/**
+ * Slug con el que se va a publicar un artículo nuevo.
+ *
+ * Vive aquí arriba porque la evaluación también lo necesita: la puerta juzgaba
+ * el slug que proponía el modelo mientras la publicación usaba el derivado, así
+ * que un artículo con la keyword en su URL real podía fallar por `keyword_url`
+ * tres veces seguidas sin que nadie pudiera arreglarlo. Lo que se puntúa tiene
+ * que ser lo que se publica.
+ */
+const slugPublicable = (c: { primaryKeyword: string; slug?: string }): string => {
+  const kw = c.primaryKeyword
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const propuesto = (c.slug ?? '').toLowerCase().trim();
+  const raiz = kw.split('-')[0] ?? kw;
+  if (propuesto.includes(raiz) && propuesto.length > kw.length + 2) return propuesto;
+  const prefijo = elegida.funnel === 'MOFU' ? 'como' : elegida.funnel === 'BOFU' ? 'precio-de' : 'que-es';
+  return `${prefijo}-${kw}`;
+};
 const llamadas: LlmResponse[] = [];
 // El objeto (y no un `let`) evita que TypeScript estreche la variable al `null`
 // inicial: la asignación ocurre dentro del callback de validación.
@@ -2959,12 +3016,16 @@ const reparacion = await repararHastaAprobar<Borrador>({
   generar: generarIntento,
   validar: async (b) => {
     const opcionesEval = {
-      contenido: b.content,
+      // El slug que se puntúa es el que se va a publicar, no el que propuso el
+      // modelo: si no coinciden, `keyword_url` falla en un artículo correcto.
+      contenido: restauracion ? b.content : { ...b.content, slug: slugPublicable(b.content) },
       market: marketId,
       scope: scopeMercado,
       reglas: reglasDraft,
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+      ...(dominiosOficiales.length > 0 ? { dominiosOficiales } : {}),
+      ...(research.sinCoberturaTematica ? { fuenteOficialOpcional: true } : {}),
       ...(restauracion ? { slugFijo: true } : {}),
       ...(market.terminologia ? { terminologia: market.terminologia } : {}),
       ...(enlacesProductos.length > 0 ? { minProductos: Math.min(2, enlacesProductos.length) } : {}),
@@ -3113,20 +3174,7 @@ acumularTokens(uso.entrada + uso.salida);
 // En contenido nuevo la URL forma parte del SEO: se busca una long tail que
 // describa la intención (qué es, cómo se hace, paso a paso) y que contenga la
 // keyword. Si el modelo ya propuso una que la incluye, se respeta.
-const slugDerivado = (() => {
-  const kw = contenido.primaryKeyword
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  const propuesto = (contenido.slug ?? '').toLowerCase().trim();
-  const raiz = kw.split('-')[0] ?? kw;
-  if (propuesto.includes(raiz) && propuesto.length > kw.length + 2) return propuesto;
-  const prefijo = elegida.funnel === 'MOFU' ? 'como' : elegida.funnel === 'BOFU' ? 'precio-de' : 'que-es';
-  return `${prefijo}-${kw}`;
-})();
-const slug = kind === 'nuevo' ? (restauracion?.slug ?? slugDerivado) : contenido.slug;
+const slug = kind === 'nuevo' ? (restauracion?.slug ?? slugPublicable(contenido)) : contenido.slug;
 const dir = join(ROOT, 'data', 'propuestas', offline ? `${marketId}-${slug}-offline` : `${marketId}-${slug}`);
 mkdirSync(dir, { recursive: true });
 

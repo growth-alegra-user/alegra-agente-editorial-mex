@@ -11,6 +11,7 @@ import { basename } from 'node:path';
 
 import { guardedFetch } from '../connectors/guard.ts';
 import { assertDestinoEscribible } from '../core/programas.ts';
+import { htmlABloques } from './gutenberg.ts';
 import type { WpConfig } from '../connectors/wordpress.ts';
 
 const auth = (cfg: WpConfig): Record<string, string> => ({
@@ -83,11 +84,12 @@ export function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<st
   // correcto para una intervención de título y meta: reenviar el HTML lo hace
   // re-serializar y cambia los bloques que el plan pedía conservar.
   //
-  // Por eso aquí NO se convierte a bloques: `fetchLivePost` trae el HTML
-  // renderizado (sin delimitadores), y convertirlo re-serializaría una entrada
-  // que ya tenía bloques propios. La conversión va solo al crear artículos
-  // nuevos (ver `buildCreateBody`).
-  if (c.html) body.content = c.html;
+  // Cuando sí hay cuerpo nuevo se envía en bloques: `fetchLivePost` ya devuelve
+  // la fuente guardada (no el render), así que el cuerpo no arrastra el índice
+  // del plugin ni pierde los delimitadores, y el artículo queda editable
+  // párrafo por párrafo. `htmlABloques` es idempotente: si el contenido ya trae
+  // bloques, se devuelve igual.
+  if (c.html) body.content = htmlABloques(c.html);
   if (c.mediaId) body.featured_media = c.mediaId;
   if (c.categorias && c.categorias.length > 0) body.categories = c.categorias;
   if (c.etiquetas && c.etiquetas.length > 0) body.tags = c.etiquetas;

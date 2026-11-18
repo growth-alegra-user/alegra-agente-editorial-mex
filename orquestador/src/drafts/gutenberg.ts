@@ -19,6 +19,9 @@
 
 const NATIVOS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
+/** Clases con las que WordPress mismo serializa un párrafo o un encabezado. */
+const CLASES_NATIVAS = new Set(['wp-block-paragraph', 'wp-block-heading']);
+
 /** Elementos sin cierre. */
 const VACIOS = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr', 'area', 'col']);
 
@@ -132,15 +135,26 @@ export function htmlABloques(html: string): string {
       continue;
     }
     const nivel = /^h([1-6])$/.exec(t.tag);
-    const nativo = NATIVOS.has(t.tag) && t.atributos === '';
+    // Además de los elementos sin atributos se aceptan los que llevan solo la
+    // clase que WordPress escribe en su propio guardado (`wp-block-paragraph`,
+    // `wp-block-heading`). Sin esto, el cuerpo de una entrada que pasó por el
+    // editor o por un guardado filtrado se convierte en decenas de bloques HTML
+    // y el texto sigue sin poder clicarse.
+    const soloClase = /^\s*class="([a-z0-9-]+)"\s*$/i.exec(t.atributos);
+    const clase = soloClase?.[1] ?? '';
+    const nativo = NATIVOS.has(t.tag) && (t.atributos === '' || CLASES_NATIVAS.has(clase));
     if (!nativo) {
       bloques.push(bloqueHtml(t.crudo));
       continue;
     }
+    const attrs = clase ? ` {"className":"${clase}"}` : '';
     if (nivel) {
-      bloques.push(`<!-- wp:heading -->\n<h${nivel[1]} class="wp-block-heading">${t.interior}</h${nivel[1]}>\n<!-- /wp:heading -->`);
+      // El encabezado nativo lleva siempre la clase que WordPress espera.
+      const claseH = ` class="${clase || 'wp-block-heading'}"`;
+      bloques.push(`<!-- wp:heading${attrs} -->\n<h${nivel[1]}${claseH}>${t.interior}</h${nivel[1]}>\n<!-- /wp:heading -->`);
     } else {
-      bloques.push(`<!-- wp:paragraph -->\n<p>${t.interior}</p>\n<!-- /wp:paragraph -->`);
+      const claseP = clase ? ` class="${clase}"` : '';
+      bloques.push(`<!-- wp:paragraph${attrs} -->\n<p${claseP}>${t.interior}</p>\n<!-- /wp:paragraph -->`);
     }
   }
   return bloques.join('\n\n');

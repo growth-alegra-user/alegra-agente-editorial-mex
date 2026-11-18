@@ -15,6 +15,12 @@ export type PuntajeSeo = {
   porcentaje: number;
   chequeos: Chequeo[];
   fallidos: Chequeo[];
+  /**
+   * Densidad de la keyword principal. Va aparte de los chequeos porque es la
+   * única forma de decirle al redactor qué hacer: «densidad 3,4 %» no se
+   * corrige sin saber cuántas apariciones sobran y cuál es el máximo.
+   */
+  densidad: { apariciones: number; palabras: number; porcentaje: number; minimo: number; maximo: number };
 };
 
 export type EntradaPuntaje = {
@@ -89,12 +95,20 @@ export function puntuarSeo(e: EntradaPuntaje): PuntajeSeo {
   const total = chequeos.reduce((a, x) => a + x.puntos, 0);
   const maximo = chequeos.reduce((a, x) => a + (x.ok ? x.puntos : x.puntos || 0), 0);
   const posibles = 100;
+  const porPalabra = clave.split(/\s+/).filter(Boolean).length || 1;
   return {
     total,
     maximo: posibles,
     porcentaje: Math.round((total / posibles) * 100),
     chequeos,
     fallidos: chequeos.filter((x) => !x.ok),
+    densidad: {
+      apariciones,
+      palabras: e.palabras,
+      porcentaje: densidad,
+      minimo: 0.5,
+      maximo: Math.floor(((e.palabras * 2.5) / 100) / porPalabra),
+    },
   };
 }
 

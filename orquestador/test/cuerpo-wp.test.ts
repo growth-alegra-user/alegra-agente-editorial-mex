@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { cuerpo } from '../src/drafts/publicar.ts';
+import { htmlABloques } from '../src/drafts/gutenberg.ts';
 
 const base = { titulo: 'Un título', extracto: 'Un extracto' };
 
@@ -22,9 +23,25 @@ test('sin html no se envía content: el cuerpo de la entrada no se toca', () => 
   assert.equal(b.excerpt, 'Un extracto');
 });
 
-test('con html se envía content tal cual', () => {
+test('con html se envía content en bloques, con el mismo texto', () => {
   const b = cuerpo({ ...base, html: '<p>hola</p>' }, false, false);
-  assert.equal(b.content, '<p>hola</p>');
+  const c = String(b.content);
+  assert.match(c, /<!-- wp:paragraph -->/);
+  assert.match(c, /<p>hola<\/p>/);
+  assert.equal(c.replace(/<!--[^>]*-->/g, '').trim(), '<p>hola</p>');
+});
+
+test('un cuerpo que ya trae bloques se envía tal cual', () => {
+  const conBloques = '<!-- wp:paragraph -->\n<p>hola</p>\n<!-- /wp:paragraph -->';
+  const b = cuerpo({ ...base, html: conBloques }, false, false);
+  assert.equal(b.content, conBloques);
+});
+
+test('los párrafos y encabezados con la clase de WordPress también se vuelven nativos', () => {
+  const out = htmlABloques('<p class="wp-block-paragraph">Hola</p>\n<h2 class="wp-block-heading">Título</h2>');
+  assert.match(out, /<!-- wp:paragraph \{"className":"wp-block-paragraph"\} -->/);
+  assert.match(out, /<!-- wp:heading \{"className":"wp-block-heading"\} -->/);
+  assert.equal(out.includes('<!-- wp:html -->'), false);
 });
 
 test('una actualización nunca envía slug', () => {
