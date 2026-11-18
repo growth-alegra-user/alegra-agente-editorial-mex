@@ -82,6 +82,11 @@ export function cuerpo(c: Campos, conMeta: boolean, conSlug: boolean): Record<st
   // Sin `content` en el cuerpo, WordPress deja el contenido intacto. Es lo
   // correcto para una intervención de título y meta: reenviar el HTML lo hace
   // re-serializar y cambia los bloques que el plan pedía conservar.
+  //
+  // Por eso aquí NO se convierte a bloques: `fetchLivePost` trae el HTML
+  // renderizado (sin delimitadores), y convertirlo re-serializaría una entrada
+  // que ya tenía bloques propios. La conversión va solo al crear artículos
+  // nuevos (ver `buildCreateBody`).
   if (c.html) body.content = c.html;
   if (c.mediaId) body.featured_media = c.mediaId;
   if (c.categorias && c.categorias.length > 0) body.categories = c.categorias;

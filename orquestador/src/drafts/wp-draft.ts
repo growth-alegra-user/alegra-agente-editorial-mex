@@ -14,6 +14,7 @@
 import { guardedFetch } from '../connectors/guard.ts';
 import type { WpConfig } from '../connectors/wordpress.ts';
 import type { DraftContent } from './render.ts';
+import { htmlABloques } from './gutenberg.ts';
 
 export type NewArticlePayload = {
   title: string;
@@ -131,7 +132,7 @@ export async function slugExists(cfg: WpConfig, slug: string, types: string[] = 
 export function buildCreateBody(payload: NewArticlePayload): Record<string, unknown> {
   const body: Record<string, unknown> = {
     title: payload.title,
-    content: payload.content,
+    content: htmlABloques(payload.content),
     excerpt: payload.excerpt,
     status: 'draft',
   };
