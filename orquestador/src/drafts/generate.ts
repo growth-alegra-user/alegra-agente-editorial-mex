@@ -10,6 +10,7 @@ import type { Market } from '../core/types.ts';
 import type { ScoredAlert } from '../pipeline/alertas.ts';
 import { complete, type LlmConfig, type LlmResponse } from '../llm/client.ts';
 import { extractJson } from '../llm/brief.ts';
+import { ajustarTitulo, ajustarMeta } from './recortes.ts';
 import { bloqueTerminologia } from './terminologia.ts';
 import { fuentesOficiales } from './html.ts';
 import { renderDraft, type DraftContent } from './render.ts';
@@ -506,6 +507,31 @@ ${fuentesOficiales([{ url: req.officialSource.url, title: req.officialSource.tit
       if (porAnadir.length > 0) {
         console.log(`  enlaces internos: se añade «Sigue leyendo» con ${porAnadir.length}`);
         html += `\n<p><strong>Sigue leyendo:</strong> ${porAnadir.map((u) => `<a href="${u.url}">${u.title}</a>`).join(' · ')}.</p>`;
+      }
+    }
+    // ── Recorte determinista de medidas, antes de validar ────────────────────
+    // Un título de 68 caracteres o una meta de 170 no merecen una regeneración
+    // completa (miles de tokens) para resolver un problema de conteo. Se
+    // recortan por palabra aquí, sin modelo; el validador de abajo recibe ya el
+    // texto dentro del rango. Nunca se alarga ni se pierde la keyword: si el
+    // recorte se la llevaría, `recortes.ts` devuelve el original y decide el
+    // validador.
+    {
+      const c = parsed as { title?: unknown; metaDescription?: unknown; primaryKeyword?: unknown };
+      const kw = typeof c.primaryKeyword === 'string' ? c.primaryKeyword : '';
+      if (typeof c.title === 'string') {
+        const t = ajustarTitulo(c.title, kw);
+        if (t !== c.title) {
+          console.log(`  título recortado sin modelo: ${c.title.length} → ${t.length} caracteres`);
+          c.title = t;
+        }
+      }
+      if (typeof c.metaDescription === 'string') {
+        const m = ajustarMeta(c.metaDescription, kw);
+        if (m !== c.metaDescription) {
+          console.log(`  meta recortada sin modelo: ${c.metaDescription.length} → ${m.length} caracteres`);
+          c.metaDescription = m;
+        }
       }
     }
     const validation = validateDraft(html, parsed, scope, rules);

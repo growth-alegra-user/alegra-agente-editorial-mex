@@ -2158,7 +2158,50 @@ const contextoDelTrabajo = (): string[] => {
   return lineas;
 };
 
+/** El gateway rechazó la llamada por dinero, no por contenido.
+ *  Un 429 de presupuesto o de cuota no dice nada del artículo: si se cuenta como
+ *  intento, tres rechazos seguidos pausan un tema bueno (pasó con «diot 2026» el
+ *  16-nov-2026: tres 429 y el tema quedó fuera del ciclo). */
+const esBloqueoDeCuota = (mensaje: string): boolean =>
+  /budget_exceeded|Budget has been exceeded|insufficient_quota|Current cost:/i.test(mensaje) ||
+  /HTTP 429|rate limit|RateLimitError|Too Many Requests/i.test(mensaje);
+
 const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido'): Promise<never> => {
+  // Presupuesto agotado: no se quema el intento del tema ni se marca como fallido.
+  // El contador vuelve a donde estaba para que mañana el mismo tema entre solo,
+  // sin necesidad de --repetir.
+  if (esBloqueoDeCuota(err.message)) {
+    pasoActual = `pausado en ${paso}: presupuesto del gateway agotado`;
+    const intentosPrevios = Math.max(0, (job.attempts ?? 1) - 1);
+    const j = touch(
+      job,
+      paso,
+      {
+        status: 'bloqueado_cuota',
+        error: err.message,
+        reason: 'presupuesto o cuota del gateway agotados',
+        attempts: intentosPrevios,
+      },
+      new Date(),
+    );
+    state.jobs[j.id] = j;
+    saveState(STATE_PATH, state);
+    console.error(`\n⏸️  PAUSADO en «${paso}»: presupuesto del gateway agotado.`);
+    console.error(`  No es un fallo del artículo: el intento NO se consume (queda en ${intentosPrevios}).`);
+    await avisar(
+      [
+        `⏸️ ${marketId.toUpperCase()} · pausado: presupuesto del gateway agotado`,
+        '',
+        ...contextoDelTrabajo(),
+        '',
+        err.message,
+        '',
+        'No es un fallo del artículo: el intento no se consume y el tema vuelve solo en la próxima corrida.',
+        'Nada se escribió en WordPress. Revisar saldo de LiteLLM (equipo Growth) antes de relanzar.',
+      ].join('\n'),
+    );
+    process.exit(2);
+  }
   pasoActual = `falló en ${paso}: ${err.message}`;
   const j = touch(job, paso, { status: estado, error: err.message, reason: 'tarea no completada' }, new Date());
   state.jobs[j.id] = j;

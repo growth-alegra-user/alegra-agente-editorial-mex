@@ -17,7 +17,10 @@ export type JobStatus =
   | 'hecho'
   | 'fallido'
   | 'necesita_datos'
-  | 'omitido';
+  | 'omitido'
+  /** El gateway rechazó la llamada por presupuesto o cuota (HTTP 429).
+   *  No es un fallo del artículo: no cuenta como intento y se reintenta solo. */
+  | 'bloqueado_cuota';
 
 export type JobKind = 'intervencion' | 'nuevo' | 'investigar';
 
@@ -132,6 +135,7 @@ export function summary(state: State): Record<JobStatus, number> {
     fallido: 0,
     necesita_datos: 0,
     omitido: 0,
+    bloqueado_cuota: 0,
   };
   for (const j of Object.values(state.jobs)) base[j.status] += 1;
   return base;
