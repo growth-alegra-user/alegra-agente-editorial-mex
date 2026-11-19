@@ -63,11 +63,28 @@ test('la ventana abre con anticipación y cierra en el pico', () => {
 
 test('la pieza del evento se reconoce por slug o por consulta', () => {
   assert.equal(esPiezaDelEvento(aguinaldo, perfil('https://blog.alegra.com/mexico/aguinaldo-proporcional/', [])), true);
+  // El caso real de México: la consulta del evento dentro de un slug más largo.
+  assert.equal(esPiezaDelEvento(aguinaldo, perfil('https://blog.alegra.com/mexico/como-calcular-el-aguinaldo/', [])), true);
   assert.equal(
     esPiezaDelEvento(aguinaldo, perfil('https://blog.alegra.com/mexico/calculadora/', [['aguinaldo 2026', 500]])),
     true,
   );
   assert.equal(esPiezaDelEvento(aguinaldo, perfil('https://blog.alegra.com/mexico/isr/', [['isr mensual', 900]])), false);
+});
+
+test('una palabra genérica no marca el evento en la pieza equivocada', () => {
+  const declaracion: EventoTemporada = {
+    ...aguinaldo,
+    id: 'declaracion-anual',
+    nombre: 'Declaración anual de personas físicas',
+    consulta: 'declaracion anual 2026 personas fisicas',
+    claves: ['declaracion', 'anual', 'personas', 'fisicas'],
+  };
+  assert.equal(esPiezaDelEvento(declaracion, perfil('https://blog.alegra.com/mexico/declaracion-mensual-sat/', [])), false);
+  assert.equal(
+    esPiezaDelEvento(declaracion, perfil('https://blog.alegra.com/mexico/declaracion-anual-personas-morales-2026/', [])),
+    true,
+  );
 });
 
 test('con pieza: override de temporada sobre la que más impresiones acumula', () => {

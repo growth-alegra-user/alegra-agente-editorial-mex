@@ -118,16 +118,27 @@ const palabras = (t: string): string[] =>
 
 /** ¿Esta página es la del evento? Se mira el slug y las consultas que atiende. */
 export function esPiezaDelEvento(e: EventoTemporada, perfil: PerfilUrl): boolean {
-  const claves = new Set(palabras([e.consulta, e.nombre, ...e.claves].join(' ')));
-  if (claves.size === 0) return false;
-  // Con una sola palabra clave basta una coincidencia; con varias, hacen falta dos.
-  const minimo = claves.size >= 2 ? 2 : 1;
+  const lista = palabras([e.consulta, e.nombre, ...e.claves].join(' '));
+  if (lista.length === 0) return false;
+  const claves = new Set(lista);
   const slug = normalizarUrl(perfil.url).replace(/^https?:\/\/[^/]+/, '').replace(/-/g, ' ');
-  const enSlug = palabras(slug).filter((w) => claves.has(w)).length;
-  if (enSlug >= minimo) return true;
-  const enConsultas = new Set(palabras(perfil.consultas.map((c) => c.query).join(' ')));
-  const coincidencias = [...claves].filter((w) => enConsultas.has(w)).length;
-  return coincidencias >= minimo;
+  const deSlug = palabras(slug);
+
+  // La consulta del evento entera dentro del slug: «aguinaldo» en
+  // `como-calcular-el-aguinaldo`. Es la señal más limpia y no exige dos palabras.
+  const frase = palabras(e.consulta);
+  if (frase.length > 0 && frase.every((w) => deSlug.includes(w))) return true;
+
+  // Si no, dos coincidencias (una sola palabra como «declaracion» aparece en
+  // demasiadas páginas y marcaría el evento en la pieza equivocada).
+  if (deSlug.filter((w) => claves.has(w)).length >= 2) return true;
+
+  // En las consultas basta la palabra núcleo del evento: una consulta es corta y
+  // específica («aguinaldo 2026»), no una frase larga como un slug.
+  const enConsultas = [...claves].filter((w) => palabras(perfil.consultas.map((c) => c.query).join(' ')).includes(w));
+  const nucleo = palabras(e.claves[0] ?? e.consulta)[0] ?? '';
+  if (nucleo && enConsultas.includes(nucleo)) return true;
+  return enConsultas.length >= 2;
 }
 
 /**

@@ -1956,6 +1956,64 @@ if (decision.estado === 'CREATE_CANDIDATE' && !offline) {
   }
 }
 
+// ── 2.b-ter EL SLUG TAMBIÉN ES UN DUEÑO ─────────────────────────────────────
+/**
+ * Antes de crear por una consulta, comprobar el SLUG, no solo la consulta.
+ *
+ * México lo hacía por consulta en Search Console, pero Venezuela quemó 44.321
+ * tokens redactando «libro mayor» para descubrir al publicar que
+ * `/venezuela/que-es-libro-mayor/` ya existía desde septiembre. La consulta no
+ * tenía dueño en Search Console; el slug sí estaba ocupado.
+ *
+ * Se comprueban las variantes que el propio generador produciría —la consulta
+ * sola y con los prefijos de embudo— y se detiene ANTES del brief: sin dato no
+ * se abre una URL nueva y sin comprobación no se gasta un token.
+ */
+if (decision.estado === 'CREATE_CANDIDATE' && wpCfg && !offline) {
+  const base = elegida.c.query
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const variantes = [base, `que-es-${base}`, `como-${base}`, `guia-de-${base}`, `precio-de-${base}`];
+  let ocupado: { slug: string; link: string } | null = null;
+  try {
+    for (const v of variantes) {
+      if (!v) continue;
+      const existente = await buscarEntradaPorSlug(wpCfg, v, market.wpPostTypes);
+      if (existente && existente.status === 'publish' && existente.link) {
+        ocupado = { slug: v, link: existente.link };
+        break;
+      }
+    }
+  } catch (e) {
+    log(`slug: no se pudo comprobar (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (ocupado) {
+    log('');
+    log(`SLUG OCUPADO: ${ocupado.link} («${ocupado.slug}»)`);
+    log(`No se redacta una pieza nueva para «${elegida.c.query}»: la URL ya existe. Tokens: 0.`);
+    // El tema no se reintenta mañana: consumirlo aquí evita repetir la consulta.
+    quitarDeColaTemas(elegida.c.query);
+    if (!flag('dry-run')) {
+      await avisar(
+        [
+          `🛑 ${marketId.toUpperCase()} · no se crea (slug ocupado)`,
+          '',
+          `Consulta: «${elegida.c.query}»`,
+          `Ya existe: ${ocupado.link}`,
+          '',
+          `Se detuvo antes del brief: redactar para un slug ocupado no publica nada. Tokens: 0.`,
+          `Para mejorarla: node scripts/ciclo.ts --market=${marketId} --forzar="${elegida.c.query}"`,
+        ].join(String.fromCharCode(10)),
+      );
+    }
+    saveState(STATE_PATH, state);
+    process.exit(0);
+  }
+}
+
 const efecto = efectoDe(decision);
 log('');
 log(`ESTADO: ${efecto.estado}`);
