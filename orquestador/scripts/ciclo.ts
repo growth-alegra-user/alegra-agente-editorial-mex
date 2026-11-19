@@ -58,6 +58,9 @@ import { actualizarCuerpo } from '../src/drafts/actualizarCuerpo.ts';
 import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
+import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
+import { leerFuente } from '../src/jobs/fuentes.ts';
+import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
 import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
@@ -1640,6 +1643,16 @@ if ((process.env.EDITORIAL_NOVEDADES ?? '1') !== '0' && existsSync(rutaNovedades
 // admite el volumen de Ahrefs cuando GSC no llega (Venezuela).
 const editorial = (market as unknown as { editorial?: Partial<typeof CONFIG_POR_DEFECTO> }).editorial ?? {};
 const cfgSel = { ...CONFIG_POR_DEFECTO, ...editorial, cooldownDias: ENFRIAMIENTO_DIAS };
+
+// Criterios de revisión del mercado. Viajan al brief y al artículo: son lo que el
+// texto tiene que poder superar, no la norma que el texto puede afirmar.
+const controlesMercado = cargarControles(join(ROOT, 'config', 'editorial'), marketId);
+const bloqueControlesMercado = bloqueControles(controlesMercado, marketId);
+if (bloqueControlesMercado) {
+  log(
+    `controles de revisión: ${controlesMercado.generales.length} general(es) · ${controlesMercado.mercado.length} de ${marketId.toUpperCase()}`,
+  );
+}
 for (const p of perfiles) {
   const vols = p.consultas.map((c) => volumenes.get(c.query.toLowerCase()) ?? 0);
   const maximo = vols.reduce((a, b) => Math.max(a, b), 0);
@@ -2520,6 +2533,7 @@ if (offline) {
     comparativa: esComparativa,
     ...(market.terminologia ? { terminologia: market.terminologia } : {}),
     ...(secundariasDelBrief.length > 0 ? { secundarias: secundariasDelBrief } : {}),
+    ...(bloqueControlesMercado ? { controles: bloqueControlesMercado } : {}),
   });
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
@@ -2632,6 +2646,7 @@ const draftReq = {
   market,
   alert: alerta,
   briefMarkdown: briefMd,
+  ...(bloqueControlesMercado ? { controles: bloqueControlesMercado } : {}),
   ...(market.terminologia ? { terminologia: market.terminologia } : {}),
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // El esqueleto del brief es el contrato de estructura del artículo.
@@ -3158,6 +3173,45 @@ if (!reparacion.valor) {
   await fallar('contenido', new Error(`no se pudo generar el artículo: ${reparacion.motivo}`));
 }
 const borrador = reparacion.valor;
+
+// ── 6.b AFIRMACIONES COMPROBABLES ───────────────────────────────────────────
+/**
+ * Un enlace que abre no aprueba una afirmación. Aquí se lee la fuente enlazada y
+ * se comprueba que el texto respalde la cifra y los términos de la frase.
+ *
+ * Apagado por defecto: encendido bloquea cualquier artículo cuyas fuentes sean
+ * PDF (el CFF, la LIVA, la RMF lo son), así que se enciende cuando el mercado
+ * tenga fuentes legibles o cuando se acepte que esos artículos no se publiquen.
+ *   EDITORIAL_AFIRMACIONES=1   comprueba y avisa
+ *   EDITORIAL_AFIRMACIONES=bloquea   además impide publicar si algo queda pendiente
+ */
+const modoAfirmaciones = process.env.EDITORIAL_AFIRMACIONES ?? '0';
+if (modoAfirmaciones !== '0') {
+  const enlaces = [
+    ...new Set(
+      [...borrador.html.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
+        .map((m) => m[1]!)
+        .filter((u) => !/blog\.alegra\.com|alegra\.com/i.test(u)),
+    ),
+  ];
+  const leidas = new Map();
+  for (const url of enlaces.slice(0, 12)) leidas.set(url, await leerFuente(url));
+  const v = verificarArticulo(borrador.html, leidas);
+  log('');
+  log(`afirmaciones: ${v.afirmaciones.length} comprobable(s) · ${v.resumen.respaldada} respaldada(s) · ${v.resumen.pendiente} pendiente(s)`);
+  for (const r of v.resultados.filter((x) => x.veredicto !== 'respaldada').slice(0, 8)) {
+    log(`  ⚑ ${r.veredicto}: ${r.motivo}`);
+    log(`     «${r.afirmacion.frase.slice(0, 120)}${r.afirmacion.frase.length > 120 ? '…' : ''}»`);
+  }
+  if (modoAfirmaciones === 'bloquea' && v.resumen.pendiente > 0) {
+    await fallar(
+      'afirmaciones',
+      new Error(
+        `${v.resumen.pendiente} afirmación(es) sin respaldo comprobable. No se publica: se revisa o se retira la afirmación.`,
+      ),
+    );
+  }
+}
 // `fallar` termina el proceso, así que el `??` deja el tipo resuelto.
 const evaluacion: Evaluacion =
   ultima.evaluacion ?? (await fallar('contenido', new Error('ningún intento llegó a evaluarse: no hay artículo que publicar')));

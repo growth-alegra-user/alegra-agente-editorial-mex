@@ -1,0 +1,110 @@
+{
+  "version": "2026-11-19",
+  "nota": "Criterios de revisión, no afirmaciones legales. Un control dice qué hay que comprobar en el texto; no autoriza a escribir una regla que la fuente no diga. Si la fuente está parcial o pendiente, la afirmación queda pendiente de revisión: no se publica con advertencia.",
+  "generales": [
+    {
+      "id": "fuente_por_afirmacion",
+      "regla": "Toda obligación, tasa, plazo, umbral o sanción lleva fuente oficial que lo diga.",
+      "detalle": "Si solo lo respalda una interpretación (despacho, medio, blog) o no hay fuente, la afirmación queda pendiente de revisión."
+    },
+    {
+      "id": "pais_correcto",
+      "regla": "La regla citada pertenece al país del artículo.",
+      "detalle": "Una norma de otro mercado no se traslada, ni «como referencia». México no cita DGI ni SENIAT; Panamá y Venezuela no citan SAT."
+    },
+    {
+      "id": "vigencia",
+      "regla": "La versión citada es la vigente a la fecha del artículo.",
+      "detalle": "Anota la fecha de la última reforma y comprueba si hay una posterior. Los anexos y resoluciones anuales cambian de nombre y de contenido."
+    },
+    {
+      "id": "alcance",
+      "regla": "Cada obligación dice a quién le toca.",
+      "detalle": "Persona física o jurídica, régimen, actividad, tamaño, jurisdicción. Sin sujeto, la frase no afirma nada comprobable."
+    },
+    {
+      "id": "excepciones",
+      "regla": "Se nombran las excepciones, exenciones y umbrales, o se remite a la fuente.",
+      "detalle": "No escribir «siempre» ni «nunca» si el texto legal no lo dice así."
+    },
+    {
+      "id": "cifras_con_fecha",
+      "regla": "Tasas, umbrales, cuotas y valores de unidad tributaria van con fuente y fecha.",
+      "detalle": "Una cifra de una guía oficial se contrasta con el texto de la norma antes de publicarse."
+    },
+    {
+      "id": "mecanismo_completo",
+      "regla": "Un procedimiento se explica completo: quién actúa, qué se presume, qué plazo hay y qué vía tiene el contribuyente.",
+      "detalle": "Media explicación de un mecanismo legal produce conclusiones falsas."
+    },
+    {
+      "id": "documentos_distintos",
+      "regla": "No se tratan como equivalentes documentos que no lo son.",
+      "detalle": "Remisión no es factura; factura no es comprobante de pago; constancia de situación fiscal no es la factura."
+    },
+    {
+      "id": "sin_confirmacion_pendiente",
+      "regla": "Lo que no se confirma como vigente y aplicable queda pendiente de revisión.",
+      "detalle": "No se completa con lo más probable ni se publica con una advertencia en lugar de la comprobación."
+    },
+    {
+      "id": "indices_no_aprueban",
+      "regla": "Índices, guías y resúmenes no aprueban una afirmación.",
+      "detalle": "Sirven para orientar la búsqueda. Aprobar exige el artículo concreto, vigente y aplicable al caso."
+    },
+    {
+      "id": "http_no_es_contenido",
+      "regla": "Que un enlace responda 200 solo prueba que abre.",
+      "detalle": "Para aprobar hay que comprobar que el contenido de la fuente respalda la afirmación y que corresponde al país, la fecha y el caso."
+    },
+    {
+      "id": "acceso_no_es_inexistencia",
+      "regla": "Un fallo de acceso desde el servidor no es lo mismo que una fuente que no existe.",
+      "detalle": "Se dice cuál de los dos es, y en ambos casos la afirmación queda pendiente de revisión."
+    }
+  ],
+  "porMercado": {
+    "mx": [
+      {
+        "id": "efos-69b",
+        "tema": "EFOS y operaciones inexistentes",
+        "regla": "Explicar el mecanismo del artículo: presunción de operaciones inexistentes, listado definitivo, efecto sobre los comprobantes del contribuyente listado y los 30 días para acreditar la operación o corregir con complementarias.",
+        "condiciones": "Este artículo no sirve para afirmar otras consecuencias para quien vende o compra a un contribuyente listado: esas se afirman solo con su propia fuente.",
+        "referencia": "CFF art. 69-B",
+        "fuenteId": "cff-texto"
+      },
+      {
+        "id": "diot-32-viii",
+        "tema": "DIOT",
+        "regla": "La DIOT cubre operaciones con proveedores. Distinguir proveedor de cliente antes de decir qué entra en la declaración.",
+        "condiciones": "No escribir que «el CFDI entra en la DIOT» sin esa distinción.",
+        "referencia": "LIVA art. 32, fracción VIII",
+        "fuenteId": "liva-texto"
+      },
+      {
+        "id": "constancia-83-ix",
+        "tema": "Constancia de situación fiscal",
+        "regla": "El receptor entrega sus datos fiscales; la constancia es un medio para obtenerlos, no una condición para facturar.",
+        "condiciones": "No condicionar la emisión de la factura a que el cliente exhiba la constancia.",
+        "referencia": "CFF art. 83, fracción IX",
+        "fuenteId": "cff-texto"
+      },
+      {
+        "id": "remision-29",
+        "tema": "Remisión frente a venta e ingreso",
+        "regla": "Una remisión puede documentar una entrega, un traslado entre locales del mismo contribuyente o una venta. Clasificar la operación antes de hablar de ingresos o de facturar.",
+        "condiciones": "No afirmar que toda remisión sin facturar es ingreso sin amparo, ni que ninguna remisión requiere CFDI.",
+        "referencia": "CFF art. 29, primer párrafo",
+        "fuenteId": "cff-texto"
+      },
+      {
+        "id": "carta-porte-2-7-7",
+        "tema": "Carta Porte",
+        "regla": "Clasificar el caso (quién transporta, medio, jurisdicción federal, tipo de CFDI) y contrastarlo con el capítulo y sus excepciones.",
+        "condiciones": "No decidir la obligación con una sola frase.",
+        "referencia": "RMF 2026, capítulo 2.7.7",
+        "fuenteId": "rmf-2026"
+      }
+    ]
+  }
+}

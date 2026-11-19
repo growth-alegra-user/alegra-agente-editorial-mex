@@ -195,5 +195,53 @@
     "notes": "El texto completo se consulta con cuota de recuperación: la página confirma la vigencia de la edición, no el articulado.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
+  },
+  {
+    "id": "anexo-24-rmf-2026",
+    "title": "Anexo 24 de la RMF 2026 — contabilidad en medios electrónicos (DOF 13-01-2026)",
+    "institution": "Servicio de Administración Tributaria — DOF",
+    "url": "https://dof.gob.mx/nota_detalle.php?codigo=5778160&fecha=13/01/2026",
+    "tipo": "texto oficial",
+    "covers": [
+      "contabilidad electrónica",
+      "anexo 24",
+      "contabilidad en medios electrónicos",
+      "libros contables",
+      "balanza de comprobación",
+      "polizas",
+      "catalogo de cuentas",
+      "envio de contabilidad"
+    ],
+    "notes": "Es el Anexo 24 de la Resolución Miscelánea Fiscal 2026, publicado el 13-01-2026 junto con los anexos 17, 21, 22, 23, 27, 28 y 30. No es el Anexo 24 de las Reglas Generales de Comercio Exterior: son documentos distintos y no se citan indistintamente.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "rmf-2026-cuarta-resolucion",
+    "title": "Cuarta Resolución de Modificaciones a la RMF 2026 (DOF 30-10-2026)",
+    "institution": "Servicio de Administración Tributaria — DOF",
+    "url": "https://dof.gob.mx/nota_to_pdf.php?edicion=MAT&fecha=30/10/2026",
+    "tipo": "texto oficial",
+    "covers": [
+      "regla 2.8.1.6",
+      "contabilidad electrónica",
+      "modificaciones rmf",
+      "cuarta resolucion",
+      "anexo 24"
+    ],
+    "notes": "El enlace entrega la edición matutina completa del DOF de ese día, no el documento aislado: hay que localizar dentro la Cuarta Resolución. Antes de dar por validada la aplicación de la regla 2.8.1.6 hay que leer su texto reformado aquí, no en la versión original del anexo.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "rmf-2026-cuarta-anexos",
+    "title": "Anexos 1, 2, 7, 11, 14, 15 y 29 de la Cuarta Resolución de Modificaciones a la RMF 2026 (DOF 06-11-2026)",
+    "institution": "Servicio de Administración Tributaria — DOF",
+    "url": "https://dof.gob.mx/nota_detalle.php?codigo=5803159&fecha=06/11/2026",
+    "tipo": "texto oficial",
+    "covers": ["anexos rmf 2026", "cuarta resolucion anexos", "formatos sat"],
+    "notes": "Publica los anexos de la Cuarta Resolución. El Anexo 24 no está en esta lista: su versión vigente se consulta en el Anexo 24 de la RMF 2026 y en el texto reformado de la regla.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
   }
 ]
