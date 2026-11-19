@@ -100,6 +100,15 @@ test('con pieza: override de temporada sobre la que más impresiones acumula', (
   assert.match(String(ov?.datoIncorrecto), /31 día/);
 });
 
+test('gana la pieza cuyo slug nombra el evento, no la que solo lo menciona en una consulta', () => {
+  const perfiles = [
+    perfil('https://blog.alegra.com/mexico/como-se-calcula-el-isr', [['calculadora de aguinaldo', 20_000]]),
+    perfil('https://blog.alegra.com/mexico/como-calcular-el-aguinaldo/', [['aguinaldo', 300]]),
+  ];
+  const r = aplicarCalendario(cfg, perfiles, new Date(Date.UTC(2026, 10, 19)));
+  assert.equal(r.aplicados[0]?.url, 'https://blog.alegra.com/mexico/como-calcular-el-aguinaldo/');
+});
+
 test('sin pieza: propuesta de artículo nuevo con fuente oficial', () => {
   const r = aplicarCalendario(cfg, [], new Date(Date.UTC(2026, 10, 19)));
   assert.equal(r.creaciones.length, 1);

@@ -1659,7 +1659,9 @@ if ((process.env.EDITORIAL_CALENDARIO ?? '1') !== '0' && calendarioCfg.activo) {
   calendario = aplicarCalendario(calendarioCfg, perfiles, now, {
     inventario,
     enfriamiento: (url) => {
-      const p = perfiles.find((x) => norm(x.url) === norm(url));
+      // `norm` se define más abajo en este archivo: usarlo aquí rompía la corrida
+      // entera con «Cannot access 'norm' before initialization».
+      const p = perfiles.find((x) => normalizarUrl(x.url) === normalizarUrl(url));
       const desde = p?.ultimaIntervencion ?? p?.modified;
       if (!desde) return null;
       const dias = Math.floor((now.getTime() - new Date(desde).getTime()) / 86_400_000);
@@ -2351,9 +2353,17 @@ if (!research.ok) {
   // sin autoridad que citar no se publica, y se dice ANTES de gastar tokens.
   const tipoInvestigacion = clasificarTipoEditorial([elegida.c.query]);
   const citaEsOpcional = tipoInvestigacion === 'CONCEPT_GUIDE' || tipoInvestigacion === 'SECTOR_GUIDE';
-  if (research.sinCoberturaTematica && citaEsOpcional) {
+  // Una INTERVENCIÓN no necesita fuente nueva: la página ya existe y en alcance
+  // MINIMAL ni siquiera se reescribe el cuerpo. Cortar ahí mataba el trabajo
+  // entero por un requisito que solo tiene sentido al abrir una URL nueva.
+  const esCreacion = decision.estado === 'CREATE_CANDIDATE';
+  if (research.sinCoberturaTematica && (!esCreacion || citaEsOpcional)) {
     log(`AVISO: ${research.error}`);
-    log('se escribe sin cita oficial: sin cifras ni fechas exactas; queda pendiente añadir la fuente al catálogo');
+    log(
+      esCreacion
+        ? 'se escribe sin cita oficial: sin cifras ni fechas exactas; queda pendiente añadir la fuente al catálogo'
+        : 'la intervención sigue sin cita nueva: la página ya existe y su fuente actual se conserva',
+    );
     sinFuente = true;
   } else if (research.sinCoberturaTematica) {
     await fallar(

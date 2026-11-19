@@ -116,23 +116,21 @@ const palabras = (t: string): string[] =>
     .split(/\s+/)
     .filter((w) => w.length > 3);
 
+/** ¿El SLUG de esta página nombra el evento? Es la señal fuerte. */
+export function slugDelEvento(e: EventoTemporada, perfil: PerfilUrl): boolean {
+  const claves = new Set(palabras([e.consulta, e.nombre, ...e.claves].join(' ')));
+  const deSlug = palabras(normalizarUrl(perfil.url).replace(/^https?:\/\/[^/]+/, '').replace(/-/g, ' '));
+  const frase = palabras(e.consulta);
+  if (frase.length > 0 && frase.every((w) => deSlug.includes(w))) return true;
+  return deSlug.filter((w) => claves.has(w)).length >= 2;
+}
+
 /** ¿Esta página es la del evento? Se mira el slug y las consultas que atiende. */
 export function esPiezaDelEvento(e: EventoTemporada, perfil: PerfilUrl): boolean {
+  if (slugDelEvento(e, perfil)) return true;
   const lista = palabras([e.consulta, e.nombre, ...e.claves].join(' '));
   if (lista.length === 0) return false;
   const claves = new Set(lista);
-  const slug = normalizarUrl(perfil.url).replace(/^https?:\/\/[^/]+/, '').replace(/-/g, ' ');
-  const deSlug = palabras(slug);
-
-  // La consulta del evento entera dentro del slug: «aguinaldo» en
-  // `como-calcular-el-aguinaldo`. Es la señal más limpia y no exige dos palabras.
-  const frase = palabras(e.consulta);
-  if (frase.length > 0 && frase.every((w) => deSlug.includes(w))) return true;
-
-  // Si no, dos coincidencias (una sola palabra como «declaracion» aparece en
-  // demasiadas páginas y marcaría el evento en la pieza equivocada).
-  if (deSlug.filter((w) => claves.has(w)).length >= 2) return true;
-
   // En las consultas basta la palabra núcleo del evento: una consulta es corta y
   // específica («aguinaldo 2026»), no una frase larga como un slug.
   const enConsultas = [...claves].filter((w) => palabras(perfil.consultas.map((c) => c.query).join(' ')).includes(w));
@@ -204,13 +202,18 @@ export function aplicarCalendario(
   const creaciones: CreacionNovedad[] = [];
   const avisos: string[] = [];
 
+  const porImpresiones = (a: PerfilUrl, b: PerfilUrl): number =>
+    b.consultas.reduce((x, c) => x + c.impressions, 0) - a.consultas.reduce((x, c) => x + c.impressions, 0);
+
   for (const v of eventosActivos(cfg, hoy)) {
-    const candidatas = perfiles.filter((p) => p.programa === 'IE' && esPiezaDelEvento(v.evento, p));
-    // La que más impresiones acumula es la que de verdad atiende el tema.
-    candidatas.sort(
-      (a, b) =>
-        b.consultas.reduce((x, c) => x + c.impressions, 0) - a.consultas.reduce((x, c) => x + c.impressions, 0),
-    );
+    // Dos pasadas: primero las piezas cuyo SLUG nombra el evento, después las que
+    // solo lo tocan en alguna consulta. Sin este orden, la página de ISR que
+    // responde a «calculadora de aguinaldo» ganaba por impresiones y dejaba fuera
+    // a la pieza real de aguinaldo (MX, 19-nov: se marcó como pieza del evento
+    // «como-se-calcula-el-isr»).
+    const delTema = perfiles.filter((p) => p.programa === 'IE' && esPiezaDelEvento(v.evento, p));
+    const porSlug = delTema.filter((p) => slugDelEvento(v.evento, p));
+    const candidatas = (porSlug.length > 0 ? porSlug : delTema).sort(porImpresiones);
     const elegida = candidatas[0];
     if (!elegida) {
       const enInventario = (o.inventario ?? []).find((p) =>
