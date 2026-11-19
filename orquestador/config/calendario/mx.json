@@ -1,0 +1,53 @@
+{
+  "activo": true,
+  "eventos": [
+    {
+      "id": "aguinaldo",
+      "nombre": "Aguinaldo",
+      "consulta": "aguinaldo",
+      "pico": { "mes": 12, "dia": 20 },
+      "anticipacion": 45,
+      "cola": 5,
+      "claves": ["aguinaldo", "proporcional", "dias", "trabajador"],
+      "fuente": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "fuenteNombre": "Ley Federal del Trabajo (Cámara de Diputados)",
+      "cambio": "actualiza el monto, la fórmula del aguinaldo proporcional, la fecha límite del 20 de diciembre y el ejemplo numérico con el salario mínimo vigente"
+    },
+    {
+      "id": "salario-minimo",
+      "nombre": "Salario mínimo",
+      "consulta": "salario minimo 2026",
+      "pico": { "mes": 1, "dia": 1 },
+      "anticipacion": 30,
+      "cola": 30,
+      "claves": ["salario", "minimo", "conasami"],
+      "fuente": "https://www.gob.mx/conasami",
+      "fuenteNombre": "CONASAMI",
+      "cambio": "actualiza el monto por día y por hora, la zona geográfica y el ejemplo de ajuste de nómina"
+    },
+    {
+      "id": "declaracion-anual",
+      "nombre": "Declaración anual de personas físicas",
+      "consulta": "declaracion anual 2026 personas fisicas",
+      "pico": { "mes": 4, "dia": 10 },
+      "anticipacion": 60,
+      "cola": 20,
+      "claves": ["declaracion", "anual", "personas", "fisicas"],
+      "fuente": "https://www.sat.gob.mx/declaracion",
+      "fuenteNombre": "SAT",
+      "cambio": "actualiza el ejercicio fiscal, la fecha límite, los ingresos exentos vigentes y el enlace oficial del trámite"
+    },
+    {
+      "id": "cierre-anual",
+      "nombre": "Cierre fiscal y contable del año",
+      "consulta": "cierre fiscal contable",
+      "pico": { "mes": 12, "dia": 31 },
+      "anticipacion": 45,
+      "cola": 15,
+      "claves": ["cierre", "fiscal", "contable", "balance"],
+      "fuente": "https://www.sat.gob.mx/consultas",
+      "fuenteNombre": "SAT",
+      "cambio": "actualiza el año del cierre, las obligaciones de diciembre y el checklist de cierre"
+    }
+  ]
+}

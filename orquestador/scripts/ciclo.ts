@@ -74,6 +74,7 @@ import { elegirRestauracion, explicarRestauracion, type EstadoUrlsRojas } from '
 import { buscarRota } from '../src/jobs/urlsRojas.ts';
 import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
 import { aplicarNovedades, consumirCreacion, type ConfigNovedades, type CreacionNovedad, type ResultadoRadar } from '../src/jobs/novedades.ts';
+import { aplicarCalendario, cargarCalendario, type ResultadoCalendario } from '../src/jobs/calendario.ts';
 import { evaluarNovedad, proponerArticuloNuevo } from '../src/llm/novedad.ts';
 import { MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
@@ -1646,6 +1647,34 @@ for (const p of perfiles) {
 }
 log(`política editorial: intervenir ≥${cfgSel.umbralIntervencion} · evidencia ${cfgSel.impresionesMinimas} imp${cfgSel.usarVolumenAhrefs ? ` o ${cfgSel.volumenMinimoAhrefs} búsquedas/mes` : ''}`);
 
+// ── Calendario editorial: fechas que se repiten cada año ────────────────────
+// Search Console no avisa de lo que todavía no ha pasado y el radar de novedades
+// no cubre una temporada: cuando el aguinaldo se busca, la ventana ya está
+// encima. El calendario abre la ventana con anticipación y convierte la fecha en
+// una razón para intervenir la pieza (o para crearla si no existe), sin gastar
+// un token en decidirlo.
+const calendarioCfg = cargarCalendario(join(ROOT, 'config', 'calendario'), marketId);
+let calendario: ResultadoCalendario | null = null;
+if ((process.env.EDITORIAL_CALENDARIO ?? '1') !== '0' && calendarioCfg.activo) {
+  calendario = aplicarCalendario(calendarioCfg, perfiles, now, {
+    inventario,
+    enfriamiento: (url) => {
+      const p = perfiles.find((x) => norm(x.url) === norm(url));
+      const desde = p?.ultimaIntervencion ?? p?.modified;
+      if (!desde) return null;
+      const dias = Math.floor((now.getTime() - new Date(desde).getTime()) / 86_400_000);
+      const resto = cfgSel.cooldownDias - dias;
+      return resto > 0 ? resto : null;
+    },
+  });
+  log(
+    `temporada: ${calendario.aplicados.length} pieza(s) a actualizar · ${calendario.creaciones.length} propuesta(s) nueva(s)`,
+  );
+  for (const a of calendario.avisos) log(`  ${a}`);
+}
+// Propuestas del calendario primero: son deterministas y no cuestan modelo.
+const creacionesDisponibles = [...(calendario?.creaciones ?? []), ...(radar?.creaciones ?? [])];
+
 const conCanibalizacion = perfiles.filter((p) => p.canibalizacion === 'PENDIENTE').length;
 log(`filas GSC page+query · actual ${pagina90.rows.length} · previa ${paginaPrevia90.rows.length}`);
 log(`páginas con datos de página+consulta: ${perfiles.length} · con canibalización pendiente: ${conCanibalizacion}`);
@@ -1823,7 +1852,7 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
 // obligatoria y el aviso dice de dónde salió el tema.
 let creacionNovedad: CreacionNovedad | null = null;
 if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDIDATE') {
-  const nueva = (radar?.creaciones ?? []).find((c) => !c.usado) ?? null;
+  const nueva = creacionesDisponibles.find((c) => !c.usado) ?? null;
   if (nueva) {
     creacionNovedad = nueva;
     elegida = {
@@ -2065,8 +2094,13 @@ if (flag('dry-run') || !efecto.puedeArticulo) {
           radar && radar.aplicadas.length > 0
             ? radar.aplicadas.slice(0, 3).map((a) => `${a.url.replace('https://blog.alegra.com', '')} — ${a.dato} (${a.fuenteNombre})`)
             : radar?.activo && radar.revisadas > 0
-              ? [`${radar.revisadas} titulares revisados, ninguno contradice lo publicado.`]
+              ? [
+                  radar.candidatas > 0
+                    ? `${radar.revisadas} titulares revisados, ${radar.candidatas} relacionados con el blog, ninguno deja mal un dato publicado.`
+                    : `${radar.revisadas} titulares revisados; ninguno trata un tema que el blog cubra.`,
+                ]
               : [],
+        ...(calendario && calendario.avisos.length > 0 ? { temporada: calendario.avisos.slice(0, 4) } : {}),
         tokens: 0,
         tarea: `${marketId}::sin-accion`,
         cuando: new Date(),

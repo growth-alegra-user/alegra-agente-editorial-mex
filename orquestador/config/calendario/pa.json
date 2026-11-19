@@ -1,0 +1,41 @@
+{
+  "activo": true,
+  "eventos": [
+    {
+      "id": "decimo-tercer-mes",
+      "nombre": "Décimo tercer mes",
+      "consulta": "decimo tercer mes",
+      "pico": { "mes": 12, "dia": 15 },
+      "anticipacion": 45,
+      "cola": 10,
+      "claves": ["decimo", "tercer", "mes"],
+      "fuente": "https://www.mitradel.gob.pa/",
+      "fuenteNombre": "MITRADEL",
+      "cambio": "actualiza las tres fechas de pago del año, la base de cálculo y el ejemplo numérico"
+    },
+    {
+      "id": "declaracion-renta",
+      "nombre": "Declaración de renta",
+      "consulta": "declaracion de renta",
+      "pico": { "mes": 3, "dia": 31 },
+      "anticipacion": 60,
+      "cola": 20,
+      "claves": ["declaracion", "renta", "dgi"],
+      "fuente": "https://dgi.mef.gob.pa/",
+      "fuenteNombre": "DGI",
+      "cambio": "actualiza el año fiscal, la fecha límite, los tramos vigentes y el enlace oficial del trámite"
+    },
+    {
+      "id": "cierre-anual",
+      "nombre": "Cierre fiscal y contable del año",
+      "consulta": "cierre fiscal contable",
+      "pico": { "mes": 12, "dia": 31 },
+      "anticipacion": 45,
+      "cola": 15,
+      "claves": ["cierre", "fiscal", "contable", "balance"],
+      "fuente": "https://dgi.mef.gob.pa/",
+      "fuenteNombre": "DGI",
+      "cambio": "actualiza el año del cierre, las obligaciones de diciembre y el checklist de cierre"
+    }
+  ]
+}

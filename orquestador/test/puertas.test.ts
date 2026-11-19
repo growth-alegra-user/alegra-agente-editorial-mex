@@ -59,6 +59,16 @@ test('sin fuente externa no sale, y el propio blog no cuenta como fuente', () =>
   assert.match(r.bloqueantes.join(' '), /fuente externa/);
 });
 
+test('si el tema no tiene portal oficial en el catálogo, la referencia externa no bloquea', () => {
+  const r = evaluarPuertas({
+    ...bueno,
+    html: bueno.html.replace('https://www.sat.gob.mx/consulta/12345/que-es-el-rfc', 'https://blog.alegra.com/mexico/otro-articulo/'),
+    fuenteExternaOpcional: true,
+  });
+  assert.deepEqual(r.bloqueantes, []);
+  assert.match(r.avisos.join(' '), /no tiene portal oficial/);
+});
+
 test('una secundaria ausente es aviso, no bloqueo', () => {
   const r = evaluarPuertas({ ...bueno, secundarias: ['aviso de actualizacion', 'resico 2026'] });
   assert.deepEqual(r.bloqueantes, []);

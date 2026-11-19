@@ -43,7 +43,15 @@ export type ConsultaPagina = {
 
 /** Excepción por exactitud: solo con fuente oficial y dato concreto. */
 export type OverrideExactitud = {
-  tipo: 'VERIFIED_ACCURACY_RISK';
+  /**
+   * Por qué se autoriza tocar una página que por métricas está sana.
+   *
+   * - `VERIFIED_ACCURACY_RISK`: una fuente oficial contradice un dato publicado.
+   * - `SEASONAL_WINDOW`: el calendario abre una fecha (aguinaldo, declaración
+   *   anual, salario mínimo) y la pieza muestra el ciclo anterior. No es un
+   *   error, es una actualización obligatoria por temporada.
+   */
+  tipo: 'VERIFIED_ACCURACY_RISK' | 'SEASONAL_WINDOW';
   fuenteOficial: string;
   datoIncorrecto: string;
   cambioRequerido: string;
@@ -197,7 +205,12 @@ export function ctrEsperado(posicion: number): number {
 /** Un override solo vale con fuente oficial y dato concreto. */
 export function overrideValido(perfil: PerfilUrl): boolean {
   const o = perfil.override;
-  return Boolean(o && o.tipo === 'VERIFIED_ACCURACY_RISK' && o.fuenteOficial.trim().length > 0 && o.datoIncorrecto.trim().length > 0);
+  return Boolean(
+    o &&
+      (o.tipo === 'VERIFIED_ACCURACY_RISK' || o.tipo === 'SEASONAL_WINDOW') &&
+      o.fuenteOficial.trim().length > 0 &&
+      o.datoIncorrecto.trim().length > 0,
+  );
 }
 
 const diasDesde = (iso: string, hoy: Date): number =>
@@ -306,13 +319,16 @@ export function construirHipotesis(perfil: PerfilUrl, cfg: ConfigSeleccion = CON
   // fuente oficial y dato concreto. Una caída de métricas no es un error factual.
   const o = perfil.override;
   if (o && overrideValido(perfil)) {
+    const temporada = o.tipo === 'SEASONAL_WINDOW';
     return {
-      problema: `dato incorrecto o vencido: ${o.datoIncorrecto}`,
+      problema: temporada ? `actualización por temporada: ${o.datoIncorrecto}` : `dato incorrecto o vencido: ${o.datoIncorrecto}`,
       consulta: objetivo?.query ?? '',
       cambioMinimo: o.cambioRequerido,
-      porQue: `la fuente oficial (${o.fuenteOficial}) contradice lo publicado y hay riesgo para el lector`,
+      porQue: temporada
+        ? `la fecha se acerca (${o.fuenteOficial}) y la pieza tiene que mostrar el ciclo vigente antes de que se busque`
+        : `la fuente oficial (${o.fuenteOficial}) contradice lo publicado y hay riesgo para el lector`,
       noTocar: ['URL', 'slug', 'resto del contenido'],
-      kpi: 'exactitud del dato y clics de la URL a 28 días',
+      kpi: temporada ? 'clics de la URL durante la ventana' : 'exactitud del dato y clics de la URL a 28 días',
       revisionDias: 15,
     };
   }

@@ -22,6 +22,13 @@ export type EntradaPuertas = {
    * se exige que la keyword esté DENTRO de esa sección y no suelta por el texto.
    */
   asignaciones?: Array<{ h2: string; keywords: string[] }>;
+  /**
+   * El tema no tiene fuente oficial en el catálogo del mercado. La referencia
+   * externa pasa a recomendada: exigirla obligaba al redactor a enlazar un
+   * trámite que no viene al caso, y sin esa salida el artículo no podía
+   * publicarse nunca (MX, «remisiones», 19-nov).
+   */
+  fuenteExternaOpcional?: boolean;
 };
 
 export type SalidaPuertas = {
@@ -159,7 +166,11 @@ export function evaluarPuertas(o: EntradaPuertas): SalidaPuertas {
     }
   });
   if (externos.length === 0) {
-    bloqueantes.push('no enlaza ninguna fuente externa: falta la referencia oficial');
+    if (o.fuenteExternaOpcional) {
+      avisos.push('no enlaza ninguna fuente externa: este tema no tiene portal oficial en el catálogo, así que la referencia es recomendada y no bloquea');
+    } else {
+      bloqueantes.push('no enlaza ninguna fuente externa: falta la referencia oficial');
+    }
   }
 
   // 6.b La asignación del brief se cumple o no se publica: si una secundaria se

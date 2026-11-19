@@ -1,0 +1,41 @@
+{
+  "activo": true,
+  "eventos": [
+    {
+      "id": "aguinaldo",
+      "nombre": "Aguinaldo",
+      "consulta": "aguinaldo",
+      "pico": { "mes": 12, "dia": 15 },
+      "anticipacion": 45,
+      "cola": 10,
+      "claves": ["aguinaldo", "bonificacion", "de diciembre"],
+      "fuente": "https://www.mppp.gob.ve/",
+      "fuenteNombre": "Ministerio del Poder Popular para el Proceso Social de Trabajo",
+      "cambio": "actualiza los días de bonificación de fin de año, la base de cálculo y el ejemplo con el salario mínimo vigente"
+    },
+    {
+      "id": "unidad-tributaria",
+      "nombre": "Unidad tributaria",
+      "consulta": "unidad tributaria",
+      "pico": { "mes": 1, "dia": 15 },
+      "anticipacion": 30,
+      "cola": 30,
+      "claves": ["unidad", "tributaria"],
+      "fuente": "https://www.seniat.gob.ve/",
+      "fuenteNombre": "SENIAT",
+      "cambio": "actualiza el valor vigente de la unidad tributaria, la fecha de aplicación y los ejemplos que la usan"
+    },
+    {
+      "id": "cierre-anual",
+      "nombre": "Cierre fiscal y contable del año",
+      "consulta": "cierre fiscal contable",
+      "pico": { "mes": 12, "dia": 31 },
+      "anticipacion": 45,
+      "cola": 15,
+      "claves": ["cierre", "fiscal", "contable", "balance"],
+      "fuente": "https://www.seniat.gob.ve/",
+      "fuenteNombre": "SENIAT",
+      "cambio": "actualiza el año del cierre, las obligaciones de diciembre y el checklist de cierre"
+    }
+  ]
+}

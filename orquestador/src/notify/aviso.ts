@@ -75,6 +75,8 @@ export type DatosSinAccion = {
   embudo: string;
   pendientes: string[];
   novedades: string[];
+  /** Líneas del calendario editorial (temporadas y fechas que se repiten). */
+  temporada?: string[];
   tokens: number;
   tarea: string;
   cuando: Date;
@@ -227,6 +229,9 @@ export function avisoSinAccion(d: DatosSinAccion): string {
     d.motivo,
   ];
   if (d.novedades.length > 0) lineas.push('', 'Novedades oficiales:', ...d.novedades.map((n) => `· ${n}`));
+  // El calendario va aparte de las novedades: una fecha que se repite cada año
+  // no es una norma nueva, y mezclarlas hacía creer que el radar no veía nada.
+  if ((d.temporada ?? []).length > 0) lineas.push('', 'Calendario editorial:', ...(d.temporada ?? []).map((t) => `· ${t}`));
   if (d.pendientes.length > 0) lineas.push('', 'Qué queda por hacer:', ...d.pendientes);
   lineas.push('', `${fechaCorta(d.cuando)} · ${d.pipeline} · tarea ${d.tarea}`, `Tokens: ${miles(d.tokens)}`);
   return lineas.join('\n');

@@ -231,6 +231,7 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
           metaTitulo: o.contenido.title,
           keyword: o.contenido.primaryKeyword,
           secundarias: o.contenido.secondaryKeywords,
+          ...(o.fuenteOficialOpcional ? { fuenteExternaOpcional: true } : {}),
           ...(o.outline && o.outline.some((x) => (x.keywords ?? []).length > 0)
             ? { asignaciones: o.outline.map((x) => ({ h2: x.h2, keywords: x.keywords ?? [] })).filter((x) => x.keywords.length > 0) }
             : {}),
