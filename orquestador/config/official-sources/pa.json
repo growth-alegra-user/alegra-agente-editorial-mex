@@ -1,11 +1,177 @@
 [
   {
+    "id": "dgi-itbms",
+    "title": "ITBMS — tarifas y umbral de facturación",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/itbms/Itbms",
+    "tipo": "guía oficial",
+    "covers": ["itbms", "impuesto de transferencia de bienes muebles", "tasa 7%", "itbms 10%", "itbms 15%", "umbral 36,000"],
+    "notes": "Guía de la DGI: contrastar la tarifa con el Código Fiscal antes de citarla como regla.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-itbms-exentas",
+    "title": "ITBMS — actividades exentas",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/itbms/AE-Itbms",
+    "tipo": "guía oficial",
+    "covers": ["itbms exento", "actividades exentas", "servicios exentos"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-itbms-normas",
+    "title": "ITBMS — normas y decretos",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/itbms/NormaItbms",
+    "tipo": "guía oficial",
+    "covers": ["itbms normas", "decretos itbms", "reglamento itbms"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-itbms-retencion",
+    "title": "ITBMS — reglamentación y agentes de retención",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/itbms/Reglamentaria",
+    "tipo": "guía oficial",
+    "covers": ["agentes de retención itbms", "retención de itbms"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-isr-tarifas",
+    "title": "Impuesto sobre la Renta — tarifas vigentes",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/DInforme/Tarifa",
+    "tipo": "guía oficial",
+    "covers": ["impuesto sobre la renta", "tarifas isr", "personas naturales", "personas jurídicas", "declaración de renta", "tramos de renta"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-isr-remesas",
+    "title": "ISR — remesas al exterior y retenciones",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/DInforme/Formulario05",
+    "tipo": "guía oficial",
+    "covers": ["remesas al exterior", "retención a no residentes", "pagos al exterior"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-fe-adopcion",
+    "title": "Factura electrónica — adopción y modalidades",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/_7facturaelectronica/R-Emisorfe",
+    "tipo": "guía oficial",
+    "covers": ["factura electrónica", "facturador gratuito", "pac", "cufe", "facturación electrónica panamá"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-fe-normativa",
+    "title": "Factura electrónica — normativa y deberes del usuario",
+    "institution": "Dirección General de Ingresos (DGI) — MEF",
+    "url": "https://dgi.mef.gob.pa/_7FacturaElectronica/Blegales",
+    "tipo": "guía oficial",
+    "covers": ["normativa factura electrónica", "resolución factura electrónica", "deberes del emisor"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "ley-256-2021",
+    "title": "Ley 256 de 26-11-2021 — factura electrónica (Gaceta 29424-B)",
+    "institution": "Gaceta Oficial de Panamá",
+    "url": "https://www.gacetaoficial.gob.pa/storage/gacetas/2021/11/29424_B/GacetaNo_29424b_20211126.pdf",
+    "tipo": "texto oficial",
+    "covers": ["ley 256", "factura electrónica", "obligación de facturar electrónicamente"],
+    "notes": "Se confirmó el encabezado de la gaceta; el articulado completo no se ha leído.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "cpp-ley-76-2019",
+    "title": "Ley 76 de 13-02-2019 — Código de Procedimiento Tributario (Gaceta 28714-B)",
+    "institution": "Gaceta Oficial de Panamá",
+    "url": "https://www.gacetaoficial.gob.pa/storage/gacetas/2019/02/28714_B/GacetaNo_28714b_20190214.pdf",
+    "tipo": "texto oficial",
+    "covers": ["procedimiento tributario", "fiscalización", "recursos tributarios", "sanciones tributarias", "cobro coactivo"],
+    "notes": "Se confirmó el encabezado; el articulado no se ha leído.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "codigo-trabajo-pa",
+    "title": "Código de Trabajo de Panamá (Decreto de Gabinete 252, edición del Órgano Judicial)",
+    "institution": "Órgano Judicial de Panamá",
+    "url": "https://www.organojudicial.gob.pa/uploads/wp_repo/uploads/2016/11/c%C3%B3digo-detrabajo.pdf",
+    "tipo": "texto oficial",
+    "covers": [
+      "decimo tercer mes",
+      "vacaciones",
+      "prima de antigüedad",
+      "jornada de trabajo",
+      "terminación de contrato",
+      "salario mínimo",
+      "relación laboral"
+    ],
+    "notes": "Edición de 2016 del repositorio judicial: confirmar reformas posteriores antes de citar una regla concreta.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "css-cuota-patronal",
+    "title": "CSS — aumento de la cuota de los empleadores desde abril de 2025",
+    "institution": "Caja de Seguro Social (CSS)",
+    "url": "https://prensa.css.gob.pa/2025/03/21/aumento-en-el-pago-de-la-cuota-de-los-empleadores-se-pagara-a-partir-de-abril-de-2025/",
+    "tipo": "guía oficial",
+    "covers": ["cuota obrero patronal", "seguro social", "css", "cuota de empleador 13.25%", "planilla"],
+    "notes": "La escala de la Ley 462 de 2025 llega hasta febrero de 2027: después hay que reconfirmar.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "ley-462-2025",
+    "title": "Ley 462 de 18-03-2025 — reforma a la Ley 51 de 2005 (CSS), Gaceta 30238",
+    "institution": "Gaceta Oficial de Panamá",
+    "url": "https://www.gacetaoficial.gob.pa/storage/gacetas/2025/03/30238/GacetaNo_30238_20250318.pdf",
+    "tipo": "texto oficial",
+    "covers": ["ley 462", "cuota patronal", "seguro social"],
+    "notes": "Se confirmó el encabezado; el articulado no se ha leído.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "ley-32-1927",
+    "title": "Ley 32 de 26-02-1927 — sociedades anónimas",
+    "institution": "Superintendencia del Mercado de Valores de Panamá",
+    "url": "https://supervalores.gob.pa/files/Ley/Ley%2032%20de%201927.pdf",
+    "tipo": "texto oficial",
+    "covers": ["sociedad anónima", "pacto social", "acciones", "junta directiva", "constitución de sociedad"],
+    "notes": "Confirmar reformas posteriores.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "niif-sostenibilidad-pa",
+    "title": "Adopción de NIIF S1 y S2 para reportes de sostenibilidad (Resolución 012-2025)",
+    "institution": "Junta Técnica de Contabilidad — Superintendencia del Mercado de Valores",
+    "url": "https://supervalores.gob.pa/wp-content/uploads/2026/11/NIIF_S1yS2-Comunicado-26-Avances-de-Adopcion.pdf",
+    "tipo": "guía oficial",
+    "covers": ["niif sostenibilidad", "reportes de sostenibilidad", "normas contables", "estados financieros"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
     "id": "dgi-tramites",
     "title": "Trámites de la Dirección General de Ingresos",
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/tramites/",
+    "tipo": "guía oficial",
     "covers": ["declaración de renta", "impuestos", "trámites tributarios", "declaración anual"],
-    "verifiedAt": "2026-10-30",
+    "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
   {
@@ -13,8 +179,9 @@
     "title": "Ministerio de Economía y Finanzas",
     "institution": "Ministerio de Economía y Finanzas de Panamá",
     "url": "https://mef.gob.pa/",
+    "tipo": "guía oficial",
     "covers": ["normativa fiscal", "presupuesto", "economía", "impuestos"],
-    "verifiedAt": "2026-10-30",
+    "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
   {
@@ -22,8 +189,9 @@
     "title": "Caja de Seguro Social",
     "institution": "Caja de Seguro Social de Panamá",
     "url": "https://css.gob.pa/",
+    "tipo": "guía oficial",
     "covers": ["seguridad social", "cuotas obrero patronales", "planilla", "empleo formal"],
-    "verifiedAt": "2026-10-30",
+    "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   }
 ]

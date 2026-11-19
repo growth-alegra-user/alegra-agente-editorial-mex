@@ -1,10 +1,99 @@
 [
   {
+    "id": "cot-2020",
+    "title": "Código Orgánico Tributario (Decreto Constituyente, G.O. 6.507 Ext. 29-01-2020)",
+    "institution": "Asamblea Nacional de Venezuela",
+    "url": "https://www.asambleanacional.gob.ve/leyes/sancionadas/decreto-constituyente-mediante-el-cual-se-dicta-el-codigo-organico-tributario",
+    "tipo": "texto oficial",
+    "covers": [
+      "código orgánico tributario",
+      "procedimiento tributario",
+      "recursos tributarios",
+      "sanciones tributarias",
+      "intereses moratorios",
+      "prescripción tributaria",
+      "fiscalización"
+    ],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 0,
+    "noVerificable": true,
+    "notes": "El portal de la Asamblea Nacional no responde desde fuera de Venezuela (tiempo de espera agotado): el enlace se cita como texto oficial y el artículo declara que el servidor no pudo comprobarlo."
+  },
+  {
+    "id": "ley-iva-ve-2020",
+    "title": "Ley del IVA (reforma parcial, G.O. 6.507 Ext. 29-01-2020)",
+    "institution": "Asamblea Nacional de Venezuela",
+    "url": "https://www.asambleanacional.gob.ve/leyes/sancionadas/decreto-constituyente-de-reforma-parcial-del-decreto-con-rango-valor-y-fuerza-de-ley-que-establece-el-impuesto-al-valor-agregado",
+    "tipo": "texto oficial",
+    "covers": ["iva", "impuesto al valor agregado", "alícuota", "alicuota general", "exenciones de iva"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 0,
+    "noVerificable": true,
+    "notes": "Sin acceso desde el servidor. El art. 27 deja la alícuota general al Ejecutivo entre 8 % y 16,5 %: la alícuota vigente se afirma solo con el decreto que la fija."
+  },
+  {
+    "id": "ley-islr-ve-2015",
+    "title": "Ley de Impuesto sobre la Renta (reforma parcial, G.O. 6.210 Ext. 30-12-2015)",
+    "institution": "Asamblea Nacional de Venezuela",
+    "url": "https://www.asambleanacional.gob.ve/leyes/sancionadas/decreto-con-rango-valor-y-fuerza-de-ley-de-reforma-parcial-del-decreto-con-rango-valor-y-fuerza-de-ley-de-impuesto-sobre-la-renta",
+    "tipo": "texto oficial",
+    "covers": ["islr", "impuesto sobre la renta", "enriquecimiento neto", "declaración de renta", "retenciones de islr"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 0,
+    "noVerificable": true,
+    "notes": "Sin acceso desde el servidor. Confirmar reformas posteriores antes de citar una tarifa."
+  },
+  {
+    "id": "lottt-ve",
+    "title": "Ley Orgánica del Trabajo, los Trabajadores y las Trabajadoras (Decreto 8.938, 2012)",
+    "institution": "Asamblea Nacional de Venezuela",
+    "url": "https://www.asambleanacional.gob.ve/leyes/sancionadas/decreto-n0-8938-mediante-el-cual-se-dicta-el-decreto-con-rango-valor-y-fuerza-de-la-ley-organica-del-trabajo-los-trabajadores-y-las-trabajadoras",
+    "tipo": "texto oficial",
+    "covers": [
+      "lottt",
+      "prestaciones sociales",
+      "vacaciones",
+      "utilidades",
+      "bonificación de fin de año",
+      "jornada de trabajo",
+      "despido",
+      "relación laboral"
+    ],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 0,
+    "noVerificable": true,
+    "notes": "Sin acceso desde el servidor. Confirmar reformas posteriores."
+  },
+  {
+    "id": "codigo-comercio-ve",
+    "title": "Código de Comercio (G.O. 475 Ext. 21-12-1955, con reformas)",
+    "institution": "Asamblea Nacional de Venezuela",
+    "url": "https://www.asambleanacional.gob.ve/leyes/sancionadas/ley-de-reforma-parcial-del-codigo-de-comercio",
+    "tipo": "texto oficial",
+    "covers": ["comerciante", "sociedades mercantiles", "libros de comercio", "registro mercantil", "obligaciones del comerciante"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 0,
+    "noVerificable": true,
+    "notes": "Sin acceso desde el servidor. La página indica vigencia parcial y derogatorias (comercio marítimo, entre otras)."
+  },
+  {
+    "id": "ley-seguro-social-ve",
+    "title": "Ley del Seguro Social (PDF en el INCRET)",
+    "institution": "INCRET — organismo público",
+    "url": "https://www.incret.gob.ve/public/documentos/LEY_DEL_SEGURO_SOCIAL.pdf",
+    "tipo": "texto oficial",
+    "covers": ["seguro social", "ivss", "cotizaciones", "pensiones"],
+    "notes": "La edición y el número de gaceta no están verificados: no citar cotizaciones sin confirmar la versión vigente.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
     "id": "seniat",
     "title": "Servicio Nacional Integrado de Administración Aduanera y Tributaria",
     "institution": "SENIAT",
     "url": "https://seniat.gob.ve/",
-    "covers": ["unidad tributaria", "IVA", "ISLR", "IGTF", "declaración de impuestos", "timbre fiscal"],
+    "tipo": "guía oficial",
+    "covers": ["unidad tributaria", "IVA", "ISLR", "IGTF", "declaración de impuestos", "timbre fiscal", "RIF", "facturación"],
     "verifiedAt": "2026-11-05",
     "verifiedHttp": 403,
     "noVerificable": true,
@@ -15,6 +104,7 @@
     "title": "Banco Central de Venezuela",
     "institution": "Banco Central de Venezuela",
     "url": "https://bcv.org.ve/",
+    "tipo": "guía oficial",
     "covers": ["tipo de cambio", "moneda", "inflación", "indicadores"],
     "verifiedAt": "2026-10-30",
     "verifiedHttp": 200,
@@ -26,6 +116,7 @@
     "title": "Federación de Colegios de Contadores Públicos de Venezuela — normas contables y libros",
     "institution": "FCCPV",
     "url": "https://fccpv.org/",
+    "tipo": "norma profesional",
     "covers": [
       "libros contables",
       "libro diario",
@@ -52,6 +143,7 @@
     "title": "Servicio Autónomo de Registros y Notarías",
     "institution": "SAREN",
     "url": "https://www.saren.gob.ve/",
+    "tipo": "guía oficial",
     "covers": [
       "registro mercantil",
       "registro de comercio",
@@ -73,9 +165,11 @@
     "title": "Asamblea Nacional de Venezuela — leyes sancionadas y noticias legislativas",
     "institution": "Asamblea Nacional",
     "url": "https://www.asambleanacional.gob.ve/noticias",
+    "tipo": "texto oficial",
     "covers": ["leyes", "código de comercio", "reforma legal", "ley sancionada", "normativa empresarial", "regulación"],
-    "verifiedAt": "2026-11-12",
-    "verifiedHttp": 200,
-    "notes": "Portada de noticias con fecha; las leyes sancionadas se publican el día de su aprobación, antes de salir en Gaceta Oficial."
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 0,
+    "noVerificable": true,
+    "notes": "El 19-11-2026 el dominio resolvió por DNS pero no completó la conexión desde el servidor: las leyes se citan igual, declarando que no se pudieron comprobar."
   }
 ]

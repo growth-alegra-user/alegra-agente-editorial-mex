@@ -101,3 +101,38 @@ test('la densidad dice cuántas apariciones sobran', () => {
   assert.equal(p.densidad.maximo, 25, '2,5 % de 1.004 palabras con keyword de una palabra');
   assert.equal(p.densidad.porcentaje > 0.5, false, 'cuatro apariciones no llegan al mínimo: el dato se informa, no se inventa');
 });
+
+// ── Catálogos de fuentes: toda URL que el catálogo declara tiene que pasar la puerta
+//
+// El 18-nov la puerta rechazó justo la URL que el catálogo entregaba. Esta prueba
+// cierra esa clase de error: si mañana se añade una fuente en un dominio que la
+// puerta no acepta, falla aquí y no en la corrida.
+test('toda fuente del catálogo de cada mercado pasa la puerta de fuente oficial', async () => {
+  const { loadCatalog } = await import('../src/jobs/research.ts');
+  for (const mercado of ['mx', 'pa', 've']) {
+    const catalogo = loadCatalog('config/official-sources', mercado);
+    assert.ok(catalogo.length >= 4, `${mercado}: el catálogo necesita fuentes`);
+    const dominios = [
+      ...new Set(
+        catalogo
+          .map((s: { url: string }) => {
+            try {
+              return new URL(s.url).hostname.toLowerCase().replace(/^www\./, '');
+            } catch {
+              return '';
+            }
+          })
+          .filter(Boolean),
+      ),
+    ];
+    for (const fuente of catalogo) {
+      assert.equal(
+        esDominioOficial(fuente.url, dominios),
+        true,
+        `${mercado}/${fuente.id}: la puerta no acepta ${fuente.url}`,
+      );
+      assert.ok(fuente.covers.length > 0, `${mercado}/${fuente.id}: sin «covers» nunca se elige`);
+      assert.ok(fuente.institution.trim().length > 0, `${mercado}/${fuente.id}: falta la institución`);
+    }
+  }
+});

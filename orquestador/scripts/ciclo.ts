@@ -89,7 +89,7 @@ import { loadTools, pickTool, writeToolAlert } from '../src/drafts/tools.ts';
 import {
   classifyFunnel, currentMix, mixDeficit, applyMixPriority, type Funnel, type MixBucket,
 } from '../src/drafts/funnel.ts';
-import { researchOfficial } from '../src/jobs/research.ts';
+import { loadCatalog, researchOfficial } from '../src/jobs/research.ts';
 import { postText } from '../src/connectors/gchat.ts';
 import { writeInfographicHtml, renderInfographic } from '../src/jobs/infographic.ts';
 import { writePortadaHtml, renderPortada } from '../src/jobs/portada.ts';
@@ -2388,7 +2388,11 @@ if (!research.ok) {
 // (gob.mx, gob.pa, gob.ve…) vive en completitud.ts y se aplica siempre.
 const dominiosOficiales = [
   ...new Set(
-    [...research.sources, ...research.verified]
+    // Todo el catálogo del mercado, no solo las fuentes elegidas para esta
+    // consulta: el catálogo ES la lista de autoridades. Con solo las elegidas,
+    // citar CINIF o Infonavit (dominios .org.mx) fallaba la puerta cuando la
+    // candidata del día era otra.
+    [...loadCatalog(join(ROOT, 'config', 'official-sources'), marketId), ...research.sources, ...research.verified]
       .map((s) => {
         try {
           return new URL(s.url).hostname.toLowerCase().replace(/^www\./, '');

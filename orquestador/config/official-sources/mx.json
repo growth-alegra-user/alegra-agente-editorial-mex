@@ -1,12 +1,158 @@
 [
   {
+    "id": "cff-texto",
+    "title": "Código Fiscal de la Federación (texto vigente, última reforma DOF 09-04-2026)",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf",
+    "tipo": "texto oficial",
+    "covers": [
+      "procedimiento tributario",
+      "infracciones",
+      "multas",
+      "efos",
+      "operaciones inexistentes",
+      "cfdi",
+      "comprobantes fiscales",
+      "remisiones",
+      "devoluciones",
+      "facultades de comprobación",
+      "requerimiento",
+      "domicilio fiscal"
+    ],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "liva-texto",
+    "title": "Ley del Impuesto al Valor Agregado (última reforma DOF 12-11-2021)",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf",
+    "tipo": "texto oficial",
+    "covers": ["iva", "impuesto al valor agregado", "diot", "acreditamiento", "tasa 16", "retenciones de iva"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "lisr-reforma-2026",
+    "title": "Decreto que reforma la Ley del Impuesto sobre la Renta (DOF 13-11-2026)",
+    "institution": "Diario Oficial de la Federación",
+    "url": "https://dof.gob.mx/nota_detalle.php?codigo=5803758&fecha=13/11/2026",
+    "tipo": "texto oficial",
+    "covers": ["isr", "reforma fiscal 2026", "deducciones", "personas morales", "resico", "pérdidas fiscales"],
+    "notes": "Es el decreto de reforma, no la ley consolidada. Para obligaciones anteriores, citar la LISR vigente.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "rmf-2026",
+    "title": "Resolución Miscelánea Fiscal 2026 (DOF 28-12-2025)",
+    "institution": "Diario Oficial de la Federación",
+    "url": "https://dof.gob.mx/nota_detalle.php?codigo=5777217&fecha=28/12/2025",
+    "tipo": "texto oficial",
+    "covers": ["carta porte", "reglas fiscales", "anexos rmf", "complementos cfdi", "miscelánea fiscal"],
+    "notes": "Puede tener modificaciones posteriores y anexos actualizados: confirmar la vigencia de la regla concreta.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "lft-ficha",
+    "title": "Ley Federal del Trabajo (ficha con última reforma DOF 14-05-2026)",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lft.htm",
+    "tipo": "texto oficial",
+    "covers": [
+      "aguinaldo",
+      "prima vacacional",
+      "vacaciones",
+      "jornada",
+      "ptu",
+      "utilidades",
+      "despido",
+      "contrato de trabajo",
+      "relación laboral"
+    ],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "lss-ficha",
+    "title": "Ley del Seguro Social (ficha con última reforma DOF 15-01-2026)",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lss.htm",
+    "tipo": "texto oficial",
+    "covers": [
+      "cuotas obrero patronales",
+      "seguro social",
+      "imss",
+      "salario base de cotización",
+      "riesgos de trabajo",
+      "buzón imss",
+      "modalidad 40"
+    ],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "lifnvt-ficha",
+    "title": "Ley del Instituto del Fondo Nacional de la Vivienda para los Trabajadores",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lifnvt.htm",
+    "tipo": "texto oficial",
+    "covers": ["infonavit", "aportación patronal 5%", "crédito infonavit", "subcuenta de vivienda", "vivienda"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "lsar-ficha",
+    "title": "Ley de los Sistemas de Ahorro para el Retiro",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lsar.htm",
+    "tipo": "texto oficial",
+    "covers": ["afore", "ahorro para el retiro", "retiro parcial", "cesantía", "sar"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "ccom-ficha",
+    "title": "Código de Comercio (ficha con última reforma)",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/ccom.htm",
+    "tipo": "texto oficial",
+    "covers": ["comerciante", "libros de comercio", "contabilidad mercantil", "acta constitutiva", "registro público de comercio"],
+    "notes": "El índice del Congreso y la ficha muestran reformas distintas: confirmar la más reciente antes de citar una fecha.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "lgsm-ficha",
+    "title": "Ley General de Sociedades Mercantiles",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lgsm.htm",
+    "tipo": "texto oficial",
+    "covers": ["sociedad anónima", "sas", "sociedad de responsabilidad limitada", "socios", "asamblea", "acta constitutiva"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "ladua-ficha",
+    "title": "Ley Aduanera (ficha con última reforma DOF 23-10-2026)",
+    "institution": "Cámara de Diputados — Leyes Federales",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/ladua.htm",
+    "tipo": "texto oficial",
+    "covers": ["importación", "exportación", "pedimento", "aduanas", "agente aduanal", "comercio exterior"],
+    "notes": "Marcada «En actualización» en el índice: confirmar que el PDF incluye la reforma de octubre de 2026.",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
     "id": "sat-csf",
     "title": "Constancia de Situación Fiscal, trámite gratuito que se expide fácilmente",
     "institution": "Servicio de Administración Tributaria",
     "url": "https://www.gob.mx/sat/prensa/constancia-de-situacion-fiscal-tramite-gratuito-que-se-expide-facilmente-022-2025",
+    "tipo": "guía oficial",
     "publishedAt": "2025-05-08",
     "covers": ["constancia de situación fiscal", "vías para obtenerla", "requisitos", "costo del trámite"],
-    "verifiedAt": "2026-10-29",
+    "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
   {
@@ -14,8 +160,9 @@
     "title": "Genera tu Constancia de Situación Fiscal",
     "institution": "Servicio de Administración Tributaria",
     "url": "https://www.sat.gob.mx/aplicacion/operacion/53027/genera-tu-constancia-de-situacion-fiscal",
+    "tipo": "guía oficial",
     "covers": ["trámite en línea", "descarga de la constancia"],
-    "verifiedAt": "2026-10-29",
+    "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
   {
@@ -23,8 +170,30 @@
     "title": "Consulta tu información fiscal",
     "institution": "Servicio de Administración Tributaria",
     "url": "https://www.sat.gob.mx/consulta/09788/consulta-tu-informacion-fiscal",
+    "tipo": "guía oficial",
     "covers": ["datos fiscales", "régimen", "domicilio"],
-    "verifiedAt": "2026-10-29",
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "infonavit-sua",
+    "title": "SUA — obligaciones patronales, aportaciones y pago bimestral",
+    "institution": "Infonavit",
+    "url": "https://portalmx.infonavit.org.mx/wps/portal/infonavitmx/mx2/patrones/mis_obligaciones/sua/",
+    "tipo": "guía oficial",
+    "covers": ["sua", "aportaciones patronales", "pago bimestral infonavit", "cuotas imss", "determinación de cuotas"],
+    "verifiedAt": "2026-11-19",
+    "verifiedHttp": 200
+  },
+  {
+    "id": "cinif-nif-2026",
+    "title": "Normas de Información Financiera 2026 (CINIF)",
+    "institution": "Consejo Mexicano de Normas de Información Financiera (CINIF)",
+    "url": "https://www.cinif.org.mx/normatividad_NIF2026.php",
+    "tipo": "norma profesional",
+    "covers": ["nif", "normas de información financiera", "estados financieros", "contabilidad", "arrendamiento", "ingresos"],
+    "notes": "El texto completo se consulta con cuota de recuperación: la página confirma la vigencia de la edición, no el articulado.",
+    "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   }
 ]
