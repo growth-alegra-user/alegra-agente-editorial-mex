@@ -108,6 +108,12 @@ Devuelve EXCLUSIVAMENTE un JSON con esta forma:
 export type DraftRequest = {
   market: Market;
   alert: ScoredAlert;
+  /**
+   * Criterios de revisión del mercado (config/editorial/controles.json).
+   * Viajan en el system para que el redactor sepa qué tiene que poder comprobar
+   * su texto. No son la norma: la norma se cita solo por la fuente entregada.
+   */
+  controles?: string;
   /** Brief aprobado, si existe: es la fuente principal del ángulo. */
   briefMarkdown?: string;
   /** URLs internas reales del mercado, para no inventarlas. */
@@ -345,7 +351,7 @@ ${req.planTexto}`;
     let res;
     try {
       res = await completer(cfg, {
-        system: SYSTEM,
+        system: req.controles ? `${SYSTEM}\n\n${req.controles}` : SYSTEM,
         user,
         level: (process.env.EDITORIAL_RAZONAMIENTO as 'none' | 'low' | 'high' | undefined) ?? 'low',
         json: true,

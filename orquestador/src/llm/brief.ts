@@ -509,6 +509,8 @@ export async function generateBrief(
     comparativa?: boolean;
     terminologia?: { usar: string[]; nunca: string[] };
     secundarias?: string[];
+    /** Criterios de revisión del mercado (ver src/editorial/controles.ts). */
+    controles?: string;
   } = {},
 ): Promise<BriefResult> {
   const evidence = buildEvidence(alert);
@@ -532,7 +534,7 @@ export async function generateBrief(
     })}${extra}`;
 
   const llm = await completer(cfg, {
-    system: SYSTEM,
+    system: opciones.controles ? `${SYSTEM}\n\n${opciones.controles}` : SYSTEM,
     user: pedir(),
     // El brief es una decisión estructurada sobre datos que ya vienen dados: no
     // necesita razonamiento extendido. Medido: con razonamiento alto costaba
