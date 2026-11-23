@@ -59,6 +59,7 @@ import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
 import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
+import { bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
@@ -1653,6 +1654,11 @@ if (bloqueControlesMercado) {
     `controles de revisión: ${controlesMercado.generales.length} general(es) · ${controlesMercado.mercado.length} de ${marketId.toUpperCase()}`,
   );
 }
+
+// Prioridades editoriales del mercado: encargos con fecha que la corrida debe ver
+// aunque Search Console no muestre demanda. Se registran siempre, se trabajen o no.
+const prioridadesMercado = cargarPrioridades(join(ROOT, 'config', 'editorial'), marketId);
+for (const linea of prioridadesAlAviso(prioridadesMercado)) log(`prioridad ${linea}`);
 for (const p of perfiles) {
   const vols = p.consultas.map((c) => volumenes.get(c.query.toLowerCase()) ?? 0);
   const maximo = vols.reduce((a, b) => Math.max(a, b), 0);
@@ -2029,7 +2035,67 @@ if (decision.estado === 'CREATE_CANDIDATE' && wpCfg && !offline) {
   }
 }
 
+// ── 2.b-quater PRIORIDAD EDITORIAL: INTERVENIR, NO DUPLICAR ─────────────────
+/**
+ * Si el tema de la corrida es una prioridad que ya tiene URL, crear otra es
+ * canibalizar sin demanda comprobada. Se detiene antes del brief, se consume el
+ * tema y el aviso dice cuál es la URL que toca intervenir.
+ *
+ * Caso vivo: facturación electrónica de Venezuela. Ahrefs no reporta volumen para
+ * las variantes exactas, y la pieza que cubre la SNAT/2026/00084 ya existe.
+ */
+if (decision.estado === 'CREATE_CANDIDATE') {
+  const p = prioridadParaTema(prioridadesMercado, [
+    elegida.c.query,
+    decision.hipotesis?.problema,
+    decision.hipotesis?.cambioMinimo,
+  ]);
+  if (p?.noCrear) {
+    log('');
+    log(`PRIORIDAD ${p.semaforo.toUpperCase()}: «${p.tema}»`);
+    log(`No se crea una URL nueva: la que existe se interviene → ${p.url ?? 'sin URL'}`);
+    log(`Validación de la fuente: ${p.validacion.estado}. Tokens: 0.`);
+    quitarDeColaTemas(elegida.c.query);
+    if (!flag('dry-run')) {
+      await avisar(
+        [
+          `🛑 ${marketId.toUpperCase()} · no se crea (prioridad editorial)`,
+          '',
+          `Consulta: «${elegida.c.query}»`,
+          `Tema: ${p.tema} · semáforo ${p.semaforo}`,
+          `URL a intervenir: ${p.url ?? 'sin URL'}`,
+          '',
+          p.coberturaActual ?? '',
+          p.validacion.estado === 'validada'
+            ? 'Fuente validada: se puede intervenir con datos exactos.'
+            : `Fuente ${p.validacion.estado}: ${p.validacion.motivo}`,
+          '',
+          'Se detuvo antes del brief para no abrir una URL que compita con la existente. Tokens: 0.',
+        ].join(String.fromCharCode(10)),
+      );
+    }
+    saveState(STATE_PATH, state);
+    process.exit(0);
+  }
+}
+
 const efecto = efectoDe(decision);
+// Una prioridad editorial entra al prompt solo cuando el tema de la corrida es el
+// suyo. Así el redactor sabe qué cubrir y qué no puede afirmar mientras la fuente
+// siga pendiente, sin arrastrar el encargo a artículos que no tienen que ver.
+const prioridadActiva = prioridadParaTema(prioridadesMercado, [
+  elegida.c.query,
+  decision.url,
+  decision.hipotesis?.problema,
+  decision.hipotesis?.cambioMinimo,
+]);
+const bloquePrioridad = prioridadActiva ? bloquePrioridades(prioridadActiva, marketId) : '';
+const controlesParaPrompt = [bloqueControlesMercado, bloquePrioridad].filter(Boolean).join('\n\n');
+if (prioridadActiva) {
+  log(
+    `prioridad activa: ${prioridadActiva.tema} · ${prioridadActiva.accion} · validación ${prioridadActiva.validacion.estado}`,
+  );
+}
 log('');
 log(`ESTADO: ${efecto.estado}`);
 log(`motivo: ${efecto.motivo}`);
@@ -2174,6 +2240,7 @@ if (flag('dry-run') || !efecto.puedeArticulo) {
                 ]
               : [],
         ...(calendario && calendario.avisos.length > 0 ? { temporada: calendario.avisos.slice(0, 4) } : {}),
+        ...(prioridadesMercado.length > 0 ? { prioridades: prioridadesAlAviso(prioridadesMercado) } : {}),
         tokens: 0,
         tarea: `${marketId}::sin-accion`,
         cuando: new Date(),
@@ -2533,7 +2600,7 @@ if (offline) {
     comparativa: esComparativa,
     ...(market.terminologia ? { terminologia: market.terminologia } : {}),
     ...(secundariasDelBrief.length > 0 ? { secundarias: secundariasDelBrief } : {}),
-    ...(bloqueControlesMercado ? { controles: bloqueControlesMercado } : {}),
+    ...(controlesParaPrompt ? { controles: controlesParaPrompt } : {}),
   });
 if (brief.llm?.usage) {
   const u = brief.llm.usage;
@@ -2646,7 +2713,7 @@ const draftReq = {
   market,
   alert: alerta,
   briefMarkdown: briefMd,
-  ...(bloqueControlesMercado ? { controles: bloqueControlesMercado } : {}),
+  ...(controlesParaPrompt ? { controles: controlesParaPrompt } : {}),
   ...(market.terminologia ? { terminologia: market.terminologia } : {}),
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // El esqueleto del brief es el contrato de estructura del artículo.

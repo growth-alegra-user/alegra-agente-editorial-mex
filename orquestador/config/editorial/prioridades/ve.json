@@ -1,0 +1,109 @@
+{
+  "actualizado": "2026-11-19",
+  "nota": "Prioridades editoriales de Venezuela que el ciclo debe tomar en cuenta en cada corrida. No son fuentes: son encargos con su estado de validación. Mientras una prioridad esté «pendiente», el ciclo puede planear la pieza pero no puede afirmar números de Gaceta, fechas efectivas, plazos ni el detalle de cada medio. Se completan cuando se valide el ejemplar de la Gaceta o el texto de la providencia.",
+  "items": [
+    {
+      "id": "ve-facturacion-snat-2026-00093",
+      "semaforo": "rojo",
+      "accion": "intervenir",
+      "noCrear": true,
+      "url": "https://blog.alegra.com/venezuela/sistema-de-facturacion-homologado-por-el-seniat/",
+      "tituloActual": "Sistema de facturación homologado por el SENIAT en Venezuela tras la SNAT/2026/00084: ¿Qué cambió y qué debe verificar una pyme?",
+      "tema": "facturación electrónica y homologación de medios de facturación",
+      "consultas": [
+        "facturacion electronica venezuela",
+        "sistema de facturacion homologado",
+        "homologado por el seniat",
+        "maquina fiscal",
+        "snat/2026/00093",
+        "providencia 00093",
+        "medios para emitir facturas"
+      ],
+      "coberturaActual": "El artículo solo cubre la derogatoria del régimen de homologación mediante la SNAT/2026/00084.",
+      "novedad": {
+        "providencia": "SNAT/2026/00093",
+        "materia": "nuevas normas generales y medios para emitir facturas y documentos fiscales",
+        "publicacionDeclarada": "Gaceta Oficial 43.484 del 21 de octubre de 2026",
+        "periodoAdaptacion": true
+      },
+      "incorporar": [
+        "medios digitales/electrónicos y máquinas fiscales",
+        "transición y fecha efectiva",
+        "contingencias por electricidad, conectividad o fallas técnicas",
+        "regularización de documentos emitidos durante contingencias",
+        "órdenes de entrega y guías de despacho",
+        "comprobantes de retención",
+        "checklist para evaluar si el sistema está preparado"
+      ],
+      "fuentes": [
+        { "tipo": "interpretacion", "nombre": "Análisis de BDO", "url": null },
+        { "tipo": "interpretacion", "nombre": "Resumen técnico de KPMG", "url": null }
+      ],
+      "validacion": {
+        "estado": "pendiente",
+        "motivo": "Falta el ejemplar de la Gaceta 43.484 para validar línea por línea: número y fecha de publicación, fecha efectiva del periodo de adaptación y alcance real de cada medio. Las fuentes encontradas coinciden en la publicación y en el periodo de adaptación, pero coincidir no es haber leído el texto."
+      },
+      "decision": "Intervenir la URL existente; no crear otra todavía. Ahrefs no reporta volumen para las variantes exactas de facturación electrónica en Venezuela, así que dividir el tema abriría canibalización sin demanda comprobada."
+    },
+    {
+      "id": "ve-sujetos-pasivos-snat-2026-00099",
+      "semaforo": "amarillo",
+      "accion": "intervenir",
+      "noCrear": true,
+      "url": "https://blog.alegra.com/venezuela/calendario-seniat-para-sujetos-pasivos-especiales/",
+      "tituloActual": "Calendario SENIAT para Sujetos Pasivos Especiales 2026: Fechas de IVA, ISLR e IGTF",
+      "tema": "sujetos pasivos especiales",
+      "consultas": [
+        "sujetos pasivos especiales",
+        "calendario seniat sujetos pasivos especiales",
+        "snat/2026/00099",
+        "providencia 00099",
+        "calificacion sujeto pasivo especial"
+      ],
+      "coberturaActual": "La pieza actual habla de fechas. Le falta explicar primero quién puede ser calificado, qué cambió y por qué importa la notificación.",
+      "novedad": {
+        "providencia": "SNAT/2026/00099",
+        "materia": "nuevas reglas para sujetos pasivos especiales; sustituye la providencia de 2023",
+        "vigenciaDeclarada": "1 de noviembre de 2026",
+        "efectoDeclarado": "cambia el marco de calificación y mantiene esa condición para los sujetos previamente notificados"
+      },
+      "incorporar": [
+        "quién puede ser calificado y con qué criterios",
+        "qué cambió respecto de la providencia de 2023",
+        "por qué la notificación previa determina la condición",
+        "qué obligaciones y fechas se mantienen"
+      ],
+      "fuentes": [{ "tipo": "texto oficial", "nombre": "Copia de la Providencia 99", "url": null }],
+      "validacion": {
+        "estado": "pendiente",
+        "motivo": "Falta el texto de la SNAT/2026/00099 para confirmar criterios de calificación, vigencia exacta y alcance de la condición para los ya notificados."
+      },
+      "demanda": { "consulta": "sujetos pasivos especiales", "volumen": 50, "serp": "AI Overview", "fuente": "Ahrefs" },
+      "decision": "Intervenir la URL existente: reforzar el encuadre (quién, qué cambió, notificación) sin abrir una pieza nueva sobre el mismo tema."
+    },
+    {
+      "id": "ve-rif-snat-2026-00080",
+      "semaforo": "verde",
+      "accion": "mantener",
+      "noCrear": true,
+      "url": "https://blog.alegra.com/venezuela/como-renovar-o-actualizar-el-rif-en-seniat/",
+      "tituloActual": "Actualizar el RIF SENIAT Venezuela 2026: qué cambió con la Providencia SNAT/2026/00080 y cuándo actualizarlo",
+      "tema": "RIF SENIAT",
+      "consultas": ["rif seniat", "rif venezuela", "actualizar rif", "renovar rif", "consulta de rif"],
+      "coberturaActual": "La actualización de noviembre ya incorpora la SNAT/2026/00080. Es el activo con mayor demanda comprobada del radar venezolano.",
+      "incorporar": [
+        "fortalecer con interlinks internos",
+        "respuesta rápida en el primer bloque",
+        "CTA",
+        "seguimiento en Search Console"
+      ],
+      "fuentes": [],
+      "validacion": {
+        "estado": "validada",
+        "motivo": "Ya publicada y actualizada con la SNAT/2026/00080; no requiere el ejemplar de la Gaceta."
+      },
+      "demanda": { "consulta": "RIF SENIAT", "volumen": 10000, "serp": "AI Overview y preguntas", "fuente": "Ahrefs" },
+      "decision": "Mantener y potenciar. No se abre otra URL general sobre RIF: se fortalece esta y se sigue en Search Console."
+    }
+  ]
+}
