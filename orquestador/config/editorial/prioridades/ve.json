@@ -1,6 +1,6 @@
 {
-  "actualizado": "2026-11-19",
-  "nota": "Prioridades editoriales de Venezuela que el ciclo debe tomar en cuenta en cada corrida. No son fuentes: son encargos con su estado de validación. Mientras una prioridad esté «pendiente», el ciclo puede planear la pieza pero no puede afirmar números de Gaceta, fechas efectivas, plazos ni el detalle de cada medio. Se completan cuando se valide el ejemplar de la Gaceta o el texto de la providencia.",
+  "actualizado": "2026-11-24",
+  "nota": "Prioridades editoriales de Venezuela que el ciclo debe tomar en cuenta en cada corrida. No son fuentes: son encargos con su estado de validación. Con «validada» el redactor puede afirmar solo lo que esté en `hechos`, con su artículo; lo que aparezca en `noDice` no se le atribuye a esa norma. Con «pendiente» no puede afirmar fechas, plazos ni números de Gaceta.",
   "items": [
     {
       "id": "ve-facturacion-snat-2026-00093",
@@ -19,11 +19,11 @@
         "providencia 00093",
         "medios para emitir facturas"
       ],
-      "coberturaActual": "El artículo solo cubre la derogatoria del régimen de homologación mediante la SNAT/2026/00084.",
+      "coberturaActual": "El artículo solo cubre la derogatoria del régimen de homologación mediante la SNAT/2026/00084. La Gaceta 43.484 es otra norma: la pieza se reescribe sobre la 00093.",
       "novedad": {
         "providencia": "SNAT/2026/00093",
-        "materia": "nuevas normas generales y medios para emitir facturas y documentos fiscales",
-        "publicacionDeclarada": "Gaceta Oficial 43.484 del 21 de octubre de 2026",
+        "materia": "normas generales y medios para emisión de facturas y otros documentos fiscales",
+        "publicacionDeclarada": "Gaceta Oficial 43.484 del 21 de octubre de 2026 (firmada el 07-09-2026)",
         "periodoAdaptacion": true
       },
       "incorporar": [
@@ -36,14 +36,35 @@
         "checklist para evaluar si el sistema está preparado"
       ],
       "fuentes": [
-        { "tipo": "interpretacion", "nombre": "Análisis de BDO", "url": null },
-        { "tipo": "interpretacion", "nombre": "Resumen técnico de KPMG", "url": null }
+        {
+          "tipo": "texto oficial",
+          "nombre": "Gaceta Oficial 43.484 (copia en Marambio HLB)",
+          "url": "https://www.marambio-hlb.com/wp-content/uploads/2026/10/Gaceta-43.484-1.pdf"
+        },
+        { "tipo": "guía oficial", "nombre": "Portal del SENIAT (dominio oficial para el enlace)", "url": "https://seniat.gob.ve/" }
       ],
       "validacion": {
-        "estado": "pendiente",
-        "motivo": "Falta el ejemplar de la Gaceta 43.484 para validar línea por línea: número y fecha de publicación, fecha efectiva del periodo de adaptación y alcance real de cada medio. Las fuentes encontradas coinciden en la publicación y en el periodo de adaptación, pero coincidir no es haber leído el texto."
+        "estado": "validada",
+        "motivo": "Leído el ejemplar de la Gaceta 43.484 del 21-10-2026 (8 páginas). Los hechos de abajo están en el texto con su artículo.",
+        "archivo": "reglamentacion/ve/README.md",
+        "hechos": [
+          { "dato": "Están sujetas las personas jurídicas y entidades sin personalidad jurídica, y las personas naturales obligadas o no al IVA o al ISLR cuando emitan documentos que sirvan de prueba del desembolso o crédito fiscal", "articulo": "Art. 2" },
+          { "dato": "Dos medios de emisión: digitales o electrónicos, y máquinas fiscales con memoria fiscal y de auditoría", "articulo": "Art. 4", "cita": "deben emitir sus facturas y demás documentos fiscales a través de los siguientes medios" },
+          { "dato": "El medio es de libre elección del sujeto pasivo", "articulo": "Art. 5", "cita": "queda a la libre elección del sujeto pasivo" },
+          { "dato": "Dentro de los medios digitales están el portal web y la aplicación móvil gratuitos del SENIAT, y la imprenta digital o proveedor tecnológico autorizado", "articulo": "Art. 4.1" },
+          { "dato": "Los talonarios de imprentas autorizadas quedan solo como mecanismo de contingencia y hay que mantenerlos permanentemente en el establecimiento", "articulo": "Art. 6 y Parágrafo Único" },
+          { "dato": "Las causas de contingencia son fallas eléctricas, caída de internet o conectividad, avería del medio o de la máquina fiscal, mantenimiento crítico del sistema central, y los casos en que la máquina fiscal no puede emitir notas de débito o crédito ni órdenes de entrega o guías de despacho", "articulo": "Art. 6" },
+          { "dato": "Cesada la contingencia hay que registrar todos los documentos emitidos en físico y remitir la información en PDF al día siguiente a la imprenta digital o a la API del SENIAT", "articulo": "Art. 7" },
+          { "dato": "Entra en vigencia a los 180 días continuos contados desde su publicación en la Gaceta", "articulo": "Disposición Final Octava" },
+          { "dato": "Deroga las providencias 0474, 0456, SNAT/2011/0023, SNAT/2011/0071, SNAT/2018/0141 y SNAT/2024/000102, y deroga parcialmente SNAT/2003/1.677, SNAT/2009/0102 y SNAT/2013/0078", "articulo": "Disposiciones Derogatorias" }
+        ],
+        "noDice": [
+          "No menciona la SNAT/2026/00084 ni el régimen de homologación: no se le atribuye su derogatoria.",
+          "No fija una fecha calendario de entrada en vigor: el texto dice 180 días continuos desde la publicación.",
+          "No usa la expresión «periodo de adaptación»."
+        ]
       },
-      "decision": "Intervenir la URL existente; no crear otra todavía. Ahrefs no reporta volumen para las variantes exactas de facturación electrónica en Venezuela, así que dividir el tema abriría canibalización sin demanda comprobada."
+      "decision": "Intervenir la URL existente; no crear otra. Ahrefs no reporta volumen para las variantes exactas de facturación electrónica en Venezuela."
     },
     {
       "id": "ve-sujetos-pasivos-snat-2026-00099",
@@ -60,23 +81,44 @@
         "providencia 00099",
         "calificacion sujeto pasivo especial"
       ],
-      "coberturaActual": "La pieza actual habla de fechas. Le falta explicar primero quién puede ser calificado, qué cambió y por qué importa la notificación.",
+      "coberturaActual": "La pieza actual habla de fechas. Le falta explicar primero quién puede ser calificado, qué cambió frente a la SNAT/2023/00005 y qué pasa con quien ya estaba calificado.",
       "novedad": {
         "providencia": "SNAT/2026/00099",
-        "materia": "nuevas reglas para sujetos pasivos especiales; sustituye la providencia de 2023",
-        "vigenciaDeclarada": "1 de noviembre de 2026",
-        "efectoDeclarado": "cambia el marco de calificación y mantiene esa condición para los sujetos previamente notificados"
+        "materia": "sujetos pasivos especiales; sustituye la SNAT/2023/00005",
+        "publicacionDeclarada": "Gaceta Oficial 43.485 del 22 de octubre de 2026",
+        "vigenciaDeclarada": "1 de noviembre de 2026"
       },
       "incorporar": [
         "quién puede ser calificado y con qué criterios",
         "qué cambió respecto de la providencia de 2023",
-        "por qué la notificación previa determina la condición",
+        "qué pasa con quien ya estaba calificado",
         "qué obligaciones y fechas se mantienen"
       ],
-      "fuentes": [{ "tipo": "texto oficial", "nombre": "Copia de la Providencia 99", "url": null }],
+      "fuentes": [
+        {
+          "tipo": "texto oficial",
+          "nombre": "Gaceta Oficial 43.485 (copia en Banca y Negocios)",
+          "url": "https://www.bancaynegocios.com/wp-content/uploads/2026/10/GO-SUJETOS-PASIVOS-ESPECIALES_compressed.pdf"
+        },
+        { "tipo": "guía oficial", "nombre": "Portal del SENIAT (dominio oficial para el enlace)", "url": "https://seniat.gob.ve/" }
+      ],
       "validacion": {
-        "estado": "pendiente",
-        "motivo": "Falta el texto de la SNAT/2026/00099 para confirmar criterios de calificación, vigencia exacta y alcance de la condición para los ya notificados."
+        "estado": "validada",
+        "motivo": "Leído el ejemplar de la Gaceta 43.485 del 22-10-2026. Los hechos de abajo están en el texto con su artículo.",
+        "archivo": "reglamentacion/ve/README.md",
+        "hechos": [
+          { "dato": "La calificación se ejerce conforme a los artículos 121 y 137 del Código Orgánico Tributario", "articulo": "Art. 1" },
+          { "dato": "Pueden ser calificados quienes obtengan ingresos brutos anuales iguales o superiores a 50.000 U.M.V. con el valor del 30 de diciembre de 2023 y no hayan sido calificados en los últimos dos ejercicios fiscales, y los entes públicos y empresas del Estado que no sean agentes de retención o percepción", "articulo": "Art. 2" },
+          { "dato": "También pueden ser calificados, sin importar el monto, sectores como hidrocarburos y explotación de minas", "articulo": "Art. 3" },
+          { "dato": "Quedan excluidos los nuevos emprendimientos registrados (tres años), la explotación primaria agrícola, pecuaria, pesquera, forestal o de acuicultura, y quienes tengan menos de un año de operaciones salvo financieras y seguros", "articulo": "Art. 4" },
+          { "dato": "No pierden la condición de contribuyentes especiales quienes estén incursos en el procedimiento de revocatoria a la entrada en vigencia", "articulo": "Art. 16" },
+          { "dato": "Deroga la Providencia SNAT/2023/00005 del 14-02-2023, publicada en la Gaceta 42.588 del 14-03-2023", "articulo": "Art. 17" },
+          { "dato": "Entra en vigencia el primero de noviembre de 2026", "articulo": "Art. 18", "cita": "entrará en vigencia el primero (01) de Noviembre de 2026" }
+        ],
+        "noDice": [
+          "No contiene una regla general de que «quien fue notificado antes conserva la condición»: lo único que dice sobre los ya calificados es el artículo 16, sobre el procedimiento de revocatoria.",
+          "No fija el calendario de declaraciones: eso está en los calendarios fiscales, que son otro documento."
+        ]
       },
       "demanda": { "consulta": "sujetos pasivos especiales", "volumen": 50, "serp": "AI Overview", "fuente": "Ahrefs" },
       "decision": "Intervenir la URL existente: reforzar el encuadre (quién, qué cambió, notificación) sin abrir una pieza nueva sobre el mismo tema."
