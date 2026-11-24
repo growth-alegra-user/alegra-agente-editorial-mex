@@ -229,6 +229,7 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
           html,
           h1: o.contenido.h1,
           metaTitulo: o.contenido.title,
+          ...(o.contenido.metaDescription ? { metaDescripcion: o.contenido.metaDescription } : {}),
           keyword: o.contenido.primaryKeyword,
           secundarias: o.contenido.secondaryKeywords,
           ...(o.fuenteOficialOpcional ? { fuenteExternaOpcional: true } : {}),

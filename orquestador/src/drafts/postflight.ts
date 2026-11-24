@@ -46,7 +46,17 @@ export function verificarPostflight(e: {
 
   // 4. Título no vacío y sin placeholders.
   if (e.publicado.title.trim().length < 15) errores.push('título publicado demasiado corto o vacío');
-  if (/lorem|placeholder|TODO/i.test(e.publicado.html)) errores.push('quedó un placeholder en el contenido');
+  // El marcador «TODO» va sin la opción `i` y se busca en el texto visible: con
+  // /TODO/i cualquier artículo en español que dijera «todo» fallaba el postflight
+  // y la entrada se restauraba. Caso real: VE «rif de emprendedores», 24-11-2026.
+  const textoVisible = e.publicado.html.replace(/<[^>]+>/g, ' ');
+  const marcador =
+    /lorem ipsum|placeholder/i.test(textoVisible) ||
+    /\bTODO\b/.test(textoVisible) ||
+    /\{\{[^}]*\}\}/.test(textoVisible);
+  if (marcador) {
+    errores.push('quedó un placeholder en el contenido');
+  }
 
   return {
     ok: errores.length === 0,

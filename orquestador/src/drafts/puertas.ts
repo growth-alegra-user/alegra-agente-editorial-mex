@@ -9,12 +9,16 @@
  * No reemplaza al validador de SEO ni a la completitud: se suma a ellos.
  */
 
+import { describirAvisos, revisarTildes } from './ortografia.ts';
+
 export type EntradaPuertas = {
   html: string;
   /** H1 del artículo tal como lo declara el contenido estructurado. */
   h1: string;
   /** Meta título de Rank Math. Debe ser distinto del H1. */
   metaTitulo: string;
+  /** Meta descripción de Rank Math. Si viene, también se revisa la ortografía. */
+  metaDescripcion?: string;
   keyword: string;
   secundarias?: string[];
   /**
@@ -132,6 +136,21 @@ export function evaluarPuertas(o: EntradaPuertas): SalidaPuertas {
   //    oportunidad de decir dos cosas útiles.
   if (o.metaTitulo && o.h1 && norm(o.metaTitulo) === norm(o.h1)) {
     bloqueantes.push('el H1 y el meta título son idénticos: el meta título debe decir algo distinto');
+  }
+
+  // 3.b Tildes y siglas en lo que Google indexa. El título SEO y el H1 son
+  //     bloqueantes: un título sin tilde («catalogo») se publica y se queda.
+  const enTitulos = [
+    ...revisarTildes(o.metaTitulo, 'título SEO'),
+    ...revisarTildes(o.h1, 'H1'),
+    ...(o.metaDescripcion ? revisarTildes(o.metaDescripcion, 'meta descripción') : []),
+  ];
+  if (enTitulos.length > 0) {
+    bloqueantes.push(`ortografía en lo indexado: ${describirAvisos(enTitulos)}`);
+  }
+  const enCuerpo = revisarTildes(o.html, 'cuerpo');
+  if (enCuerpo.length > 0) {
+    avisos.push(`${enCuerpo.length} palabra(s) del cuerpo sin tilde o con sigla en minúscula: ${describirAvisos(enCuerpo)}`);
   }
 
   // 4. Respuesta directa en el primer párrafo: entre 25 y 90 palabras y nombrar
