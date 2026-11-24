@@ -179,8 +179,9 @@ export function avisoTrabajo(d: DatosTrabajo): string {
   const porque: string[] = [];
   if (d.porque.cola) porque.push(`· Cola: ${d.porque.cola}`);
   if (d.porque.impresiones > 0) {
+    const base = `· GSC: ${miles(d.porque.impresiones)} impresiones · CTR ${pct(d.porque.ctr)} · pos ${d.porque.posicion.toFixed(1)}`;
     porque.push(
-      `· GSC: ${miles(d.porque.impresiones)} impresiones · CTR ${pct(d.porque.ctr)} · pos ${d.porque.posicion.toFixed(1)} · potencial ≈ ${miles(d.porque.potencial)} clics/mes`,
+      d.porque.potencial > 0 ? `${base} · potencial ≈ ${miles(d.porque.potencial)} clics/mes` : base,
     );
   }
   if (d.porque.motivo) porque.push(`· Motivo: ${d.porque.motivo}`);

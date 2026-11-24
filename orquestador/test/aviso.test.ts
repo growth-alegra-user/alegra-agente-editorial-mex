@@ -127,3 +127,21 @@ test('el aviso sin acción dice por qué no se tocó nada y qué queda', () => {
 test('la fecha del pie es la del reloj, no la de publicación', () => {
   assert.equal(fechaCorta(new Date('2026-03-05T09:07:00')), '05/03/2026 09:07');
 });
+
+test('sin potencial calculado el aviso no anuncia clics que no existen', () => {
+  // Caso real: un artículo nuevo salió con «potencial ≈ 48,226 clics/mes» porque
+  // las impresiones se metían en el campo del potencial. Con CTR 0,09 % y
+  // posición 10,7 eso son ~480 clics, no 48.226.
+  const t = avisoTrabajo({
+    ...base,
+    esNuevo: true,
+    porque: { ...base.porque, impresiones: 48_226, ctr: 0.0009, posicion: 10.7, potencial: 0 },
+  });
+  assert.match(t, /48,226 impresiones/);
+  assert.doesNotMatch(t, /potencial ≈/);
+});
+
+test('con potencial calculado el aviso lo anuncia en clics recuperables', () => {
+  const t = avisoTrabajo({ ...base, porque: { ...base.porque, potencial: 439 } });
+  assert.match(t, /potencial ≈ 439 clics\/mes/);
+});

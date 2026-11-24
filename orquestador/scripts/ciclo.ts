@@ -3868,7 +3868,20 @@ await avisar(
       impresiones: elegida.c.impressions ?? 0,
       ctr: elegida.c.ctr ?? 0,
       posicion: elegida.c.position ?? 0,
-      potencial: perfilElegido ? potencialDePagina(perfilElegido) : (elegida.c.impressions ?? 0),
+      // Un artículo nuevo no tiene perfil propio todavía: antes se metían sus
+      // impresiones en el campo «potencial», y el aviso acababa anunciando
+      // «potencial ≈ 48,226 clics/mes» con CTR 0,09 % (≈480 clics reales). El
+      // potencial se calcula con la evidencia de la consulta o no se anuncia.
+      potencial: perfilElegido
+        ? potencialDePagina(perfilElegido)
+        : (elegida.c.impressions ?? 0) > 0 && (elegida.c.clicks ?? -1) >= 0
+          ? potencialClics({
+              clics: elegida.c.clicks ?? 0,
+              impresiones: elegida.c.impressions ?? 0,
+              ctr: elegida.c.ctr ?? 0,
+              posicion: elegida.c.position ?? 0,
+            })
+          : 0,
       motivo: [elegida.motivo ?? '', lecturasSerp.get(elegida.c.query) ?? ''].filter(Boolean).join(' · '),
     },
     calidad: {
