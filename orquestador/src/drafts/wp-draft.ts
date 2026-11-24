@@ -76,6 +76,11 @@ export function accionSobreExistente(status: string): 'omitir' | 'publicar' {
   return status === 'publish' ? 'omitir' : 'publicar';
 }
 
+/** Un término con ficha de glosario no bloquea el artículo: se enlaza. */
+export function esFichaDeGlosario(entrada: { type: string }): boolean {
+  return entrada.type === 'glosario';
+}
+
 export async function buscarEntradaPorSlug(
   cfg: WpConfig,
   slug: string,

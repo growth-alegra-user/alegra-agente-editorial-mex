@@ -114,6 +114,11 @@ export type DraftRequest = {
    * su texto. No son la norma: la norma se cita solo por la fuente entregada.
    */
   controles?: string;
+  /**
+   * Ficha de glosario que ya ocupa el slug. No bloquea la creación: se enlaza
+   * desde el texto con un ancla natural, como enlace interno.
+   */
+  fichaGlosario?: { url: string; titulo?: string };
   /** Brief aprobado, si existe: es la fuente principal del ángulo. */
   briefMarkdown?: string;
   /** URLs internas reales del mercado, para no inventarlas. */
@@ -238,6 +243,16 @@ export function buildUserPrompt(req: DraftRequest): string {
   if (req.briefMarkdown) {
     lines.push('BRIEF APROBADO (sigue este ángulo y esta estructura):');
     lines.push(req.briefMarkdown.slice(0, 6000));
+    lines.push('');
+  }
+
+  // El término ya tiene una ficha de glosario. No es una fuente ni un duplicado:
+  // es un enlace interno que conviene dar desde el primer bloque donde aparezca.
+  if (req.fichaGlosario) {
+    lines.push('FICHA DE GLOSARIO DEL MISMO TÉRMINO (enlázala, es interna):');
+    lines.push(`- ${req.fichaGlosario.titulo ? `«${req.fichaGlosario.titulo}» · ` : ''}${req.fichaGlosario.url}`);
+    lines.push('- Enlázala una sola vez, en el primer párrafo donde aparezca el término, con un ancla descriptiva.');
+    lines.push('- No la pongas en el índice ni en la lista de fuentes oficiales: es un enlace interno, no una fuente.');
     lines.push('');
   }
 

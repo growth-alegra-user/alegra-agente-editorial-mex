@@ -101,7 +101,7 @@ import { generarFotoPortada } from '../src/jobs/portada-foto.ts';
 import { revisarHtml } from '../src/drafts/integridad.ts';
 import { subirMedia, guardarMetaSeo, asegurarEtiquetas, actualizarEntrada } from '../src/drafts/publicar.ts';
 import { escribirPublicacion } from '../src/pipeline/publicacion.ts';
-import { accionSobreExistente, buscarEntradaPorSlug, publicarEntrada } from '../src/drafts/wp-draft.ts';
+import { accionSobreExistente, buscarEntradaPorSlug, esFichaDeGlosario, publicarEntrada } from '../src/drafts/wp-draft.ts';
 import { guardarBrief, guardarCache, leerBriefReutilizable, leerCacheFresca, rutaBriefCache } from '../src/jobs/cache.ts';
 import { fetchLivePost, backupDir, saveBackup } from '../src/drafts/intervene.ts';
 import {
@@ -1990,6 +1990,7 @@ if (decision.estado === 'CREATE_CANDIDATE' && !offline) {
  * sola y con los prefijos de embudo— y se detiene ANTES del brief: sin dato no
  * se abre una URL nueva y sin comprobación no se gasta un token.
  */
+let fichaGlosario: { url: string; titulo?: string } | null = null;
 if (decision.estado === 'CREATE_CANDIDATE' && wpCfg && !offline) {
   const base = elegida.c.query
     .toLowerCase()
@@ -1998,18 +1999,40 @@ if (decision.estado === 'CREATE_CANDIDATE' && wpCfg && !offline) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   const variantes = [base, `que-es-${base}`, `como-${base}`, `guia-de-${base}`, `precio-de-${base}`];
-  let ocupado: { slug: string; link: string } | null = null;
+  let ocupado: { slug: string; link: string; tipo: string; titulo?: string } | null = null;
   try {
     for (const v of variantes) {
       if (!v) continue;
       const existente = await buscarEntradaPorSlug(wpCfg, v, market.wpPostTypes);
-      if (existente && existente.status === 'publish' && existente.link) {
-        ocupado = { slug: v, link: existente.link };
+      if (!existente || !existente.link) continue;
+      // Una ficha de glosario no es dueña de la consulta: es la definición corta
+      // del mismo término. Bloquear por ella impedía crear «libro mayor» en
+      // Venezuela tres días seguidos. Se crea el artículo y se enlaza la ficha.
+      if (esFichaDeGlosario(existente)) {
+        fichaGlosario = { url: existente.link, ...(existente.title ? { titulo: existente.title } : {}) };
+        log(`ficha de glosario: ${existente.link} — no bloquea; se enlazará en el artículo`);
+        continue;
+      }
+      if (existente.status === 'publish') {
+        ocupado = {
+          slug: v,
+          link: existente.link,
+          tipo: existente.type,
+          ...(existente.title ? { titulo: existente.title } : {}),
+        };
         break;
       }
     }
   } catch (e) {
     log(`slug: no se pudo comprobar (${e instanceof Error ? e.message : String(e)})`);
+  }
+  // Una ficha de glosario no es dueña de la consulta: es la definición corta del
+  // mismo término. Bloquear por ella impedía crear «libro mayor» en Venezuela
+  // tres días seguidos. Se crea el artículo y se enlaza la ficha desde el texto.
+  if (ocupado && ocupado.tipo === 'glosario') {
+    fichaGlosario = { url: ocupado.link, ...(ocupado.titulo ? { titulo: ocupado.titulo } : {}) };
+    log(`ficha de glosario: ${ocupado.link} — no bloquea; se enlazará en el artículo`);
+    ocupado = null;
   }
   if (ocupado) {
     log('');
@@ -2714,6 +2737,7 @@ const draftReq = {
   alert: alerta,
   briefMarkdown: briefMd,
   ...(controlesParaPrompt ? { controles: controlesParaPrompt } : {}),
+  ...(fichaGlosario ? { fichaGlosario } : {}),
   ...(market.terminologia ? { terminologia: market.terminologia } : {}),
   ...(enlacesProductos.length > 0 ? { enlacesProductos } : {}),
   // El esqueleto del brief es el contrato de estructura del artículo.
