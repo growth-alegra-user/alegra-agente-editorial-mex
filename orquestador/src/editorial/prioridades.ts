@@ -16,7 +16,25 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export type Validacion = { estado: 'pendiente' | 'validada' | 'parcial'; motivo: string };
+export type HechoValidado = {
+  /** Qué dice la norma, en una línea. */
+  dato: string;
+  /** Artículo, fracción o disposición donde está. */
+  articulo?: string;
+  /** Cita literal, cuando se tiene. */
+  cita?: string;
+};
+
+export type Validacion = {
+  estado: 'pendiente' | 'validada' | 'parcial';
+  motivo: string;
+  /** Ficha humana donde está la lectura completa del ejemplar. */
+  archivo?: string;
+  /** Lo que la norma sí dice, con su artículo. Es lo único afirmable. */
+  hechos?: HechoValidado[];
+  /** Lo que se le atribuye y no está en el texto. */
+  noDice?: string[];
+};
 
 export type FuentePrioridad = { tipo: string; nombre: string; url: string | null };
 
@@ -117,6 +135,10 @@ export function bloquePrioridades(p: Prioridad, marketId: string): string {
     if (n.vigenciaDeclarada) lineas.push(`Vigencia declarada: ${n.vigenciaDeclarada}`);
   }
   if (p.incorporar?.length) lineas.push(`Debe incorporar: ${p.incorporar.join('; ')}.`);
+  if ((p.fuentes ?? []).length > 0) {
+    lineas.push('Fuentes para enlazar en el artículo:');
+    for (const f of p.fuentes ?? []) lineas.push(`- ${f.nombre}${f.url ? ` — ${f.url}` : ' (sin enlace)'} · ${f.tipo}`);
+  }
 
   if (v.estado !== 'validada') {
     lineas.push(
@@ -126,6 +148,17 @@ export function bloquePrioridades(p: Prioridad, marketId: string): string {
       'ni plazos, ni el detalle de cada medio como obligación. Escribe el marco general, explica qué debe',
       'verificar la pyme y deja el dato exacto señalado como pendiente de confirmación.',
     );
+  } else {
+    lineas.push(
+      '',
+      `FUENTE LEÍDA Y VALIDADA: ${v.motivo}`,
+      'Puedes afirmar SOLO estos hechos, y cada uno con el artículo que se indica:',
+      ...(v.hechos ?? []).map((h) => `- ${h.dato}${h.articulo ? ` (${h.articulo})` : ''}${h.cita ? ` — «${h.cita}»` : ''}`),
+    );
+    if ((v.noDice ?? []).length > 0) {
+      lineas.push('', 'NO se le atribuye a esta norma (aunque circule en resúmenes de terceros):', ...(v.noDice ?? []).map((n) => `- ${n}`));
+    }
+    lineas.push('', 'Si un dato no está en la lista de hechos, no lo escribas como obligación ni como plazo.');
   }
   if (p.noCrear) {
     lineas.push(
