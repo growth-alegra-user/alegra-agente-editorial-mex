@@ -202,3 +202,24 @@ export function prioridadesAlAviso(prioridades: Prioridad[]): string[] {
     return `· ${p.semaforo.toUpperCase()} ${p.accion === 'intervenir' ? 'intervenir' : p.accion} — ${p.tema}: ${p.url ?? 'sin URL'}${estado}`;
   });
 }
+
+/**
+ * La prioridad que manda en la corrida: la intervención más urgente que no se
+ * haya trabajado todavía.
+ *
+ * El radar de Codex decide **qué** tocar; el orden lo fija el semáforo, no el CTR.
+ * Una prioridad «mantener» o «crear» no fuerza una intervención, y una consulta
+ * ya trabajada no se repite (si no, la misma URL se reescribiría todos los días).
+ */
+export function prioridadQueManda(
+  prioridades: Prioridad[],
+  yaTrabajada: (consulta: string) => boolean,
+): Prioridad | null {
+  const orden: Record<Prioridad['semaforo'], number> = { rojo: 0, amarillo: 1, verde: 2 };
+  return (
+    [...prioridades]
+      .filter((p) => p.accion === 'intervenir' && Boolean(p.url))
+      .filter((p) => !p.consultas.some(yaTrabajada))
+      .sort((a, b) => orden[a.semaforo] - orden[b.semaforo])[0] ?? null
+  );
+}

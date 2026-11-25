@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cargarPrioridades } from '../src/editorial/prioridades.ts';
+import { cargarPrioridades, prioridadQueManda, type Prioridad } from '../src/editorial/prioridades.ts';
 import { validarPrioridades } from '../src/editorial/validar-prioridades.ts';
 
 const PREFIJO = 'https://blog.alegra.com/venezuela/';
@@ -123,4 +123,21 @@ test('una URL de otro mercado o una consulta de una palabra se rechazan', () => 
 
 test('las prioridades reales de Venezuela y el radar vacío pasan la aduana', () => {
   assert.deepEqual(validarPrioridades(cargarPrioridades('config/editorial', 've'), PREFIJO), []);
+});
+
+test('el radar manda: gana el rojo, se ignoran mantener y crear, y no se repite', () => {
+  const items = ([
+    { ...delRadarNuevo, id: 've-verde', semaforo: 'verde' as const, accion: 'intervenir' as const, url: `${PREFIJO}a/`, consultas: ['consulta verde larga'] },
+    { ...delRadarNuevo, id: 've-rojo', semaforo: 'rojo' as const, accion: 'intervenir' as const, url: `${PREFIJO}b/`, consultas: ['consulta roja larga'] },
+    { ...delRadarNuevo, id: 've-amarillo', semaforo: 'amarillo' as const, accion: 'intervenir' as const, url: `${PREFIJO}c/`, consultas: ['consulta amarilla larga'] },
+    { ...delRadarNuevo, id: 've-mantener', semaforo: 'rojo' as const, accion: 'mantener' as const, url: `${PREFIJO}d/`, consultas: ['consulta mantener'] },
+    { ...delRadarNuevo, id: 've-crear', semaforo: 'rojo' as const, accion: 'crear' as const, consultas: ['consulta crear larga'], url: undefined },
+  ] as unknown) as Prioridad[];
+  const eleccion = prioridadQueManda(items, () => false);
+  assert.equal(eleccion?.id, 've-rojo', 'el rojo de intervención manda');
+
+  const sinElRojo = prioridadQueManda(items, (c) => c === 'consulta roja larga');
+  assert.equal(sinElRojo?.id, 've-amarillo', 'si el rojo ya se trabajó, pasa el amarillo');
+
+  assert.equal(prioridadQueManda(items, () => true), null, 'con todo trabajado no fuerza nada');
 });
