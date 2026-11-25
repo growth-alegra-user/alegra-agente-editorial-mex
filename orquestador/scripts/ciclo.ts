@@ -59,7 +59,7 @@ import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
 import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
-import { bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
+import { bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadQueManda, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
@@ -2149,6 +2149,64 @@ if (decision.estado === 'CREATE_CANDIDATE') {
   }
 }
 
+// ── 2.b-sexies EL RADAR MANDA CUANDO TOCA INTERVENIR ────────────────────────
+/**
+ * El radar de Codex es la fuente de verdad sobre qué cambió en la norma. Si
+ * señala una intervención, la corrida trabaja esa URL:
+ *  - por delante de la consulta ganadora de Search Console;
+ *  - aunque la página esté en maduración: la razón no es el CTR, es que cambió
+ *    la norma y lo publicado dejó de ser exacto;
+ *  - una sola vez: si la consulta ya se trabajó, no se repite.
+ *
+ * No se salta nada más. El artículo sigue pasando puertas, controles, fuente y
+ * postflight, y mientras la prioridad siga «pendiente» no puede afirmar fechas
+ * ni plazos.
+ */
+let decisionDelRadar = false;
+if (!offline) {
+  const yaTrabajada = (consulta: string): boolean => {
+    const id = jobId(marketId, 'intervencion', consulta);
+    return yaHechas.has(id) || agotadas.has(id);
+  };
+  const candidata = prioridadQueManda(prioridadesMercado, yaTrabajada);
+
+  if (candidata?.url) {
+    const consulta = candidata.consultas[0] ?? candidata.tema;
+    const norma = candidata.novedad?.providencia ?? 'la norma vigente';
+    decision = {
+      estado: 'UPDATE_CANDIDATE',
+      url: candidata.url,
+      motivo: `prioridad del radar (${candidata.semaforo}): ${candidata.novedad?.materia ?? candidata.tema}`,
+      hipotesis: {
+        problema: candidata.coberturaActual ?? `la pieza no incorpora ${norma}`,
+        consulta,
+        cambioMinimo: `reescribir la pieza con ${norma}: ${(candidata.incorporar ?? []).join('; ')}`,
+        porQue: 'el radar detectó un cambio normativo; no es una caída de CTR',
+        noTocar: ['URL y slug de la entrada'],
+        kpi: 'la pieza cubre la norma vigente y no afirma nada sin fuente',
+        revisionDias: 45,
+      },
+    } as typeof decision;
+    elegida = {
+      ...elegida,
+      c: {
+        query: consulta,
+        impressions: elegida?.c.impressions ?? 0,
+        clicks: elegida?.c.clicks ?? 0,
+        ctr: elegida?.c.ctr ?? 0,
+        position: elegida?.c.position ?? 0,
+      },
+      best: candidata.url,
+      decision: 'INTERVENCION',
+      motivo: `prioridad del radar: ${candidata.tema}`,
+    } as unknown as NonNullable<typeof elegida>;
+    decisionDelRadar = true;
+    log('');
+    log(`RADAR ${candidata.semaforo.toUpperCase()}: ${candidata.tema} → ${candidata.url}`);
+    log(`  se trabaja aunque venga de otra consulta o esté en maduración: cambió la norma`);
+  }
+}
+
 let efecto = efectoDe(decision);
 // Una prioridad editorial entra al prompt solo cuando el tema de la corrida es el
 // suyo. Así el redactor sabe qué cubrir y qué no puede afirmar mientras la fuente
@@ -2269,7 +2327,7 @@ async function planBCreacion(): Promise<{
  * pagina pequena se queda fuera del corte y la etapa 1 concluiria «demanda
  * nula» sobre un dato que no llego.
  */
-if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline) {
+if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline && !decisionDelRadar) {
   try {
     const dirigida = new URL(decision.url).pathname.replace(/\/+$/, '');
     const slugVivo = dirigida.split('/').filter(Boolean).pop() ?? '';
