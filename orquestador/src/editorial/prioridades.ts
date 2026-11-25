@@ -77,15 +77,40 @@ const VACIAS = new Set([
   'con','por','los','las','del','que','sus','una','uno','sin','segun','cada','sistema','nuevas','nuevos','general',
 ]);
 
-export function cargarPrioridades(dir: string, marketId: string): Prioridad[] {
-  const ruta = join(dir, 'prioridades', `${marketId}.json`);
-  if (!existsSync(ruta)) return [];
+/**
+ * El radar de Codex escribe aquí. Vive aparte del archivo curado para que no
+ * pueda sobrescribir un hecho validado con un titular: el curado siempre gana.
+ * Ver docs/PRIORIDADES-RADAR.md.
+ */
+const archivoRadar = (dir: string, marketId: string): string => join(dir, 'prioridades', `${marketId}.radar.json`);
+
+const leerArchivo = (ruta: string): Prioridad[] | null => {
+  if (!existsSync(ruta)) return null;
   try {
     const crudo = JSON.parse(readFileSync(ruta, 'utf8')) as { items?: Prioridad[] };
     return (crudo.items ?? []).filter((p) => p?.id && p?.tema && p?.validacion?.estado);
   } catch {
-    return [];
+    return null;
   }
+};
+
+/**
+ * Lee las prioridades del mercado: primero las curadas (validadas contra el
+ * ejemplar de la Gaceta), después las del radar.
+ *
+ * Regla de precedencia: **el tema curado gana**. Si el radar propone un tema que
+ * ya está trabajado a mano, se descarta el del radar completo — incluida su
+ * validación — para que una corrida automática no degrade un hecho verificado.
+ */
+export function cargarPrioridades(dir: string, marketId: string): Prioridad[] {
+  const curadas = leerArchivo(join(dir, 'prioridades', `${marketId}.json`)) ?? [];
+  const radar = leerArchivo(archivoRadar(dir, marketId)) ?? [];
+  if (radar.length === 0) return curadas;
+
+  const clave = (p: Prioridad): string => norm(p.tema);
+  const yaCurados = new Set(curadas.map(clave));
+  const delRadar = radar.filter((p) => !yaCurados.has(clave(p)));
+  return [...curadas, ...delRadar];
 }
 
 /**
