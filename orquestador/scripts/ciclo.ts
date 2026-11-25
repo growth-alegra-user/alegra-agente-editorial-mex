@@ -347,6 +347,8 @@ type C = { query: string; impressions: number; clicks: number; ctr: number; posi
 // mano solo se producía en la corrida manual.
 const COLA_TEMAS = join(ROOT, 'data', 'entrada', 'temas', `${marketId}.json`);
 const COLA_TEMAS_CONFIG = join(ROOT, 'config', 'temas', `${marketId}.json`);
+/** Temas ya intentados y descartados, con fecha. Evita proponerlos cada día. */
+const TEMAS_DESCARTADOS = join(ROOT, 'data', 'entrada', 'temas', `${marketId}.descartados.json`);
 const leerLista = (ruta: string): string[] => {
   try {
     const j = JSON.parse(readFileSync(ruta, 'utf8')) as unknown;
@@ -358,12 +360,41 @@ const leerLista = (ruta: string): string[] => {
 const leerColaTemas = (): string[] => {
   const vistos = new Set<string>();
   return [...leerLista(COLA_TEMAS_CONFIG), ...leerLista(COLA_TEMAS)].filter((t) => {
-    const k = t.trim().toLowerCase();
-    if (vistos.has(k)) return false;
-    vistos.add(k);
-    return true;
-  });
-};
+      const k = t.trim().toLowerCase();
+      if (vistos.has(k)) return false;
+      vistos.add(k);
+      // Un tema que ya se intentó y se descartó no vuelve cada mañana. Caso real:
+      // «libro mayor» en Venezuela se propuso cinco días seguidos porque la URL ya
+      // existía y la corrida se cortaba antes de crear un job.
+      if (temaDescartado(k)) return false;
+      return true;
+    });
+  };
+  /** Temas descartados con fecha: no se reintentan en 90 días. */
+  const temaDescartado = (consulta: string): boolean => {
+    try {
+      if (!existsSync(TEMAS_DESCARTADOS)) return false;
+      const mapa = JSON.parse(readFileSync(TEMAS_DESCARTADOS, 'utf8')) as Record<string, string>;
+      const cuando = mapa[consulta.trim().toLowerCase()];
+      if (!cuando) return false;
+      return Date.now() - new Date(cuando).getTime() < 90 * 86_400_000;
+    } catch {
+      return false;
+    }
+  };
+  const marcarTemaDescartado = (consulta: string, motivo: string): void => {
+    try {
+      mkdirSync(join(ROOT, 'data', 'entrada', 'temas'), { recursive: true });
+      const mapa = existsSync(TEMAS_DESCARTADOS)
+        ? (JSON.parse(readFileSync(TEMAS_DESCARTADOS, 'utf8')) as Record<string, string>)
+        : {};
+      mapa[consulta.trim().toLowerCase()] = new Date().toISOString();
+      writeFileSync(TEMAS_DESCARTADOS, JSON.stringify(mapa, null, 1), 'utf8');
+      log(`  tema descartado 90 días: «${consulta}» — ${motivo}`);
+    } catch {
+      /* si no se puede escribir, se reintenta mañana */
+    }
+  };
 const quitarDeColaTemas = (consumido: string): void => {
   // Solo se toca la cola de runtime: la de config se resuelve por `consultaResuelta`.
   const cola = leerLista(COLA_TEMAS);
@@ -1574,7 +1605,10 @@ const perfiles = resolverCanibalizacion(marcarCanibalizacion(
     // etapa 1. Antes se construía con 28 y la misma página podía ser «sana» para
     // el selector e «intervenir» para la cola en la misma corrida.
     actual: pagina90.rows
-      .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
+      // Las fichas del glosario no son artículo: no se intervienen. Antes la
+      // corrida proponía trabajar /venezuela/glosario/desglose (10 clics/mes) y
+      // dejaba sin tocar las páginas grandes.
+      .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0 && !/\/glosario\//i.test(String(r.page ?? '')))
       .map((r) => ({ page: r.page as string, query: r.query as string, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })),
     previa: paginaPrevia90.rows
       .filter((r) => (r.page ?? '').length > 0 && (r.query ?? '').length > 0)
@@ -1865,6 +1899,17 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
         revisionDias: 90,
       },
     };
+  } else {
+    // Sin volumen de Ahrefs no hay carril de creación. En Panamá el volumen está
+    // apagado en la configuración y en Venezuela Ahrefs no reporta esas consultas:
+    // los dos mercados se quedaban sin producir aunque Search Console mostrara
+    // consultas con cientos de impresiones y ninguna URL nuestra en el top 15.
+    const planB = await planBCreacion();
+    if (planB) {
+      decision = planB.decision;
+      elegida = planB.elegida;
+      log(`hueco por Search Console: ${planB.detalle}`);
+    }
   }
 }
 
@@ -2040,6 +2085,7 @@ if (decision.estado === 'CREATE_CANDIDATE' && wpCfg && !offline) {
     log(`No se redacta una pieza nueva para «${elegida.c.query}»: la URL ya existe. Tokens: 0.`);
     // El tema no se reintenta mañana: consumirlo aquí evita repetir la consulta.
     quitarDeColaTemas(elegida.c.query);
+    marcarTemaDescartado(elegida.c.query, `slug ocupado por ${ocupado.link}`);
     if (!flag('dry-run')) {
       await avisar(
         [
@@ -2079,6 +2125,7 @@ if (decision.estado === 'CREATE_CANDIDATE') {
     log(`No se crea una URL nueva: la que existe se interviene → ${p.url ?? 'sin URL'}`);
     log(`Validación de la fuente: ${p.validacion.estado}. Tokens: 0.`);
     quitarDeColaTemas(elegida.c.query);
+    marcarTemaDescartado(elegida.c.query, 'prioridad editorial: la URL existe y se interviene');
     if (!flag('dry-run')) {
       await avisar(
         [
@@ -2102,7 +2149,7 @@ if (decision.estado === 'CREATE_CANDIDATE') {
   }
 }
 
-const efecto = efectoDe(decision);
+let efecto = efectoDe(decision);
 // Una prioridad editorial entra al prompt solo cuando el tema de la corrida es el
 // suyo. Así el redactor sabe qué cubrir y qué no puede afirmar mientras la fuente
 // siga pendiente, sin arrastrar el encargo a artículos que no tienen que ver.
@@ -2135,6 +2182,82 @@ if (efecto.hipotesis) {
 }
 log(`acción: ${efecto.accion}`);
 log(`tokens estimados: ${efecto.tokensEstimados}`);
+
+// ── 2.b-quinquies PLAN B: CREAR POR HUECO DE SEARCH CONSOLE ─────────────────
+/**
+ * Cuando la única URL candidata no pasa la etapa 1, la corrida terminaba. Con la
+ * maduración de 45 días y el carril de creación atado al volumen de Ahrefs —que
+ * en Panamá está apagado y en Venezuela no reporta—, un mercado podía pasar
+ * semanas sin hacer nada mientras el propio aviso listaba huecos como «consultar
+ * rfc» con 790 impresiones y ninguna URL nuestra en el top 15.
+ *
+ * Este plan B solo dispara cuando la intervención se cayó, exige impresiones
+ * reales en Search Console y comprueba el slug antes de comprometer la corrida:
+ * si el hueco ya tiene dueño, no se crea nada.
+ */
+async function planBCreacion(): Promise<{
+  decision: typeof decision;
+  elegida: NonNullable<typeof elegida>;
+  detalle: string;
+} | null> {
+  if (!wpCfg || offline) return null;
+  const huecos = huecosDeContenido((gsc?.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 15, top: 6 });
+  for (const h of huecos) {
+    const consulta = h.consulta.trim();
+    if (!consulta || temaExcluido(consulta)) continue;
+    if (prioridadParaTema(prioridadesMercado, [consulta])) continue;
+    const base = consulta
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const variantes = [base, `que-es-${base}`, `como-${base}`, `guia-de-${base}`, `precio-de-${base}`];
+    let ocupado: string | null = null;
+    for (const v of variantes) {
+      if (!v) continue;
+      const existente = await buscarEntradaPorSlug(wpCfg, v, market.wpPostTypes);
+      if (existente?.link) {
+        ocupado = existente.link;
+        break;
+      }
+    }
+    if (ocupado) {
+      log(`  hueco «${consulta}» descartado: ya tiene URL (${ocupado})`);
+      continue;
+    }
+    return {
+      decision: {
+        estado: 'CREATE_CANDIDATE',
+        motivo: `hueco de demanda: «${consulta}» con ${Math.round(h.impresiones).toLocaleString('es-MX')} impresiones y mejor posición ${h.mejorPosicion.toFixed(1)}, sin URL propia`,
+        hipotesis: {
+          problema: `ninguna pieza responde a «${consulta}»: la mejor posición es ${h.mejorPosicion.toFixed(1)} y no estamos en el top 15`,
+          consulta,
+          cambioMinimo: `crear un artículo que responda a «${consulta}» con la keyword en título, H1 y primer párrafo`,
+          porQue: `${Math.round(h.impresiones).toLocaleString('es-MX')} impresiones en Search Console sin respuesta propia`,
+          noTocar: ['URL de las entradas existentes'],
+          kpi: 'impresiones y clics de la URL nueva a 90 días',
+          revisionDias: 90,
+        },
+      } as typeof decision,
+      elegida: {
+        ...(elegida ?? ({} as NonNullable<typeof elegida>)),
+        c: {
+          query: consulta,
+          impressions: Math.round(h.impresiones),
+          clicks: elegida?.c.clicks ?? 0,
+          ctr: elegida?.c.ctr ?? 0,
+          position: h.mejorPosicion,
+        },
+        best: undefined,
+        decision: 'CREAR_CON_ACTIVO',
+        motivo: `hueco de demanda: ${Math.round(h.impresiones).toLocaleString('es-MX')} impresiones sin URL propia`,
+      } as unknown as NonNullable<typeof elegida>,
+      detalle: `crear «${consulta}» (${Math.round(h.impresiones).toLocaleString('es-MX')} impresiones, mejor posición ${h.mejorPosicion.toFixed(1)}, sin URL propia)`,
+    };
+  }
+  return null;
+};
 
 // ── 2.c ETAPA 1 COMO FILTRO DE GASTO ────────────────────────────────────────
 /**
@@ -2185,21 +2308,33 @@ if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline)
 
       if (v1.decision === 'MANTENER' || v1.decision === 'DESCARTAR') {
         log('');
-        log('Sin generación: la etapa 1 no ve razón editorial para intervenir en esta URL. Cero tokens.');
-        if (!flag('dry-run'))
-          await avisar(
-            [
-              `⏸️ ${marketId.toUpperCase()} · ${v1.decision}`,
-              '',
-              decision.url,
-              `Consulta: «${elegida.c.query}»`,
-              ...v1.motivos.slice(0, 3).map((m) => `· ${m}`),
-              '',
-              'El selector la había marcado como candidata; la etapa 1 la descarta antes de gastar. Tokens: 0.',
-            ].join(String.fromCharCode(10)),
-          );
-        saveState(STATE_PATH, state);
-        process.exit(0);
+        log('Sin generación para esta URL: la etapa 1 no ve razón editorial para intervenir. Cero tokens.');
+        // Plan B: si la intervención se cae, se busca un hueco de demanda real
+        // antes de cerrar el día con las manos vacías.
+        const planB = await planBCreacion();
+        if (planB) {
+          decision = planB.decision;
+          elegida = planB.elegida as NonNullable<typeof elegida>;
+          efecto = efectoDe(decision);
+          log(`plan B: ${planB.detalle}`);
+          log(`  decisión: ${efecto.estado} · ${efecto.motivo}`);
+        } else {
+          if (!flag('dry-run'))
+            await avisar(
+              [
+                `⏸️ ${marketId.toUpperCase()} · ${v1.decision}`,
+                '',
+                decision.url,
+                `Consulta: «${elegida.c.query}»`,
+                ...v1.motivos.slice(0, 3).map((m) => `· ${m}`),
+                '',
+                'El selector la había marcado como candidata; la etapa 1 la descarta antes de gastar. Tokens: 0.',
+                'No había hueco de demanda con la fuerza suficiente para crear contenido nuevo.',
+              ].join(String.fromCharCode(10)),
+            );
+          saveState(STATE_PATH, state);
+          process.exit(0);
+        }
       }
     }
   } catch (e) {
