@@ -1,0 +1,71 @@
+# Radar editorial IE (México, Venezuela, Panamá) — reloj en la nube.
+#
+# Por qué GitHub y no una automatización de Codex: las tareas programadas de
+# Codex corren en la máquina de la usuaria y necesitan la app abierta. Esto corre
+# aunque el equipo esté apagado. Codex piensa; GitHub es solo el reloj.
+#
+# 10:30 UTC = 04:30 en Ciudad de México (UTC-6, sin horario de verano).
+# Dos horas antes de las corridas del agente (12:15 / 12:45 / 13:15 UTC), para que
+# el ciclo de esa misma mañana ya lea las prioridades nuevas.
+name: Radar editorial IE
+
+on:
+  schedule:
+    - cron: "30 10 * * *"
+  workflow_dispatch: # permite probarlo a mano desde la pestaña Actions
+
+concurrency:
+  group: radar-editorial
+  cancel-in-progress: false
+
+permissions:
+  contents: write # el flujo devuelve el archivo de prioridades al repo
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Radar con Codex
+        uses: openai/codex-action@v1
+        with:
+          # Obligatorio: una suscripción de ChatGPT/Codex NO cubre las corridas de
+          # CI. Hace falta una clave de API de OpenAI en los secretos del repo.
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/radar-editorial-prompt.md
+          permission-profile: radar-editorial
+          codex-home: ./.codex-ci
+          output-file: .codex-ci/ultima-corrida.md
+
+      # La aduana. Si el radar escribió un archivo inválido, el trabajo falla aquí
+      # y el commit de abajo no se ejecuta: nada inválido llega a main.
+      - name: Validar prioridades
+        working-directory: orquestador
+        run: |
+          fallo=0
+          for m in mx ve pa; do
+            node scripts/validar-prioridades.ts --market="$m" || fallo=1
+          done
+          exit $fallo
+
+      - name: Publicar el informe de la corrida
+        if: always()
+        run: cat .codex-ci/ultima-corrida.md 2>/dev/null || echo "(sin informe)"
+
+      - name: Devolver las prioridades al repositorio
+        run: |
+          git config user.name "radar-ie"
+          git config user.email "radar-ie@users.noreply.github.com"
+          git add orquestador/config/editorial/prioridades
+          if git diff --cached --quiet; then
+            echo "Sin cambios en las prioridades."
+          else
+            git commit -m "Radar editorial IE $(date -u +%F)"
+            git push
+          fi
