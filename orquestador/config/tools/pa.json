@@ -1,0 +1,20 @@
+[
+  {
+    "id": "recursos-digitales-pa",
+    "name": "Recursos digitales de Alegra Panamá",
+    "url": "https://blog.alegra.com/panama/recursos-digitales/",
+    "what": "Hub de descargables de Panamá: checklists y plantillas de facturación, cierre contable y gestión. Es la página donde viven los lead magnets embebidos.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": ["recursos", "descargables", "plantillas", "checklist"]
+  },
+  {
+    "id": "calculadora-itbms",
+    "name": "Calculadora de ITBMS Panamá",
+    "url": "https://blog.alegra.com/panama/recursos-digitales/",
+    "what": "Calcula el ITBMS cobrado y pagado, estima el saldo a pagar o el crédito, y trae plantilla mensual de ventas y compras. Existe como formulario de HubSpot (7d8e73f9) con leads registrados, pero sin landing propia: se sirve desde el hub de recursos.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": ["itbms", "impuestos", "iva", "calculo", "declaracion"]
+  }
+]

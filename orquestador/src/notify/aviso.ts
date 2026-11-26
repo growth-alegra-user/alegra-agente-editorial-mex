@@ -53,6 +53,8 @@ export type DatosTrabajo = {
   porque: Porque;
   calidad: Calidad;
   fuentes: string[];
+  /** Lead magnet que el brief propone construir (no se promete en el artículo). */
+  herramientaPropuesta?: string;
   /** Consumo de proveedores de pago en esta corrida (Ahrefs), si hubo. */
   datos?: string | null;
   rankMath: { escrito: boolean; titulo: string; descripcion: string; keyword: string };
@@ -186,6 +188,9 @@ export function avisoTrabajo(d: DatosTrabajo): string {
   }
   if (d.porque.motivo) porque.push(`· Motivo: ${d.porque.motivo}`);
   if (porque.length > 0) lineas.push('', 'Por qué este artículo y no otro:', ...porque);
+  if (d.herramientaPropuesta) {
+    lineas.push('', 'Lead magnet propuesto:', d.herramientaPropuesta, '(no se menciona en el artículo hasta que exista)');
+  }
 
   const c = d.calidad;
   const qa = [`${c.criticos.pasan}/${c.criticos.total} críticos`, `${c.importantes.pasan}/${c.importantes.total} importantes`];

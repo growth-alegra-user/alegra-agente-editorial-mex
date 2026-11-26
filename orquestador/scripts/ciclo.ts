@@ -60,6 +60,7 @@ import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
 import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
 import { avisosDescarte, bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadQueManda, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
+import { guardarPropuesta, lineaPropuesta, type PropuestaLeadMagnet } from '../src/editorial/lead-magnets.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
@@ -2890,6 +2891,29 @@ sep('6. Artículo HTML');
 // alerta para construirla en Claude.
 const herramienta = pickTool(catalogo, [elegida.c.query, ...(elegida.c.query.split(' '))]);
 
+// El brief ya propone un «activo diferencial». Hasta hoy se descartaba: aquí se
+// guarda como backlog para construirlo, y sale en el aviso. No se escribe en el
+// artículo mientras no exista en config/tools (regla del redactor).
+let propuestaLead: string | null = null;
+if (!herramienta && briefObj?.leadMagnet) {
+  const texto = briefObj.leadMagnet.trim();
+  const tipo = /calculador|simulador/i.test(texto)
+    ? 'calculadora'
+    : /plantilla|excel|word/i.test(texto)
+      ? 'plantilla'
+      : /checklist|lista/i.test(texto)
+        ? 'checklist'
+        : 'guia';
+  const { guardada, repetida } = guardarPropuesta(ROOT, marketId, {
+    nombre: texto.slice(0, 80),
+    tipo,
+    resuelve: texto,
+    consulta: elegida.c.query,
+  });
+  propuestaLead = lineaPropuesta(guardada);
+  log(`  lead magnet propuesto: ${guardada.nombre}${repetida ? ` (pedido ${guardada.veces} veces)` : ''}`);
+}
+
 // ── Comparativas: fichas de producto con URL real ───────────────────────────
 // El gate de COMPARISON exige enlaces a las páginas de los productos comparados.
 // El modelo tiene prohibido inventar URLs externas, así que no puede cumplirlo
@@ -4077,6 +4101,7 @@ const categorias = categoriaPara(marketId, elegida.c.query);
 
 await avisar(
   avisoTrabajo({
+    ...(propuestaLead ? { herramientaPropuesta: propuestaLead } : {}),
     mercado: marketId,
     resultado: resultadoPublicacion,
     esNuevo: kind === 'nuevo',
