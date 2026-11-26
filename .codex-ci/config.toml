@@ -3,8 +3,8 @@
 # radar fallaría en cada llamada (parece «el robot no hace nada»).
 
 [profiles.radar-editorial]
-model = "gpt-5.1-codex"
-model_reasoning_effort = "medium"
+# Sin modelo fijo: usa el que traiga la acción. Un alias inventado aquí hace
+# fallar la corrida con un error que parece de permisos.
 sandbox_mode = "workspace-write"
 approval_policy = "never"
 
