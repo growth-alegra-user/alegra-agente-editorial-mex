@@ -116,3 +116,35 @@ test('cada secundaria se exige en la sección que asignó el brief', () => {
   });
   assert.match(sin.bloqueantes.join(' '), /falta la sección/);
 });
+
+test('una pieza nueva tiene que responder a la consulta que la justificó', () => {
+  const html =
+    '<h1>Factura electrónica en Panamá: cómo validar el RUC</h1>' +
+    '<p>Validar una factura electrónica en Panamá exige cotejar el RUC del emisor y el CUFE en el SFEP, y revisar el flujo completo antes de emitir.</p>';
+  const base = {
+    html,
+    h1: 'Factura electrónica en Panamá: cómo validar el RUC',
+    metaTitulo: 'Factura electrónica en Panamá: cómo validar el RUC',
+    keyword: 'factura electrónica en Panamá',
+  };
+
+  const sinObjetivo = evaluarPuertas({ ...base });
+  assert.equal(
+    sinObjetivo.bloqueantes.some((b) => b.includes('no responde a la consulta')),
+    false,
+    'sin consulta objetivo no se aplica',
+  );
+
+  const conObjetivo = evaluarPuertas({ ...base, consultaObjetivo: 'consultar rfc' });
+  assert.ok(
+    conObjetivo.bloqueantes.some((b) => b.includes('no responde a la consulta que lo justificó')),
+    `bloqueantes: ${conObjetivo.bloqueantes.join(' | ')}`,
+  );
+
+  const coherente = evaluarPuertas({ ...base, consultaObjetivo: 'factura electronica panamá' });
+  assert.equal(
+    coherente.bloqueantes.some((b) => b.includes('no responde a la consulta')),
+    false,
+    'si el H1 responde a la consulta, no bloquea',
+  );
+});

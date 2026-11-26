@@ -20,6 +20,13 @@ export type EntradaPuertas = {
   /** Meta descripción de Rank Math. Si viene, también se revisa la ortografía. */
   metaDescripcion?: string;
   keyword: string;
+  /**
+   * Consulta que justificó crear la pieza. Si viene, el H1 tiene que responder a
+   * ELLA y no a otra cosa. Caso real: se creó «consultar rfc» en Panamá y salió
+   * un artículo de facturación electrónica, que además competía con una URL
+   * existente del mismo tema.
+   */
+  consultaObjetivo?: string;
   secundarias?: string[];
   /**
    * Asignación del brief: qué secundaria se resuelve en qué sección. Si viene,
@@ -151,6 +158,13 @@ export function evaluarPuertas(o: EntradaPuertas): SalidaPuertas {
   const enCuerpo = revisarTildes(o.html, 'cuerpo');
   if (enCuerpo.length > 0) {
     avisos.push(`${enCuerpo.length} palabra(s) del cuerpo sin tilde o con sigla en minúscula: ${describirAvisos(enCuerpo)}`);
+  }
+
+  // 3.c La pieza nueva responde a la consulta que la justificó.
+  if (o.consultaObjetivo && o.consultaObjetivo.trim().length > 3 && !cubreConcepto(o.h1, o.consultaObjetivo)) {
+    bloqueantes.push(
+      `el artículo no responde a la consulta que lo justificó («${o.consultaObjetivo}»): el H1 habla de otra cosa`,
+    );
   }
 
   // 4. Respuesta directa en el primer párrafo: entre 25 y 90 palabras y nombrar
