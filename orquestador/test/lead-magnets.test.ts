@@ -43,3 +43,13 @@ test('los catálogos de herramientas de Panamá y Venezuela existen y traen su h
     assert.ok(cat.every((t) => t.url.startsWith('https://blog.alegra.com/')), `${mercado}: URL fuera del blog`);
   }
 });
+
+test('el catálogo de México cubre las herramientas del hub', () => {
+  const cat = JSON.parse(readFileSync('config/tools/mx.json', 'utf8')) as Array<{ id: string; fitFor: string[] }>;
+  assert.ok(cat.length >= 10, `esperaba las 11 del hub, hay ${cat.length}`);
+  assert.ok(cat.every((t) => t.fitFor.length >= 3), 'cada herramienta necesita con qué emparejarse');
+  const ids = cat.map((t) => t.id);
+  for (const id of ['verifica-rfc', 'calculadora-isr', 'calculadora-iva', 'verificador-cfdi40', 'calculadora-ptu']) {
+    assert.ok(ids.includes(id), `falta ${id}`);
+  }
+});
