@@ -77,6 +77,8 @@ export type OpcionesEvaluacion = {
    * el ciclo; por defecto no, para no cambiar el comportamiento de los tests.
    */
   puertas?: boolean;
+  /** Consulta que justificó la pieza nueva (ver EntradaPuertas). */
+  consultaObjetivo?: string;
   /**
    * Dominios que cuentan como fuente oficial en este mercado (los del catálogo).
    * Sin esto la puerta usaba una lista fija que rechazaba los portales que el
@@ -231,6 +233,7 @@ export function evaluarArticulo(html: string, o: OpcionesEvaluacion): Evaluacion
           metaTitulo: o.contenido.title,
           ...(o.contenido.metaDescription ? { metaDescripcion: o.contenido.metaDescription } : {}),
           keyword: o.contenido.primaryKeyword,
+          ...(o.consultaObjetivo ? { consultaObjetivo: o.consultaObjetivo } : {}),
           secundarias: o.contenido.secondaryKeywords,
           ...(o.fuenteOficialOpcional ? { fuenteExternaOpcional: true } : {}),
           ...(o.outline && o.outline.some((x) => (x.keywords ?? []).length > 0)

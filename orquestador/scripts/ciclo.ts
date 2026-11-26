@@ -3434,6 +3434,8 @@ const reparacion = await repararHastaAprobar<Borrador>({
       reglas: reglasDraft,
       minimoSeo: MINIMO_SEO,
       senalesTipo: [elegida.c.query, b.content.primaryKeyword, b.content.slug],
+      // Solo en una pieza nueva: la consulta es la razón de existir de la URL.
+      ...(decision.estado === 'CREATE_CANDIDATE' ? { consultaObjetivo: elegida.c.query } : {}),
       ...(dominiosOficiales.length > 0 ? { dominiosOficiales } : {}),
       ...(research.sinCoberturaTematica ? { fuenteOficialOpcional: true } : {}),
       ...(restauracion ? { slugFijo: true } : {}),
