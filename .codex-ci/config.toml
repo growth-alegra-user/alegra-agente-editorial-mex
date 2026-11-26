@@ -1,0 +1,13 @@
+# Perfil de permisos para la corrida del radar en GitHub Actions.
+# Sin esto, `codex-action` corre en ":workspace": sin red y sin escritura, y el
+# radar fallaría en cada llamada (parece «el robot no hace nada»).
+
+[profiles.radar-editorial]
+model = "gpt-5.1-codex"
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+approval_policy = "never"
+
+[sandbox_workspace_write]
+network_access = true
+writable_roots = ["."]
