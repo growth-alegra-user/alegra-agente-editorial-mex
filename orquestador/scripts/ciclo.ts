@@ -59,7 +59,7 @@ import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
 import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
-import { bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadQueManda, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
+import { avisosDescarte, bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadQueManda, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
@@ -1691,7 +1691,12 @@ if (bloqueControlesMercado) {
 
 // Prioridades editoriales del mercado: encargos con fecha que la corrida debe ver
 // aunque Search Console no muestre demanda. Se registran siempre, se trabajen o no.
-const prioridadesMercado = cargarPrioridades(join(ROOT, 'config', 'editorial'), marketId);
+const prioridadesMercado = cargarPrioridades(
+  join(ROOT, 'config', 'editorial'),
+  marketId,
+  `https://${market.host}${market.basePath || ''}/`,
+);
+for (const a of avisosDescarte) log(`  ${a}`);
 for (const linea of prioridadesAlAviso(prioridadesMercado)) log(`prioridad ${linea}`);
 for (const p of perfiles) {
   const vols = p.consultas.map((c) => volumenes.get(c.query.toLowerCase()) ?? 0);
