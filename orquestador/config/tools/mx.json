@@ -3,27 +3,183 @@
     "id": "verifica-rfc",
     "name": "Verifica tu RFC con homoclave y diagnostica tu salud fiscal",
     "url": "https://blog.alegra.com/mexico/herramientas/verifica-tu-rfc-con-homoclave-y-salud-fiscal/",
-    "what": "Comprueba que tu RFC y homoclave coinciden con lo que tiene el SAT y detecta datos inconsistentes antes de generar la constancia.",
-    "verifiedAt": "2026-10-29",
+    "what": "Calcula el RFC con el algoritmo del SAT, verifica la homoclave y dice si la empresa está lista para facturar.",
+    "verifiedAt": "2026-11-26",
     "verifiedHttp": 200,
-    "fitFor": ["constancia", "rfc", "datos-fiscales"]
+    "fitFor": [
+      "rfc",
+      "homoclave",
+      "constancia",
+      "datos fiscales",
+      "facturar",
+      "sat"
+    ]
   },
   {
     "id": "lector-cfdi",
     "name": "Lector de CFDI + Kit de verificación SAT",
     "url": "https://blog.alegra.com/mexico/herramientas/lector-de-cfdi-kit-de-verificacion-sat/",
     "what": "Lee tus facturas y valida que los datos del emisor y receptor coincidan con la constancia y con el CFDI 4.0.",
-    "verifiedAt": "2026-10-29",
+    "verifiedAt": "2026-11-26",
     "verifiedHttp": 200,
-    "fitFor": ["facturacion", "cfdi", "constancia"]
+    "fitFor": [
+      "cfdi",
+      "facturacion",
+      "constancia",
+      "xml",
+      "deduccion"
+    ]
   },
   {
     "id": "verificador-cfdi40",
     "name": "Verificador de CFDI 4.0",
     "url": "https://blog.alegra.com/mexico/herramientas/verificador-de-cfdi-4-0-por-que-el-sat-rechaza-tus-facturas-y-como-evitarlo/",
-    "what": "Explica por qué el SAT rechaza facturas y permite comprobar los datos antes de timbrar.",
-    "verifiedAt": "2026-10-29",
+    "what": "Revisa los puntos críticos del comprobante y descarga la plantilla de usos del CFDI por régimen.",
+    "verifiedAt": "2026-11-26",
     "verifiedHttp": 200,
-    "fitFor": ["facturacion", "cfdi"]
+    "fitFor": [
+      "cfdi",
+      "cfdi 4.0",
+      "facturacion",
+      "sat",
+      "rechazo",
+      "timbrado"
+    ]
+  },
+  {
+    "id": "calculadora-isr",
+    "name": "Calculadora de ISR en México",
+    "url": "https://blog.alegra.com/mexico/herramientas/calculadora-de-isr-en-mexico/",
+    "what": "Estima el ISR a retener según régimen, periodo e ingreso bruto, con las tablas 2026.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "isr",
+      "retencion",
+      "sueldos",
+      "impuesto sobre la renta",
+      "tablas"
+    ]
+  },
+  {
+    "id": "calculadora-iva",
+    "name": "Calculadora de IVA México",
+    "url": "https://blog.alegra.com/mexico/herramientas/calculadora-de-iva-mexico/",
+    "what": "Calcula IVA con tasa general 16 %, frontera 8 %, tasa cero y exento, con desglose y tabla de tasas.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "iva",
+      "impuestos",
+      "facturacion",
+      "tasa",
+      "traslado",
+      "frontera"
+    ]
+  },
+  {
+    "id": "calculadora-ptu",
+    "name": "Calculadora de PTU – Reparto de Utilidades",
+    "url": "https://blog.alegra.com/mexico/herramientas/calculadora-de-ptu-reparto-de-utilidades/",
+    "what": "Calcula el reparto de utilidades y la parte que corresponde a cada trabajador.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "ptu",
+      "reparto de utilidades",
+      "trabajadores",
+      "utilidades"
+    ]
+  },
+  {
+    "id": "calculadora-reserva-fiscal",
+    "name": "Calculadora de reserva fiscal",
+    "url": "https://blog.alegra.com/mexico/herramientas/calculadora-de-reserva-fiscal/",
+    "what": "Sube los XML de tus CFDI y estima cuánto apartar al mes para IVA e ISR, sin conectarse al SAT.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "reserva fiscal",
+      "flujo de caja",
+      "iva",
+      "isr",
+      "apartar impuestos"
+    ]
+  },
+  {
+    "id": "calculadora-saldo-favor",
+    "name": "Calculadora de Saldo a Favor SAT — Declaración Anual",
+    "url": "https://blog.alegra.com/mexico/herramientas/calculadora-de-saldo-a-favor-sat-declaracion-anual/",
+    "what": "Calcula saldo a favor o a cargo con la tarifa del Anexo 8 de la RMF 2026 para sueldos, actividad empresarial y honorarios.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "saldo a favor",
+      "devolucion",
+      "declaracion anual",
+      "isr",
+      "anexo 8"
+    ]
+  },
+  {
+    "id": "calculadora-margen",
+    "name": "Calcula el margen de utilidad de tu negocio",
+    "url": "https://blog.alegra.com/mexico/herramientas/calcula-el-margen-de-utilidad-de-tu-negocio-en-mexico/",
+    "what": "Margen bruto, operativo y neto contra el benchmark del sector, y precio mínimo de venta.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "margen",
+      "utilidad",
+      "rentabilidad",
+      "precio",
+      "costos",
+      "benchmark"
+    ]
+  },
+  {
+    "id": "calculadora-ahorro-tiempo",
+    "name": "Calculadora de ahorro de tiempo para negocios y contadores",
+    "url": "https://blog.alegra.com/mexico/herramientas/calculadora-de-ahorro-de-tiempo-para-empresas-y-contadores/",
+    "what": "Estima las horas que se ahorra al automatizar la contabilidad, con base en 1.350 usuarios.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "ahorro de tiempo",
+      "automatizacion",
+      "productividad",
+      "software",
+      "contador"
+    ]
+  },
+  {
+    "id": "curso-contabilidad-basica",
+    "name": "Contabilidad básica para empresarios: curso certificado gratuito",
+    "url": "https://blog.alegra.com/mexico/herramientas/contabilidad-basica-para-empresarios-curso-certificado-gratuito/",
+    "what": "Curso gratuito con certificado sobre los conceptos contables que necesita quien dirige una empresa.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "contabilidad",
+      "curso",
+      "formacion",
+      "conceptos basicos",
+      "certificado"
+    ]
+  },
+  {
+    "id": "curso-indicadores",
+    "name": "Escuela de negocio: indicadores financieros y rentabilidad",
+    "url": "https://blog.alegra.com/mexico/herramientas/escuela-de-negocio-curso-indicadores-financieros-y-rentabilidad/",
+    "what": "Curso interactivo gratuito sobre indicadores financieros, administración y finanzas, con certificado.",
+    "verifiedAt": "2026-11-26",
+    "verifiedHttp": 200,
+    "fitFor": [
+      "indicadores financieros",
+      "finanzas",
+      "curso",
+      "rentabilidad",
+      "certificado"
+    ]
   }
 ]
