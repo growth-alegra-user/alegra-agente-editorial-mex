@@ -1910,7 +1910,7 @@ if (decision.estado !== 'UPDATE_CANDIDATE') {
     // apagado en la configuración y en Venezuela Ahrefs no reporta esas consultas:
     // los dos mercados se quedaban sin producir aunque Search Console mostrara
     // consultas con cientos de impresiones y ninguna URL nuestra en el top 15.
-    const planB = await planBCreacion();
+    const planB = await planBEnEscalera();
     if (planB) {
       decision = planB.decision;
       elegida = planB.elegida;
@@ -2259,13 +2259,19 @@ log(`tokens estimados: ${efecto.tokensEstimados}`);
  * reales en Search Console y comprueba el slug antes de comprometer la corrida:
  * si el hueco ya tiene dueño, no se crea nada.
  */
-async function planBCreacion(): Promise<{
+async function planBCreacion(
+  opciones: { minimoImpresiones?: number; desdePosicion?: number } = {},
+): Promise<{
   decision: typeof decision;
   elegida: NonNullable<typeof elegida>;
   detalle: string;
 } | null> {
   if (!wpCfg || offline) return null;
-  const huecos = huecosDeContenido((gsc?.rows ?? []) as never, { minimoImpresiones: 500, desdePosicion: 15, top: 6 });
+  const huecos = huecosDeContenido((gsc?.rows ?? []) as never, {
+    minimoImpresiones: opciones.minimoImpresiones ?? 500,
+    desdePosicion: opciones.desdePosicion ?? 15,
+    top: 6,
+  });
   for (const h of huecos) {
     const consulta = h.consulta.trim();
     if (!consulta || temaExcluido(consulta)) continue;
@@ -2323,6 +2329,21 @@ async function planBCreacion(): Promise<{
   return null;
 };
 
+/**
+ * Piso de producción: ningún mercado cierra la corrida sin hacer nada.
+ *
+ * Primer peldaño: hueco claro (500 impresiones, fuera del top 15). Si no hay,
+ * segundo peldaño: tiro al arco (250 impresiones, a partir de la posición 8) —
+ * consultas donde ya aparecemos pero tan abajo que la pieza no rinde. Ambas
+ * pasan por el guard de canibalización y por el de slug ocupado antes de gastar.
+ *
+ * Antes, sin hueco de 500 impresiones el día terminaba en «sin acción» aunque
+ * hubiera consultas con trescientas impresiones y ninguna URL propia.
+ */
+async function planBEnEscalera(): Promise<Awaited<ReturnType<typeof planBCreacion>>> {
+  return (await planBCreacion()) ?? (await planBCreacion({ minimoImpresiones: 250, desdePosicion: 8 }));
+}
+
 // ── 2.c ETAPA 1 COMO FILTRO DE GASTO ────────────────────────────────────────
 /**
  * Antes de gastar 15-25 mil tokens en una URL, la etapa 1 dice si esa URL
@@ -2375,7 +2396,7 @@ if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline 
         log('Sin generación para esta URL: la etapa 1 no ve razón editorial para intervenir. Cero tokens.');
         // Plan B: si la intervención se cae, se busca un hueco de demanda real
         // antes de cerrar el día con las manos vacías.
-        const planB = await planBCreacion();
+        const planB = await planBEnEscalera();
         if (planB) {
           decision = planB.decision;
           elegida = planB.elegida as NonNullable<typeof elegida>;
@@ -2723,8 +2744,9 @@ sep('5. Brief');
 // sección 6 y el brief ya se había pagado con el presupuesto agotado.
 // Techo POR MERCADO: uno compartido deja que el primero que corre se coma el
 // presupuesto de los demás (6-nov: MX gastó 47.736 en un artículo fallido y PA se
-// quedó sin brief).
-const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 60000);
+// quedó sin brief). Subido a 120.000 el 26-11: un solo artículo de Panamá costó
+// 63.182 y dejó a Venezuela sin margen para reintentar la prioridad roja.
+const TECHO_DIA = Number(process.env.EDITORIAL_TOKENS_DIA ?? 120000);
 const ARCH_TOKENS = archivoTokens(ROOT, marketId);
 const hoy = hoyIso();
 const gastadoHoy = leerGastado(ARCH_TOKENS, hoy);
