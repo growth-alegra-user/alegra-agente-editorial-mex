@@ -141,3 +141,18 @@ test('el radar manda: gana el rojo, se ignoran mantener y crear, y no se repite'
 
   assert.equal(prioridadQueManda(items, () => true), null, 'con todo trabajado no fuerza nada');
 });
+
+test('un radar inválido no llega al prompt: sus items se descartan uno a uno', () => {
+  const dir = preparar([curada], [
+    { ...delRadarNuevo, id: 've-bueno' },
+    // «validada» sin hechos y URL de otro mercado: no debe pasar
+    { ...delRadarNuevo, id: 've-tramposo', validacion: { estado: 'validada', motivo: 'porque sí lo dice un despacho' } },
+    { ...delRadarNuevo, id: 've-url-ajena', accion: 'intervenir', url: 'https://blog.alegra.com/mexico/x/' },
+  ]);
+  const items = cargarPrioridades(dir, 've', PREFIJO);
+  const ids = items.map((p) => p.id);
+  assert.ok(ids.includes('ve-curada'));
+  assert.ok(ids.includes('ve-bueno'), 'el item válido entra');
+  assert.equal(ids.includes('ve-tramposo'), false, 'el «validada» inventado no entra');
+  assert.equal(ids.includes('ve-url-ajena'), false, 'la URL de otro mercado no entra');
+});

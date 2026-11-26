@@ -16,6 +16,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { validarPrioridades } from './validar-prioridades.ts';
+
 export type HechoValidado = {
   /** Qué dice la norma, en una línea. */
   dato: string;
@@ -102,16 +104,32 @@ const leerArchivo = (ruta: string): Prioridad[] | null => {
  * ya está trabajado a mano, se descarta el del radar completo — incluida su
  * validación — para que una corrida automática no degrade un hecho verificado.
  */
-export function cargarPrioridades(dir: string, marketId: string): Prioridad[] {
+export function cargarPrioridades(dir: string, marketId: string, prefijo?: string): Prioridad[] {
   const curadas = leerArchivo(join(dir, 'prioridades', `${marketId}.json`)) ?? [];
   const radar = leerArchivo(archivoRadar(dir, marketId)) ?? [];
   if (radar.length === 0) return curadas;
 
+  // El radar es la única entrada no escrita por nosotras: si un item no pasa la
+  // aduana, se descarta aquí y no llega al prompt. Un archivo con basura no puede
+  // reescribir media docena de artículos porque nadie lo revisó antes.
+  let delRadar = radar;
+  if (prefijo) {
+    const validos = new Set<Prioridad>();
+    for (const item of radar) {
+      const problemas = validarPrioridades([item], prefijo);
+      if (problemas.length === 0) validos.add(item);
+      else avisosDescarte.push(`radar ${marketId}: «${item.id}» descartado — ${problemas.map((x) => x.error).join('; ')}`);
+    }
+    delRadar = [...validos];
+  }
+
   const clave = (p: Prioridad): string => norm(p.tema);
   const yaCurados = new Set(curadas.map(clave));
-  const delRadar = radar.filter((p) => !yaCurados.has(clave(p)));
-  return [...curadas, ...delRadar];
+  return [...curadas, ...delRadar.filter((p) => !yaCurados.has(clave(p)))];
 }
+
+/** Motivos por los que se descartó una prioridad del radar. El ciclo los imprime. */
+export const avisosDescarte: string[] = [];
 
 /**
  * La prioridad que corresponde a un tema. Se busca por frase completa de la
