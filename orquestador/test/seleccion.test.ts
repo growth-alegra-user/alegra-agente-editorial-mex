@@ -170,9 +170,14 @@ test('13. una intervención pendiente de medición no se repite', () => {
   assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
   assert.match(r.motivo, /pendiente de medición/);
 
-  const reciente = evaluarUrl(perfil(), HOY, CONFIG_POR_DEFECTO, new Map([[IE, hace(3)]]));
+  const reciente = evaluarUrl(
+    perfil(),
+    HOY,
+    { ...CONFIG_POR_DEFECTO, cooldownDias: 45, diasMaduracion: 45 },
+    new Map([[IE, hace(3)]]),
+  );
   assert.equal(reciente.estado, 'DEFERRED_BY_COOLDOWN');
-  // 45 días de enfriamiento: 3 ya pasaron.
+  // Con 45 días de enfriamiento explícitos: 3 ya pasaron.
   assert.equal(reciente.esperaDias, 42);
 });
 
@@ -224,7 +229,7 @@ test('una página en el top 3 con CTR hundido sí tiene hipótesis (caso Venezue
   assert.ok(h, 'debe haber hipótesis de CTR');
   assert.match(h!.problema, /CTR de 2\.67 %/);
   assert.match(h!.cambioMinimo, /title y la meta/);
-  assert.equal(h!.revisionDias, 45);
+  assert.equal(h!.revisionDias, CONFIG_POR_DEFECTO.cooldownDias);
 
   const d = evaluarUrl(p, HOY);
   assert.equal(d.estado, 'UPDATE_CANDIDATE');

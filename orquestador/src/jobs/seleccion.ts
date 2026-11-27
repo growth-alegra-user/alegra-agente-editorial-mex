@@ -128,12 +128,13 @@ export type ConfigSeleccion = {
 };
 
 export const CONFIG_POR_DEFECTO: ConfigSeleccion = {
-  // 45 días, no 15: una intervención necesita tiempo para posicionar. Volver a
-  // tocar la misma URL antes de que Google la reindexe y reasigne posiciones
-  // mide ruido y quema el trabajo anterior. A los 45 días, si el KPI no se
-  // movió, el caso no es «reintervenir»: es auditar por qué no movió.
-  cooldownDias: 45,
-  diasMaduracion: 45,
+  // Eran 45 y 45, y con el enfriamiento sumado dejaban cada página fuera del
+  // radar 90 días después de una sola edición: el mercado se quedaba sin cola.
+  // Una intervención necesita tiempo para posicionar, pero 21 días ya permiten
+  // ver señal, y 15 de enfriamiento evitan el ruido sin vaciar la lista.
+  //   EDITORIAL_MADURACION_DIAS / EDITORIAL_COOLDOWN_DIAS para moverlos.
+  cooldownDias: Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 15)),
+  diasMaduracion: Math.max(7, Number(process.env.EDITORIAL_MADURACION_DIAS ?? 21)),
   // Calibrados sobre lo que la escala puede alcanzar hoy sin señales de negocio
   // ni AEO (máximo realista 65). Un umbral por encima del máximo no filtra:
   // paraliza.
