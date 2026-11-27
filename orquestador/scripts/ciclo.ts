@@ -60,6 +60,7 @@ import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
 import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completitud.ts';
 import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
 import { avisosDescarte, bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadQueManda, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
+import { mezclarSecciones } from '../src/drafts/anexar.ts';
 import { guardarPropuesta, lineaPropuesta, type PropuestaLeadMagnet } from '../src/editorial/lead-magnets.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
@@ -3587,16 +3588,44 @@ const reparacion = await repararHastaAprobar<Borrador>({
       puertas: (process.env.EDITORIAL_PUERTAS ?? '1') !== '0',
     };
     opcionesUltimoIntento = opcionesEval;
-    const ev = evaluarArticulo(b.html, opcionesEval);
+    let ev = evaluarArticulo(b.html, opcionesEval);
     ultima.evaluacion = ev;
     // Una reescritura que borra tablas, listas de pasos o fuentes de la entrada
     // viva no es una reescritura: es otro artículo sobre la misma URL. Antes esto
     // solo se detectaba al publicar (27-11: 54 bloques eliminados, 69.000 tokens
     // tirados y la prioridad roja de Venezuela sin tocar). Ahora entra en el bucle
     // de reparación, que ya sabe reintentar con la lista de lo que no se toca.
-    const violaPlan = planActual
+    let violaPlan = planActual
       ? validarPlanCumplido(planActual, snapAntes?.activos ?? [], inventarioActivos(b.html))
       : [];
+
+    // ── ANEXAR EN VEZ DE REESCRIBIR ─────────────────────────────────────────
+    // Si el único problema es que el borrador borró bloques protegidos, no se
+    // tira el trabajo ni se publica un cuerpo nuevo: se toma el artículo
+    // publicado y se le añaden solo las secciones que no tenía. El resultado no
+    // puede perder nada porque el original entra literal.
+    if (
+      violaPlan.length > 0 &&
+      planActual &&
+      snapAntes?.html &&
+      violaPlan.every((v) => v.codigo === 'ASSET_REMOVAL_BLOCKED')
+    ) {
+      const mezcla = mezclarSecciones(snapAntes.html, b.html);
+      if (mezcla.anadidas.length > 0) {
+        const violaMezcla = validarPlanCumplido(planActual, snapAntes.activos, inventarioActivos(mezcla.html));
+        if (violaMezcla.length === 0) {
+          b.html = mezcla.html;
+          ev = evaluarArticulo(b.html, opcionesEval);
+          ultima.evaluacion = ev;
+          violaPlan = [];
+          log(
+            `  anexo: ${mezcla.anadidas.length} sección(es) nueva(s) sobre el artículo publicado` +
+              (mezcla.descartadas > 0 ? ` · ${mezcla.descartadas} repetida(s) descartada(s)` : ''),
+          );
+        }
+      }
+    }
+
     if (violaPlan.length > 0) {
       log(`  plan: ${violaPlan.length} bloque(s) protegidos eliminados en este intento`);
     }
