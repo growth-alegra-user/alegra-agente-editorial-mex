@@ -3553,7 +3553,10 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
       `${snapAntes.url}`,
       `Alcance: MINIMAL (cuerpo intacto) · ${titulos.llm?.usage ? `${(titulos.llm.usage.promptTokens ?? 0) + (titulos.llm.usage.completionTokens ?? 0)} tokens` : 'sin gasto'}`,
       `Rank Math: ${metaRank.ok ? 'meta título y descripción guardados' : `NO se guardó (${metaRank.error})`}`,
-    ].join('\n'),
+          ...(lineaLead
+        ? ['', 'Lead magnet para esta pieza:', lineaLead, '(no se menciona en artículo hasta que exista o se edite el cuerpo)']
+        : ['', 'Lead magnet: ninguna herramienta del catálogo encaja con este tema']),
+].join('\n'),
   );
   process.exit(r.ok ? 0 : 1);
 }
