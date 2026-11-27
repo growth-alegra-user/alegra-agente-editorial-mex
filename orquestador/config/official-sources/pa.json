@@ -5,7 +5,14 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/itbms/Itbms",
     "tipo": "guía oficial",
-    "covers": ["itbms", "impuesto de transferencia de bienes muebles", "tasa 7%", "itbms 10%", "itbms 15%", "umbral 36,000"],
+    "covers": [
+      "itbms",
+      "impuesto de transferencia de bienes muebles",
+      "tasa 7%",
+      "itbms 10%",
+      "itbms 15%",
+      "umbral 36,000"
+    ],
     "notes": "Guía de la DGI: contrastar la tarifa con el Código Fiscal antes de citarla como regla.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -16,7 +23,11 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/itbms/AE-Itbms",
     "tipo": "guía oficial",
-    "covers": ["itbms exento", "actividades exentas", "servicios exentos"],
+    "covers": [
+      "itbms exento",
+      "actividades exentas",
+      "servicios exentos"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -26,7 +37,11 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/itbms/NormaItbms",
     "tipo": "guía oficial",
-    "covers": ["itbms normas", "decretos itbms", "reglamento itbms"],
+    "covers": [
+      "itbms normas",
+      "decretos itbms",
+      "reglamento itbms"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -36,7 +51,10 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/itbms/Reglamentaria",
     "tipo": "guía oficial",
-    "covers": ["agentes de retención itbms", "retención de itbms"],
+    "covers": [
+      "agentes de retención itbms",
+      "retención de itbms"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -46,7 +64,14 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/DInforme/Tarifa",
     "tipo": "guía oficial",
-    "covers": ["impuesto sobre la renta", "tarifas isr", "personas naturales", "personas jurídicas", "declaración de renta", "tramos de renta"],
+    "covers": [
+      "impuesto sobre la renta",
+      "tarifas isr",
+      "personas naturales",
+      "personas jurídicas",
+      "declaración de renta",
+      "tramos de renta"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -56,7 +81,11 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/DInforme/Formulario05",
     "tipo": "guía oficial",
-    "covers": ["remesas al exterior", "retención a no residentes", "pagos al exterior"],
+    "covers": [
+      "remesas al exterior",
+      "retención a no residentes",
+      "pagos al exterior"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -66,7 +95,13 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/_7facturaelectronica/R-Emisorfe",
     "tipo": "guía oficial",
-    "covers": ["factura electrónica", "facturador gratuito", "pac", "cufe", "facturación electrónica panamá"],
+    "covers": [
+      "factura electrónica",
+      "facturador gratuito",
+      "pac",
+      "cufe",
+      "facturación electrónica panamá"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -76,7 +111,11 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/_7FacturaElectronica/Blegales",
     "tipo": "guía oficial",
-    "covers": ["normativa factura electrónica", "resolución factura electrónica", "deberes del emisor"],
+    "covers": [
+      "normativa factura electrónica",
+      "resolución factura electrónica",
+      "deberes del emisor"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -86,7 +125,11 @@
     "institution": "Gaceta Oficial de Panamá",
     "url": "https://www.gacetaoficial.gob.pa/storage/gacetas/2021/11/29424_B/GacetaNo_29424b_20211126.pdf",
     "tipo": "texto oficial",
-    "covers": ["ley 256", "factura electrónica", "obligación de facturar electrónicamente"],
+    "covers": [
+      "ley 256",
+      "factura electrónica",
+      "obligación de facturar electrónicamente"
+    ],
     "notes": "Se confirmó el encabezado de la gaceta; el articulado completo no se ha leído.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -97,7 +140,13 @@
     "institution": "Gaceta Oficial de Panamá",
     "url": "https://www.gacetaoficial.gob.pa/storage/gacetas/2019/02/28714_B/GacetaNo_28714b_20190214.pdf",
     "tipo": "texto oficial",
-    "covers": ["procedimiento tributario", "fiscalización", "recursos tributarios", "sanciones tributarias", "cobro coactivo"],
+    "covers": [
+      "procedimiento tributario",
+      "fiscalización",
+      "recursos tributarios",
+      "sanciones tributarias",
+      "cobro coactivo"
+    ],
     "notes": "Se confirmó el encabezado; el articulado no se ha leído.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -127,7 +176,13 @@
     "institution": "Caja de Seguro Social (CSS)",
     "url": "https://prensa.css.gob.pa/2025/03/21/aumento-en-el-pago-de-la-cuota-de-los-empleadores-se-pagara-a-partir-de-abril-de-2025/",
     "tipo": "guía oficial",
-    "covers": ["cuota obrero patronal", "seguro social", "css", "cuota de empleador 13.25%", "planilla"],
+    "covers": [
+      "cuota obrero patronal",
+      "seguro social",
+      "css",
+      "cuota de empleador 13.25%",
+      "planilla"
+    ],
     "notes": "La escala de la Ley 462 de 2025 llega hasta febrero de 2027: después hay que reconfirmar.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -138,7 +193,11 @@
     "institution": "Gaceta Oficial de Panamá",
     "url": "https://www.gacetaoficial.gob.pa/storage/gacetas/2025/03/30238/GacetaNo_30238_20250318.pdf",
     "tipo": "texto oficial",
-    "covers": ["ley 462", "cuota patronal", "seguro social"],
+    "covers": [
+      "ley 462",
+      "cuota patronal",
+      "seguro social"
+    ],
     "notes": "Se confirmó el encabezado; el articulado no se ha leído.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -149,7 +208,13 @@
     "institution": "Superintendencia del Mercado de Valores de Panamá",
     "url": "https://supervalores.gob.pa/files/Ley/Ley%2032%20de%201927.pdf",
     "tipo": "texto oficial",
-    "covers": ["sociedad anónima", "pacto social", "acciones", "junta directiva", "constitución de sociedad"],
+    "covers": [
+      "sociedad anónima",
+      "pacto social",
+      "acciones",
+      "junta directiva",
+      "constitución de sociedad"
+    ],
     "notes": "Confirmar reformas posteriores.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -160,7 +225,12 @@
     "institution": "Junta Técnica de Contabilidad — Superintendencia del Mercado de Valores",
     "url": "https://supervalores.gob.pa/wp-content/uploads/2026/11/NIIF_S1yS2-Comunicado-26-Avances-de-Adopcion.pdf",
     "tipo": "guía oficial",
-    "covers": ["niif sostenibilidad", "reportes de sostenibilidad", "normas contables", "estados financieros"],
+    "covers": [
+      "niif sostenibilidad",
+      "reportes de sostenibilidad",
+      "normas contables",
+      "estados financieros"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -170,7 +240,12 @@
     "institution": "Dirección General de Ingresos (DGI) — MEF",
     "url": "https://dgi.mef.gob.pa/tramites/",
     "tipo": "guía oficial",
-    "covers": ["declaración de renta", "impuestos", "trámites tributarios", "declaración anual"],
+    "covers": [
+      "declaración de renta",
+      "impuestos",
+      "trámites tributarios",
+      "declaración anual"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -180,7 +255,12 @@
     "institution": "Ministerio de Economía y Finanzas de Panamá",
     "url": "https://mef.gob.pa/",
     "tipo": "guía oficial",
-    "covers": ["normativa fiscal", "presupuesto", "economía", "impuestos"],
+    "covers": [
+      "normativa fiscal",
+      "presupuesto",
+      "economía",
+      "impuestos"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -190,8 +270,48 @@
     "institution": "Caja de Seguro Social de Panamá",
     "url": "https://css.gob.pa/",
     "tipo": "guía oficial",
-    "covers": ["seguridad social", "cuotas obrero patronales", "planilla", "empleo formal"],
+    "covers": [
+      "seguridad social",
+      "cuotas obrero patronales",
+      "planilla",
+      "empleo formal"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
+  },
+  {
+    "id": "dgi-ruc",
+    "title": "DGI — Registro Único de Contribuyentes (RUC): inscripción y modificación",
+    "institution": "Dirección General de Ingresos (DGI) — Panamá",
+    "url": "https://dgi.mef.gob.pa/Ruc/Ruc",
+    "covers": [
+      "ruc",
+      "registro unico de contribuyentes",
+      "consultar ruc",
+      "consulta de ruc",
+      "inscripcion ruc",
+      "inscribir ruc",
+      "sacar ruc",
+      "actualizar ruc",
+      "modificar ruc",
+      "aviso de operacion",
+      "ruc panama",
+      "numero de ruc",
+      "ruc de una empresa"
+    ],
+    "note": "Página oficial del trámite. En Panamá el identificador fiscal es el RUC: no existe el RFC (México) ni el RIF (Venezuela)."
+  },
+  {
+    "id": "dgi-ruc-guia",
+    "title": "DGI — Guía de usuario: solicitud de inscripción y actualización de RUC",
+    "institution": "Dirección General de Ingresos (DGI) — Panamá",
+    "url": "https://dgi.mef.gob.pa/pdf/Gu%C3%ADa%20de%20Usuario%20DGI%20-%20Solicitud%20de%20Inscripci%C3%B3n%20y%20Actualizaci%C3%B3n%20de%20RUC.pdf",
+    "covers": [
+      "requisitos ruc",
+      "documentos ruc",
+      "pasos inscripcion ruc",
+      "guia ruc"
+    ],
+    "note": "PDF oficial de 15 MB: respalda requisitos y pasos del trámite."
   }
 ]
