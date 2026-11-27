@@ -188,7 +188,12 @@ export async function medirUrlViva(
   const slug = ruta.split('/').filter(Boolean).pop() ?? '';
   const vivo = await leer(cfg, slug);
   const contenido = vivo?.content ? medirContenido(vivo.content) : null;
-  const dias = vivo?.modified ? Math.round((Date.now() - new Date(vivo.modified).getTime()) / 86_400_000) : null;
+  // `modified` de WordPress viene sin zona: con el servidor en otra hora la resta
+  // da negativa («lleva -1 días desde el último cambio») y la página queda como si
+  // se hubiera editado en el futuro. Se acota a 0: recién editada.
+  const dias = vivo?.modified
+    ? Math.max(0, Math.round((Date.now() - new Date(vivo.modified).getTime()) / 86_400_000))
+    : null;
   return { ...ev, contenido, diasPublicada: dias };
 }
 
