@@ -2371,6 +2371,56 @@ if (!offline) {
   }
 }
 
+// ── LA LEY CAMBIÓ Y YA TENEMOS LA PIEZA ─────────────────────────────────────
+/**
+ * El radar anota cada novedad normativa que ya tiene URL en el blog. Antes eso
+ * solo se veía en el log; ahora la primera de la lista se convierte en el trabajo
+ * del día: intervenir esa pieza con la norma como fuente y sin afirmar nada que
+ * no se haya leído (`validación pendiente`).
+ *
+ * Es el caso intermedio que faltaba: no hay que crear nada, pero la pieza no puede
+ * quedarse como estaba. Va antes que la selección por CTR porque el motivo es una
+ * norma nueva, no una caída de rendimiento.
+ */
+if (!offline && (decision.estado === 'NO_ACTION' || decision.estado === 'NEEDS_DATA') && radar) {
+  const revision = radar.revisiones.find((r) => {
+    const id = jobId(marketId, 'intervencion', r.titulo);
+    return !yaHechas.has(id) && !agotadas.has(id);
+  });
+  if (revision) {
+    // La consulta de la página manda: la pieza ya existe y responde a eso. El
+    // titular de la norma solo entra como motivo.
+    const consulta = revision.consulta ?? revision.titulo.slice(0, 90);
+    decision = {
+      estado: 'UPDATE_CANDIDATE',
+      url: revision.url,
+      motivo: `la ley cambió y ya hay pieza: ${revision.titulo.slice(0, 100)} (${revision.fuente})`,
+      hipotesis: {
+        problema: `«${revision.titulo.slice(0, 120)}» es de ${revision.fuente}${revision.fecha ? ` (${revision.fecha})` : ''} y la pieza no consta actualizada`,
+        consulta,
+        cambioMinimo:
+          `revisar si la pieza recoge lo que establece la norma y, si no, añadirlo con la fuente oficial. ` +
+          'No se afirma número, fecha ni plazo que no se haya leído en el texto publicado',
+        porQue: 'el radar detectó un cambio normativo sobre un tema ya cubierto',
+        noTocar: ['URL y slug de la entrada', 'bloques protegidos'],
+        kpi: 'la pieza cubre la norma vigente y no afirma nada sin fuente',
+        revisionDias: 45,
+      },
+    } as typeof decision;
+    elegida = {
+      ...elegida,
+      c: { ...elegida.c, query: consulta },
+      best: revision.url,
+      decision: 'INTERVENCION',
+      motivo: `ley cubierta por revisar: ${revision.titulo.slice(0, 80)}`,
+    } as unknown as NonNullable<typeof elegida>;
+    decisionDelRadar = true;
+    log('');
+    log(`LEY CUBIERTA → REVISAR: ${revision.titulo.slice(0, 100)}`);
+    log(`  ${revision.url.replace('https://blog.alegra.com', '')} · fuente ${revision.fuente}`);
+  }
+}
+
 let efecto = efectoDe(decision);
 // Una prioridad editorial entra al prompt solo cuando el tema de la corrida es el
 // suyo. Así el redactor sabe qué cubrir y qué no puede afirmar mientras la fuente

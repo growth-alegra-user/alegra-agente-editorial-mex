@@ -177,7 +177,7 @@ export type ResultadoRadar = {
    * La ley dice algo y ya tenemos una pieza del tema: hay que avisar y revisar si
    * la pieza lo refleja. No se escribe nada por esto; se pone a la vista.
    */
-  revisiones: Array<{ url: string; titulo: string; fuente: string; fecha?: string }>;
+  revisiones: Array<{ url: string; titulo: string; fuente: string; fecha?: string; consulta?: string }>;
   descartadas: string[];
   uso: { entrada: number; salida: number; llamadas: number };
 };
@@ -647,7 +647,14 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   const ahoraIso = o.hoy.toISOString();
   const aplicadas: Aplicada[] = [];
   const creaciones: CreacionNovedad[] = [];
-  const revisiones: Array<{ url: string; titulo: string; fuente: string; fecha?: string }> = [];
+  const revisiones: Array<{
+    url: string;
+    titulo: string;
+    fuente: string;
+    fecha?: string;
+    /** Consulta principal de la página: es con lo que el orquestador la trabaja. */
+    consulta?: string;
+  }> = [];
   const descartadas: string[] = [];
 
   const ponerOverride = (url: string, ov: OverrideExactitud): void => {
@@ -813,11 +820,14 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
       // Hay pieza del tema: la ley cambió y hay que mirarla. No se escribe nada
       // aquí; se deja a la vista para que el ciclo lo revise o lo avise.
       if (esCambioNormativo(novedad) && revisiones.length < 5) {
+        const perfilTocado = cercanas[0]!.perfil;
+        const consultaPagina = [...perfilTocado.consultas].sort((a, b) => b.impressions - a.impressions)[0]?.query;
         revisiones.push({
-          url: cercanas[0]!.perfil.url,
+          url: perfilTocado.url,
           titulo: novedad.titulo,
           fuente: novedad.fuente,
           ...(novedad.fecha ? { fecha: novedad.fecha } : {}),
+          ...(consultaPagina ? { consulta: consultaPagina } : {}),
         });
       }
     }
