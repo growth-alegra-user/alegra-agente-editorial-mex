@@ -9,10 +9,13 @@
 # el ciclo de esa misma mañana ya lea las prioridades nuevas.
 name: Radar editorial IE
 
+# DESACTIVADO: este radar necesitaba OPENAI_API_KEY y el proyecto no usa OpenAI.
+# El radar de novedades corre dentro del contenedor con el mismo gateway LiteLLM
+# que el resto del agente (scripts/ciclo.ts → src/jobs/novedades.ts), y escribe
+# config/editorial/prioridades/<mercado>.radar.json. Se deja solo manual, para
+# quien quiera lanzarlo a propósito.
 on:
-  schedule:
-    - cron: "30 10 * * *"
-  workflow_dispatch: # permite probarlo a mano desde la pestaña Actions
+  workflow_dispatch: # solo manual: el radar diario corre en el contenedor
 
 concurrency:
   group: radar-editorial
