@@ -104,7 +104,17 @@ test('cada secundaria se exige en la sección que asignó el brief', () => {
     keyword: 'cambiar regimen fiscal sat',
     asignaciones: [{ h2: 'Qué pasa con tus facturas', keywords: ['aviso de actualizacion'] }],
   });
-  assert.match(mal.bloqueantes.join(' '), /aviso de actualizacion.*no aparece en su sección/);
+  assert.match(mal.bloqueantes.join(' '), /aviso de actualizacion.*no aparece ni en el título/);
+
+  // la keyword dentro del propio H2 cumple la sección aunque el cuerpo no la repita
+  const enTitulo = evaluarPuertas({
+    html,
+    h1: 'Cómo cambiar mi régimen fiscal en el SAT',
+    metaTitulo: 'Cambiar régimen fiscal SAT 2026: pasos y requisitos',
+    keyword: 'cambiar regimen fiscal sat',
+    asignaciones: [{ h2: 'Requisitos para el cambio de régimen', keywords: ['cambio de regimen'] }],
+  });
+  assert.deepEqual(enTitulo.bloqueantes, [], `bloqueantes: ${enTitulo.bloqueantes.join(' | ')}`);
 
   // sección que el brief pidió y no existe
   const sin = evaluarPuertas({

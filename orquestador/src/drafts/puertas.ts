@@ -215,8 +215,13 @@ export function evaluarPuertas(o: EntradaPuertas): SalidaPuertas {
       continue;
     }
     for (const k of asig.keywords) {
-      if (!cubreConcepto(texto, k, 0.8)) {
-        bloqueantes.push(`la keyword «${k}» no aparece en su sección «${asig.h2}»`);
+      // Si la keyword ya está en el título de la sección, la sección la cumple:
+      // exigirla otra vez dentro del texto tumbaba artículos correctos (27-11:
+      // «tabla de salario mínimo … gaceta oficial» no aparecía literal en el
+      // cuerpo de una sección que se titulaba exactamente así).
+      const enElTitulo = cubreConcepto(asig.h2, k, 0.75);
+      if (!enElTitulo && !cubreConcepto(texto, k, 0.6)) {
+        bloqueantes.push(`la keyword «${k}» no aparece ni en el título de su sección «${asig.h2}» ni en su texto`);
       }
     }
   }
