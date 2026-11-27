@@ -63,6 +63,7 @@ import { avisosDescarte, bloquePrioridades, cargarPrioridades, prioridadParaTema
 import { mezclarSecciones } from '../src/drafts/anexar.ts';
 import { corregirIdentificador, explicarCorreccion } from '../src/editorial/identificadores.ts';
 import { guardarPropuesta, lineaPropuesta, type PropuestaLeadMagnet } from '../src/editorial/lead-magnets.ts';
+import { proponerHerramienta } from '../src/llm/herramienta.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
@@ -3506,6 +3507,41 @@ if (alcance === 'MINIMAL' && !offline && wpCfg && snapAntes) {
   saveState(STATE_PATH, state);
 
   log(r.ok ? `publicado (título y meta): ${r.link ?? snapAntes.url}` : `publicación FALLÓ: ${r.error}`);
+
+  // ── QUÉ LEAD MAGNET PUEDE LLEVAR ESTA PIEZA ──────────────────────────────
+  /**
+   * Una intervención mínima no pasa por el brief, así que la propuesta que vive
+   * ahí nunca llegaba al aviso. Aquí se resuelve aparte y en dos pasos: primero
+   * una herramienta REAL del catálogo que encaje con el tema; si no hay ninguna,
+   * se propone una nueva con una llamada corta y se guarda en el backlog.
+   */
+  let lineaLead: string | null = propuestaLead;
+  if (!lineaLead) {
+    const propia = pickTool(catalogo, [elegida.c.query, tituloNuevo, metaNueva]);
+    if (propia) {
+      lineaLead = `HERRAMIENTA YA PUBLICADA: «${propia.name}» — ${propia.url}`;
+    } else if (!offline) {
+      const prop = await proponerHerramienta(cfgLlm, {
+        titulo: tituloNuevo,
+        consulta: elegida.c.query,
+        mercado: marketId,
+        extracto: metaNueva,
+      });
+      if (prop.usage) acumularTokens((prop.usage.promptTokens ?? 0) + (prop.usage.completionTokens ?? 0));
+      if (prop.ok) {
+        const guardada = guardarPropuesta(ROOT, marketId, {
+          nombre: prop.nombre,
+          tipo: prop.tipo,
+          resuelve: prop.resuelve,
+          ...(prop.entradas ? { entradas: prop.entradas } : {}),
+          ...(prop.salida ? { salida: prop.salida } : {}),
+          consulta: elegida.c.query,
+        });
+        lineaLead = lineaPropuesta(guardada.guardada);
+      }
+    }
+  }
+
   await avisar(
     [
       `${r.ok ? '✅' : '⚠️'} ${marketId.toUpperCase()} · ${estadoJob} · solo título y meta`,
