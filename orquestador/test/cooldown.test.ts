@@ -37,23 +37,28 @@ const perfil = (p: Partial<PerfilUrl> = {}): PerfilUrl => ({
   ...p,
 });
 
-test('el enfriamiento por defecto es de 45 días', () => {
-  assert.equal(CONFIG_POR_DEFECTO.cooldownDias, 45);
+// El enfriamiento por defecto bajó a 15: con 45 sobre 45 de maduración cada
+// página quedaba fuera del radar 90 días después de una sola edición.
+const CFG_45 = { ...CONFIG_POR_DEFECTO, cooldownDias: 45, diasMaduracion: 45 };
+
+test('el enfriamiento por defecto es de 15 días', () => {
+  assert.equal(CONFIG_POR_DEFECTO.cooldownDias, 15);
+  assert.equal(CONFIG_POR_DEFECTO.diasMaduracion, 21);
 });
 
 test('una URL intervenida hace 10 días espera 35 más', () => {
-  const r = evaluarUrl(perfil(), HOY, CONFIG_POR_DEFECTO, new Map([[IE, hace(10)]]));
+  const r = evaluarUrl(perfil(), HOY, CFG_45, new Map([[IE, hace(10)]]));
   assert.equal(r.estado, 'DEFERRED_BY_COOLDOWN');
   assert.equal(r.esperaDias, 35);
   assert.match(r.motivo, /se deja posicionar/);
 });
 
 test('el día 44 todavía espera; el 45 deja de esperar', () => {
-  const uno = evaluarUrl(perfil(), HOY, CONFIG_POR_DEFECTO, new Map([[IE, hace(44)]]));
+  const uno = evaluarUrl(perfil(), HOY, CFG_45, new Map([[IE, hace(44)]]));
   assert.equal(uno.estado, 'DEFERRED_BY_COOLDOWN');
   assert.equal(uno.esperaDias, 1);
 
-  const cuarentaYCinco = evaluarUrl(perfil(), HOY, CONFIG_POR_DEFECTO, new Map([[IE, hace(45)]]));
+  const cuarentaYCinco = evaluarUrl(perfil(), HOY, CFG_45, new Map([[IE, hace(45)]]));
   assert.notEqual(cuarentaYCinco.estado, 'DEFERRED_BY_COOLDOWN');
 });
 
