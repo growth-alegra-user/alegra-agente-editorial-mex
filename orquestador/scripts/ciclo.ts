@@ -3575,11 +3575,16 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
       : 'sección objetivo: ninguna coincide con la hipótesis → se añade al final',
   );
 
+  // Si el motivo es una norma nueva (prioridad del radar), la sección se AÑADE a
+  // la pieza: reescribir la existente es lo que se llevaba por delante los cinco
+  // bloques del calendario de Venezuela. Para un arreglo de CTR sí se reescribe.
+  const porNorma = decisionDelRadar || /snat|providencia|decreto|reforma|resoluci/i.test(cambioMinimo);
+  const modoSeccion = porNorma ? 'agregar' : objetivo ? 'reemplazar' : 'agregar';
   const gen = await generateSeccion(cfgArticulo, {
     consulta: elegida.c.query,
     titulo: snapAntes.title,
     url: snapAntes.url,
-    modo: objetivo ? 'reemplazar' : 'agregar',
+    modo: modoSeccion,
     ...(objetivo ? { anclaActual: objetivo.ancla } : {}),
     ...(bloqueActual ? { textoActual: bloqueActual.html } : {}),
     instruccion: [efecto.hipotesis?.problema, cambioMinimo].filter(Boolean).join(' · ') || 'mejorar la sección para responder mejor a la consulta',
@@ -3595,14 +3600,25 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
   const seccion = gen.seccion!;
 
   const fragmento = renderSeccion(seccion);
-  const editado = objetivo
-    ? reemplazarSeccion(snapAntes.html, objetivo.ancla!, fragmento)
-    : agregarSeccion(snapAntes.html, fragmento);
-  if (!editado.ok) {
-    await fallar('contenido', new Error(editado.error ?? 'no se pudo aplicar la sección'));
-  }
 
-  let htmlFinal = editado.html;
+  // Primero se intenta AÑADIR: si la sección trae un título que la pieza no tenía,
+  // entra antes de las preguntas frecuentes y nada de lo publicado se toca. Solo
+  // si el título ya existe se recurre a la sustitución, que es donde el gate de
+  // preservación puede bloquear.
+  let htmlFinal: string;
+  const mezcla = objetivo ? mezclarSecciones(snapAntes.html, fragmento) : { html: snapAntes.html, anadidas: [] as string[] };
+  if (mezcla.anadidas.length > 0) {
+    htmlFinal = mezcla.html;
+    log(`  sección añadida sin tocar la existente: «${mezcla.anadidas[0]}»`);
+  } else {
+    const editado = objetivo
+      ? reemplazarSeccion(snapAntes.html, objetivo.ancla!, fragmento)
+      : agregarSeccion(snapAntes.html, fragmento);
+    if (!editado.ok) {
+      await fallar('contenido', new Error(editado.error ?? 'no se pudo aplicar la sección'));
+    }
+    htmlFinal = editado.html;
+  }
   let activosDespues = inventarioActivos(htmlFinal);
   let gate = gateRegresion(snapAntes.activos, activosDespues);
   let recuperados: Recuperado[] = [];
