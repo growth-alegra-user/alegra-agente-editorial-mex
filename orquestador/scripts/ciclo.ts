@@ -2824,7 +2824,11 @@ const alerta = {
   previous: null,
   severity: 'AMARILLO',
   detector: 'ciclo',
-  signals: { impressions: elegida.c.impressions },
+  // La consulta viaja SIEMPRE, no solo cuando Ahrefs da volumen: en Panamá y
+  // Venezuela el volumen está apagado, el brief no veía la consulta y el modelo
+  // escribía sobre el tema que le sugerían los datos (27-11: se pidió «consultar
+  // rfc» y salió un artículo de salario mínimo).
+  signals: { impressions: elegida.c.impressions, query: elegida.c.query },
   evidence: [],
   score: {
     band: 'MEDIA', score: 50, scoreRaw: 50, maxPossible: 100, coverage: 0.5,
