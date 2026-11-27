@@ -2016,8 +2016,19 @@ if (decision.estado === 'CREATE_CANDIDATE' && !offline) {
             'Se detuvo la creación para no abrir una URL que compita con la que ya existe. Tokens: 0.',
           ].join(String.fromCharCode(10)),
         );
-      saveState(STATE_PATH, state);
-      process.exit(0);
+      // Se pasa al siguiente candidato en vez de cerrar el día. Antes el guard
+      // hacía process.exit y México se quedó cuatro mañanas seguidas en «no se
+      // crea» sobre la misma consulta, sin producir nada.
+      marcarTemaDescartado(elegida.c.query, `ya la atiende ${dueno.url}`);
+      const siguiente = await planBEnEscalera();
+      if (siguiente) {
+        decision = siguiente.decision;
+        elegida = siguiente.elegida as NonNullable<typeof elegida>;
+        log(`  siguiente candidato: ${siguiente.detalle}`);
+      } else {
+        saveState(STATE_PATH, state);
+        process.exit(0);
+      }
     }
   } catch (e) {
     log('');
@@ -2333,15 +2344,17 @@ async function planBCreacion(
  * Piso de producción: ningún mercado cierra la corrida sin hacer nada.
  *
  * Primer peldaño: hueco claro (500 impresiones, fuera del top 15). Si no hay,
- * segundo peldaño: tiro al arco (250 impresiones, a partir de la posición 8) —
- * consultas donde ya aparecemos pero tan abajo que la pieza no rinde. Ambas
- * pasan por el guard de canibalización y por el de slug ocupado antes de gastar.
+ * segundo peldaño: el mismo criterio de posición con menos demanda (250), porque
+ * una consulta con 300 impresiones y sin URL propia también justifica una pieza.
  *
- * Antes, sin hueco de 500 impresiones el día terminaba en «sin acción» aunque
- * hubiera consultas con trescientas impresiones y ninguna URL propia.
+ * La posición NO se relaja. El 27-11 se probó a bajar el corte a la posición 8 y
+ * el peldaño eligió «consultar rfc» —10.405 impresiones, posición 11,5—, una
+ * consulta que ya atiende una URL publicada. El guard de dueño la paró, que es lo
+ * correcto, pero el mercado se quedó otra vez en blanco. Donde ya aparecemos en
+ * 11,5 no hay hueco: hay una página que se interviene.
  */
 async function planBEnEscalera(): Promise<Awaited<ReturnType<typeof planBCreacion>>> {
-  return (await planBCreacion()) ?? (await planBCreacion({ minimoImpresiones: 250, desdePosicion: 8 }));
+  return (await planBCreacion()) ?? (await planBCreacion({ minimoImpresiones: 250, desdePosicion: 15 }));
 }
 
 // ── 2.c ETAPA 1 COMO FILTRO DE GASTO ────────────────────────────────────────
@@ -3973,7 +3986,13 @@ if (offline) {
             /* la evidencia no cambia el bloqueo */
           }
           for (const v of violaciones.slice(0, 6)) log(`   ✖ ${v.codigo} · ${v.detalle}`);
-          await fallar('publicación', new Error(`PLAN_VIOLATION: ${violaciones.length} bloque(s) fuera del plan. No se escribió nada.`));
+          const borrados = violaciones.filter((v) => v.codigo === 'ASSET_REMOVAL_BLOCKED');
+          const tipos = [...new Set(borrados.map((v) => v.detalle.split(' ')[1] ?? ''))].filter(Boolean);
+          const queja =
+            borrados.length > 0
+              ? `PLAN_VIOLATION: el borrador eliminó ${borrados.length} bloque(s) protegidos (${tipos.slice(0, 4).join(', ')}). La reescritura reemplazó el cuerpo en vez de reescribirlo. No se escribió nada.`
+              : `PLAN_VIOLATION: ${violaciones.length} bloqueo(s) del plan. No se escribió nada.`;
+          await fallar('publicación', new Error(queja));
         }
         log(`plan cumplido: ${planActual.preserveExactly.length} protegido(s) intacto(s)`);
       }
