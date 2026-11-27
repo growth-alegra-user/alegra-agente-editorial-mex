@@ -2905,7 +2905,49 @@ if (brief.llm?.usage) {
 }
   if (!brief.ok || !brief.brief) await fallar('brief', new Error(brief.error ?? 'brief inválido'));
 
-  const b = brief.brief!;
+  // ── EL ESQUELETO TIENE QUE RESPONDER A LA CONSULTA ─────────────────────────
+  /**
+   * Un brief que no nombra la consulta objetivo manda al redactor a escribir
+   * sobre otro tema, y entonces lo tumban las puertas: tres intentos de artículo
+   * contra un brief equivocado (27-11, Panamá: se pidió «consultar rfc» y el
+   * esqueleto hablaba de salario mínimo).
+   *
+   * Se rehace UNA vez, con la consulta como corrección obligatoria. Si la segunda
+   * tampoco la cubre, se sigue con el original: insistir más es gastar sin
+   * cambiar nada.
+   */
+  const cubreConsulta = (texto: string, consulta: string): boolean => {
+    const palabras = (s: string): string[] =>
+      norm(s)
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length > 3);
+    const objetivo = palabras(consulta);
+    if (objetivo.length === 0) return true;
+    const hay = new Set(palabras(texto));
+    return objetivo.filter((w) => hay.has(w)).length / objetivo.length >= 0.6;
+  };
+  let b = brief.brief!;
+  if (!b.outline.some((o) => cubreConsulta(o.h2, elegida.c.query))) {
+    log(`  el esqueleto no responde a «${elegida.c.query}»: se rehace el brief una vez`);
+    const segundo = await generateBrief(cfgLlm, alerta, market, undefined, {
+      urlsInternas: candidatosInternos,
+      comparativa: esComparativa,
+      ...(market.terminologia ? { terminologia: market.terminologia } : {}),
+      ...(secundariasDelBrief.length > 0 ? { secundarias: secundariasDelBrief } : {}),
+      ...(controlesParaPrompt ? { controles: controlesParaPrompt } : {}),
+      enfasis: `el esqueleto anterior no respondía a «${elegida.c.query}». La primera sección tiene que responderla con esas palabras en su encabezado; el resto cuelga de ella.`,
+    });
+    if (segundo.llm?.usage) {
+      const u = segundo.llm.usage;
+      acumularTokens((u.promptTokens ?? 0) + (u.completionTokens ?? 0));
+    }
+    if (segundo.ok && segundo.brief?.outline.some((o) => cubreConsulta(o.h2, elegida.c.query))) {
+      b = segundo.brief;
+      log(`  brief rehecho: «${b.outline[0]?.h2 ?? ''}»`);
+    } else {
+      log('  el segundo brief tampoco nombra la consulta: se sigue con el primero');
+    }
+  }
   briefConfianza = b.confidence;
   briefMd = [
   `# Brief — ${elegida.c.query}`,

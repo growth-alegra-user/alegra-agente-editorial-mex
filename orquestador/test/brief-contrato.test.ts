@@ -182,3 +182,16 @@ test('el brief debe asignar cada secundaria a una sola sección', () => {
   );
   assert.match(doble.errors.join(' '), /asignada a 2 secciones/);
 });
+
+test('la corrección obligatoria viaja al prompt del brief', async () => {
+  let prompt = '';
+  const fake = async (_c: LlmConfig, req: { user: string }): Promise<LlmResponse> => {
+    prompt = req.user;
+    return { ok: true, text: JSON.stringify(brief()), latencyMs: 1 };
+  };
+  const r = await generateBrief(cfg, alerta(), market, fake, {
+    enfasis: 'el esqueleto anterior no respondía a «consultar rfc»',
+  });
+  assert.equal(r.ok, true, r.error);
+  assert.match(prompt, /CORRECCIÓN OBLIGATORIA: el esqueleto anterior no respondía a «consultar rfc»/);
+});
