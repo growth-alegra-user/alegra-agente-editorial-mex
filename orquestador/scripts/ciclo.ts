@@ -1690,11 +1690,15 @@ if ((process.env.EDITORIAL_NOVEDADES ?? '1') !== '0' && existsSync(rutaNovedades
     });
     log(
       radar.activo
-        ? `novedades: ${radar.revisadas} titulares · ${radar.candidatas} candidata(s) · ${radar.aplicadas.length} dato(s) por corregir · ${radar.creaciones.length} artículo(s) nuevo(s)`
+        ? `novedades: ${radar.revisadas} titulares · ${radar.candidatas} candidata(s) · ${radar.aplicadas.length} dato(s) por corregir · ${radar.creaciones.length} artículo(s) nuevo(s) · ${radar.revisiones.length} ley(es) cubierta(s) por revisar`
         : `novedades: inactivo (${radar.motivo})`,
     );
     for (const a of radar.aplicadas) {
       log(`  ⚑ ${a.url.replace('https://blog.alegra.com', '')} — ${a.dato}`);
+    }
+    // La ley cambió y ya tenemos pieza: no se escribe sola, se pone a la vista.
+    for (const rv of radar.revisiones) {
+      log(`  ⚖ revisar ${rv.url.replace('https://blog.alegra.com', '')} — ${rv.titulo.slice(0, 90)} (${rv.fuente})`);
     }
     for (const c of radar.creaciones) {
       log(`  ✎ ${c.consulta} (${c.fuenteNombre})`);

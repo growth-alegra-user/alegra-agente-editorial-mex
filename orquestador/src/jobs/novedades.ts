@@ -173,6 +173,11 @@ export type ResultadoRadar = {
   aplicadas: Aplicada[];
   /** Huecos editoriales con fuente: no hay página que cubra la novedad. */
   creaciones: CreacionNovedad[];
+  /**
+   * La ley dice algo y ya tenemos una pieza del tema: hay que avisar y revisar si
+   * la pieza lo refleja. No se escribe nada por esto; se pone a la vista.
+   */
+  revisiones: Array<{ url: string; titulo: string; fuente: string; fecha?: string }>;
   descartadas: string[];
   uso: { entrada: number; salida: number; llamadas: number };
 };
@@ -632,6 +637,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     candidatas: 0,
     aplicadas: [],
     creaciones: [],
+    revisiones: [],
     descartadas: [],
     uso,
   };
@@ -641,6 +647,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   const ahoraIso = o.hoy.toISOString();
   const aplicadas: Aplicada[] = [];
   const creaciones: CreacionNovedad[] = [];
+  const revisiones: Array<{ url: string; titulo: string; fuente: string; fecha?: string }> = [];
   const descartadas: string[] = [];
 
   const ponerOverride = (url: string, ov: OverrideExactitud): void => {
@@ -802,6 +809,18 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
   for (const novedad of nuevas) {
     const clave = hash(novedad.url);
     const cercanas = paginasCandidatas(novedad, o.perfiles);
+    if (cercanas.length > 0) {
+      // Hay pieza del tema: la ley cambió y hay que mirarla. No se escribe nada
+      // aquí; se deja a la vista para que el ciclo lo revise o lo avise.
+      if (esCambioNormativo(novedad) && revisiones.length < 5) {
+        revisiones.push({
+          url: cercanas[0]!.perfil.url,
+          titulo: novedad.titulo,
+          fuente: novedad.fuente,
+          ...(novedad.fecha ? { fecha: novedad.fecha } : {}),
+        });
+      }
+    }
     if (cercanas.length === 0) {
       // Sin página que la cubra: si es un cambio normativo de fondo, es un
       // hueco editorial con fuente y se propone artículo nuevo. Una nota de
@@ -924,6 +943,7 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
     candidatas: nuevas.length,
     aplicadas,
     creaciones,
+    revisiones,
     descartadas,
     uso,
   };
