@@ -2385,7 +2385,11 @@ async function planBCreacion(
   detalle: string;
 } | null> {
   if (!wpCfg || offline) return null;
-  const huecos = huecosDeContenido((gsc?.rows ?? []) as never, {
+  // Los huecos se calculan sobre el dataset page+query del mercado, no sobre el de
+  // consulta+país: ese último no trae la página, así que toda consulta parecía no
+  // tener URL propia y los «huecos» de creación eran inventados.
+  const filasGap = (pagina90.rows.length > 0 ? pagina90.rows : (gsc?.rows ?? [])) as never;
+  const huecos = huecosDeContenido(filasGap, {
     minimoImpresiones: opciones.minimoImpresiones ?? 500,
     desdePosicion: opciones.desdePosicion ?? 15,
     top: 6,
