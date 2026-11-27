@@ -1763,6 +1763,8 @@ const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === no
 // corrida terminó cambiando el título de «ruc-panama». Cada cosa manda en su
 // terreno: hueco → artículo nuevo; consulta con URL → esa URL.
 const embudoQuiereCrear = elegida.decision === 'CREAR_CON_ACTIVO' && !urlObjetivo;
+/** La corrida se convirtió en intervención porque la creación estaba bloqueada. */
+let intervencionForzada = false;
 let decision: Decision = embudoQuiereCrear
   ? ({
       estado: 'CREATE_CANDIDATE',
@@ -2004,30 +2006,59 @@ if (decision.estado === 'CREATE_CANDIDATE' && !offline) {
       log('');
       log(`DUEÑO EXISTENTE: ${explicarDueno(dueno)}`);
       log(`No se crea «${elegida.c.query}»: ya tiene URL. Lo que toca es intervenirla, no duplicarla.`);
-      if (!flag('dry-run'))
-        await avisar(
-          [
-            `🛑 ${marketId.toUpperCase()} · no se crea`,
-            '',
-            `Consulta: «${elegida.c.query}»`,
-            `Ya la atiende: ${dueno.url}`,
-            `${dueno.impresiones.toLocaleString('es-MX')} impresiones · posición ${dueno.posicion.toFixed(1)}`,
-            '',
-            'Se detuvo la creación para no abrir una URL que compita con la que ya existe. Tokens: 0.',
-          ].join(String.fromCharCode(10)),
-        );
-      // Se pasa al siguiente candidato en vez de cerrar el día. Antes el guard
-      // hacía process.exit y México se quedó cuatro mañanas seguidas en «no se
-      // crea» sobre la misma consulta, sin producir nada.
+      // No se duplica la URL: se optimiza la que ya atiende la consulta. Antes
+      // esto solo devolvía el aviso «no se crea» y el mercado se quedaba quieto
+      // cuatro mañanas seguidas. Un radar que no trabaja no es un radar.
       marcarTemaDescartado(elegida.c.query, `ya la atiende ${dueno.url}`);
-      const siguiente = await planBEnEscalera();
-      if (siguiente) {
-        decision = siguiente.decision;
-        elegida = siguiente.elegida as NonNullable<typeof elegida>;
-        log(`  siguiente candidato: ${siguiente.detalle}`);
+      const ficha = inventario.find((i) => i.url === dueno.url) as { modified?: string } | undefined;
+      const diasEditada = ficha?.modified
+        ? Math.floor((Date.now() - Date.parse(ficha.modified)) / 86_400_000)
+        : 999;
+      if (diasEditada >= 7) {
+        intervencionForzada = true;
+        decision = {
+          estado: 'UPDATE_CANDIDATE',
+          url: dueno.url,
+          motivo: `«${elegida.c.query}» ya tiene URL: se optimiza la pieza en vez de abrir otra`,
+          hipotesis: {
+            problema: `la pieza que atiende «${elegida.c.query}» está en posición ${dueno.posicion.toFixed(1)} con ${dueno.impresiones.toLocaleString('es-MX')} impresiones`,
+            consulta: elegida.c.query,
+            cambioMinimo: `reforzar la respuesta a «${elegida.c.query}» en la URL existente: título, primer bloque y preguntas frecuentes, sin tocar slug ni URL`,
+            porQue: `${dueno.impresiones.toLocaleString('es-MX')} impresiones ya llegan a esa URL y la posición ${dueno.posicion.toFixed(1)} deja clics sobre la mesa`,
+            noTocar: ['URL', 'slug', 'bloques protegidos'],
+            kpi: 'CTR y posición de la URL a 45 días',
+            revisionDias: 45,
+          },
+        } as typeof decision;
+        elegida = {
+          ...elegida,
+          best: dueno.url,
+          decision: 'INTERVENIR',
+          motivo: `optimizar la URL que ya atiende «${elegida.c.query}»`,
+        } as NonNullable<typeof elegida>;
+        log(`  en vez de crear: se optimiza ${dueno.url} (editada hace ${diasEditada} días)`);
+        if (!flag('dry-run'))
+          await avisar(
+            [
+              `♻️ ${marketId.toUpperCase()} · no se crea: se optimiza la que ya existe`,
+              '',
+              `Consulta: «${elegida.c.query}»`,
+              `URL: ${dueno.url}`,
+              `${dueno.impresiones.toLocaleString('es-MX')} impresiones · posición ${dueno.posicion.toFixed(1)}`,
+              '',
+              'Abrir otra URL competiría con esta. Se refuerza la que ya rankea: sin cambiar slug ni URL.',
+            ].join(String.fromCharCode(10)),
+          );
       } else {
-        saveState(STATE_PATH, state);
-        process.exit(0);
+        const siguiente = await planBEnEscalera();
+        if (siguiente) {
+          decision = siguiente.decision;
+          elegida = siguiente.elegida as NonNullable<typeof elegida>;
+          log(`  siguiente candidato: ${siguiente.detalle}`);
+        } else {
+          saveState(STATE_PATH, state);
+          process.exit(0);
+        }
       }
     }
   } catch (e) {
@@ -2367,7 +2398,7 @@ async function planBEnEscalera(): Promise<Awaited<ReturnType<typeof planBCreacio
  * pagina pequena se queda fuera del corte y la etapa 1 concluiria «demanda
  * nula» sobre un dato que no llego.
  */
-if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline && !decisionDelRadar) {
+if (decision.estado === 'UPDATE_CANDIDATE' && decision.url && wpCfg && !offline && !decisionDelRadar && !intervencionForzada) {
   try {
     const dirigida = new URL(decision.url).pathname.replace(/\/+$/, '');
     const slugVivo = dirigida.split('/').filter(Boolean).pop() ?? '';
