@@ -58,7 +58,15 @@ export type Prioridad = 'P1' | 'P2' | 'P3';
  * Antes de eso Google aún está indexando y probando el artículo: intervenir el
  * título con esos datos es adivinar.
  */
-export const MINIMO_MADURACION_DIAS = 45;
+/**
+ * Días que hay que esperar tras publicar o editar antes de juzgar una página.
+ *
+ * Estaba fijo en 45 y, sumado al enfriamiento de otros 45, dejaba el radar sin
+ * nada que hacer: cualquier edición retiraba la página tres meses. A 21 días hay
+ * señal suficiente para decidir y el mercado sigue teniendo cola.
+ *   EDITORIAL_MADURACION_DIAS=30  para volver a ser conservador
+ */
+export const MINIMO_MADURACION_DIAS = Math.max(7, Number(process.env.EDITORIAL_MADURACION_DIAS ?? 21));
 
 export type Veredicto = {
   url: string;

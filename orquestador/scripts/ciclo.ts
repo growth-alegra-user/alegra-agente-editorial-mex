@@ -739,7 +739,10 @@ const idDe = (o: { decision: string; c: { query: string } }) =>
 // Días que se deja vivir una URL después de intervenirla. 45 por decisión
 // editorial: una página necesita reindexarse y reposicionar antes de que valga
 // la pena medirla, y volver antes solo mide el ruido de la transición.
-const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 45));
+// 45 días de enfriamiento sobre 45 de maduración dejaban cada página fuera del
+// radar 90 días después de una sola edición. 15 mantiene el orden sin vaciar la
+// cola; se sube con EDITORIAL_COOLDOWN_DIAS.
+const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 15));
 const ultimaIntervencion = new Map<string, string>();
 // La clave se normaliza UNA vez aquí: `normalizarUrl` quita barra final y
 // mayúsculas. Antes el mapa guardaba `.../slug/` y el selector preguntaba por
