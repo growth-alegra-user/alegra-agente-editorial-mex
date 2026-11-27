@@ -2328,6 +2328,42 @@ if (!offline) {
     log('');
     log(`RADAR ${candidata.semaforo.toUpperCase()}: ${candidata.tema} → ${candidata.url}`);
     log(`  se trabaja aunque venga de otra consulta o esté en maduración: cambió la norma`);
+  } else if (candidata) {
+    // El radar marcó «crear» y no mandó URL: es una obligación nueva que ninguna
+    // pieza cubre. Antes se ignoraba (solo se miraba `candidata?.url`), así que el
+    // radar podía pedir un artículo nuevo y el orquestador no lo escribía nunca.
+    const consulta = candidata.consultas[0] ?? candidata.tema;
+    const norma = candidata.novedad?.providencia ?? 'la norma vigente';
+    decision = {
+      estado: 'CREATE_CANDIDATE',
+      motivo: `prioridad del radar (${candidata.semaforo}) sin URL: ${candidata.novedad?.materia ?? candidata.tema}`,
+      hipotesis: {
+        problema: candidata.coberturaActual ?? `ninguna pieza responde a «${consulta}»`,
+        consulta,
+        cambioMinimo: `crear un artículo que responda a «${consulta}» con ${norma}: ${(candidata.incorporar ?? []).join('; ')}`,
+        porQue: `el radar detectó un cambio normativo sin cobertura: ${candidata.novedad?.materia ?? candidata.tema}`,
+        noTocar: ['URL de las entradas existentes'],
+        kpi: 'impresiones y clics de la URL nueva a 90 días',
+        revisionDias: 90,
+      },
+    } as typeof decision;
+    elegida = {
+      ...elegida,
+      c: {
+        query: consulta,
+        impressions: elegida?.c.impressions ?? 0,
+        clicks: elegida?.c.clicks ?? 0,
+        ctr: elegida?.c.ctr ?? 0,
+        position: elegida?.c.position ?? 0,
+      },
+      best: undefined,
+      decision: 'CREAR_CON_ACTIVO',
+      motivo: `prioridad del radar: crear «${consulta}»`,
+    } as unknown as NonNullable<typeof elegida>;
+    decisionDelRadar = true;
+    log('');
+    log(`RADAR ${candidata.semaforo.toUpperCase()} · CREAR: ${candidata.tema}`);
+    log(`  ninguna URL lo cubre: se escribe «${consulta}» con ${norma}`);
   }
 }
 
