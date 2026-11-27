@@ -379,12 +379,21 @@ const leerColaTemas = (): string[] => {
       const mapa = JSON.parse(readFileSync(TEMAS_DESCARTADOS, 'utf8')) as Record<string, string>;
       const cuando = mapa[consulta.trim().toLowerCase()];
       if (!cuando) return false;
-      return Date.now() - new Date(cuando).getTime() < 90 * 86_400_000;
+      const vigencia = 90 * 86_400_000;
+      return Date.now() - new Date(cuando).getTime() < vigencia;
     } catch {
       return false;
     }
   };
-  const marcarTemaDescartado = (consulta: string, motivo: string): void => {
+  /**
+   * Un tema se descarta cuando NO CONVIENE, no cuando el agente no pudo.
+   *
+   * Antes todo bloqueo mandaba el tema 90 días a la nevera: un fallo de puertas o
+   * una URL ocupada enterraban un tema con demanda durante un trimestre.
+   *   dias = 90  el tema no conviene (lo atiende otra URL, ya se descartó antes)
+   *   dias = 7   bloqueo técnico: mañana se vuelve a intentar
+   */
+  const marcarTemaDescartado = (consulta: string, motivo: string, dias = 90): void => {
     try {
       mkdirSync(join(ROOT, 'data', 'entrada', 'temas'), { recursive: true });
       const mapa = existsSync(TEMAS_DESCARTADOS)
@@ -392,7 +401,7 @@ const leerColaTemas = (): string[] => {
         : {};
       mapa[consulta.trim().toLowerCase()] = new Date().toISOString();
       writeFileSync(TEMAS_DESCARTADOS, JSON.stringify(mapa, null, 1), 'utf8');
-      log(`  tema descartado 90 días: «${consulta}» — ${motivo}`);
+      log(`  tema descartado ${dias} días: «${consulta}» — ${motivo}`);
     } catch {
       /* si no se puede escribir, se reintenta mañana */
     }
@@ -1968,6 +1977,53 @@ if (decision.estado !== 'UPDATE_CANDIDATE' && decision.estado !== 'CREATE_CANDID
     ? perfiles.filter((p) => elegiblesEtapa1.has(norm(p.url)))
     : perfiles;
   const continuo = elegirContinuo(objetivoActual, now, cfgSel, ultimaIntervencion);
+
+  // ── ÚLTIMO PELDAÑO: REFRESCO ────────────────────────────────────────────
+  /**
+   * Intervención, creación y novedades pueden no dejar nada: todo en maduración,
+   * la consulta con dueño, sin huecos. Antes la corrida terminaba ahí y el
+   * mercado se quedaba quieto.
+   *
+   * Una pieza que ya gana clics siempre admite ponerse al día: vigencia, tabla de
+   * datos y preguntas frecuentes con fuente oficial. Aquí se elige la de más
+   * clics que no se haya tocado en 7 días y se marca como intervención forzada,
+   * que no pasa por el filtro de CTR: el motivo es el dato viejo, no la señal.
+   */
+  if (!continuo && !offline && wpCfg) {
+    const diasSinTocar = (url: string): number => {
+      const f = inventario.find((i) => i.url === url) as { modified?: string } | undefined;
+      if (!f?.modified) return 999;
+      const dias = Math.floor((Date.now() - Date.parse(f.modified)) / 86_400_000);
+      return Number.isFinite(dias) ? dias : 999;
+    };
+    const clicsDe = (p: { consultas?: Array<{ clicks?: number }> }): number =>
+      (p.consultas ?? []).reduce((suma, c) => suma + (c.clicks ?? 0), 0);
+    const candidata = [...objetivoActual]
+      .filter((p) => diasSinTocar(p.url) >= 7)
+      .sort((a, b) => clicsDe(b) - clicsDe(a))[0] as
+      | { url: string; consultas?: Array<{ clicks?: number; position?: number; query?: string }> }
+      | undefined;
+    if (candidata) {
+      intervencionForzada = true;
+      decision = {
+        estado: 'UPDATE_CANDIDATE',
+        url: candidata.url,
+        motivo: 'refresco: ninguna otra vía dio trabajo y esta pieza ya gana clics',
+        hipotesis: {
+          problema: `la pieza gana ${Math.round(clicsDe(candidata)).toLocaleString('es-MX')} clics al mes en posición ${(candidata.consultas?.[0]?.position ?? 0).toFixed(1)} y puede rendir más con los datos al día`,
+          consulta: candidata.consultas?.[0]?.query ?? elegida.c.query,
+          cambioMinimo: 'poner al día vigencia, tabla de datos y preguntas frecuentes con fuente oficial, sin tocar URL ni slug',
+          porQue: 'intervención, creación y novedades no dejaron trabajo: se refresca la pieza con más clics',
+          noTocar: ['URL', 'slug', 'bloques protegidos'],
+          kpi: 'clics y posición a 45 días',
+          revisionDias: 45,
+        },
+      } as unknown as Decision;
+      urlObjetivo = candidata.url;
+      log(`  último peldaño: refresco de ${candidata.url} (sin tocar hace ${diasSinTocar(candidata.url)} días)`);
+    }
+  }
+
   if (continuo) {
     decision = continuo;
     if (continuo.url) urlObjetivo = continuo.url;
@@ -2013,7 +2069,6 @@ if (decision.estado === 'CREATE_CANDIDATE' && !offline) {
       // No se duplica la URL: se optimiza la que ya atiende la consulta. Antes
       // esto solo devolvía el aviso «no se crea» y el mercado se quedaba quieto
       // cuatro mañanas seguidas. Un radar que no trabaja no es un radar.
-      marcarTemaDescartado(elegida.c.query, `ya la atiende ${dueno.url}`);
       const ficha = inventario.find((i) => i.url === dueno.url) as { modified?: string } | undefined;
       const diasEditada = ficha?.modified
         ? Math.floor((Date.now() - Date.parse(ficha.modified)) / 86_400_000)
@@ -2137,7 +2192,7 @@ if (decision.estado === 'CREATE_CANDIDATE' && wpCfg && !offline) {
     log(`No se redacta una pieza nueva para «${elegida.c.query}»: la URL ya existe. Tokens: 0.`);
     // El tema no se reintenta mañana: consumirlo aquí evita repetir la consulta.
     quitarDeColaTemas(elegida.c.query);
-    marcarTemaDescartado(elegida.c.query, `slug ocupado por ${ocupado.link}`);
+    marcarTemaDescartado(elegida.c.query, `slug ocupado por ${ocupado.link}`, 7);
     if (!flag('dry-run')) {
       await avisar(
         [
