@@ -149,6 +149,14 @@ function buildUserPrompt(
   if (secundarias.length > 0) {
     lines.push(`KEYWORDS SECUNDARIAS A ASIGNAR (cada una a una sola sección): ${secundarias.map((x) => `«${x}»`).join(' · ')}`);
   }
+  const consultaObjetivo =
+    (alert as { signals?: { query?: string } }).signals?.query ?? alert.demand?.primaryQuery ?? null;
+  if (consultaObjetivo) {
+    lines.push(`CONSULTA OBJETIVO: «${consultaObjetivo}»`);
+    lines.push(
+      '- El título, el H1 y el primer bloque responden a ESA consulta. No cambies de tema aunque la evidencia traiga otros datos: si un dato no sirve para responderla, no entra.',
+    );
+  }
   lines.push(`SEÑAL DETECTADA: ${alert.kind} (${alert.severity})`);
   lines.push(`ACCIÓN PROPUESTA POR EL MOTOR: ${alert.action}`);
   lines.push('');
