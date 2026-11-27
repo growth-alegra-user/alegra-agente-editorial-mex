@@ -19,6 +19,15 @@ Solo lo que cambie una **obligación, tasa, plazo o trámite** para una pyme, o 
 consulta con demanda real que el blog no atiende. Una noticia sin consecuencia
 práctica no entra. Distingue siempre publicación, entrada en vigor y transición.
 
+Busca en dos direcciones, y las dos son obligatorias:
+
+1. **Lo que ya tiene pieza** → `accion: "intervenir"`, con la URL real y qué le falta.
+2. **Lo que no tiene ninguna pieza** → `accion: "crear"`, **sin `url`**. Una norma
+   nueva que crea una obligación, un trámite, una tasa o un régimen para un
+   colectivo que el blog atiende (pymes, contadores, sujetos obligados) es un
+   artículo nuevo, no una actualización. Si no lo propones tú, nadie lo escribe:
+   el orquestador solo crea temas que trae la demanda o el radar.
+
 ## Cómo comprobar si ya existe una URL
 
 Sin conectores MCP: usa la API pública del blog (no requiere credenciales).
@@ -34,8 +43,9 @@ real. Si no hay ninguna → `crear`, sin `url`.
 ## Salida: un archivo por país
 
 `orquestador/config/editorial/prioridades/<mercado>.radar.json`
-(`mx`, `ve`, `pa`). Máximo **3 items por país**. Si hay más, deja los de mayor
-impacto y anota el resto en el informe del final.
+(`mx`, `ve`, `pa`). Máximo **5 items por país**, y al menos uno con
+`accion: "crear"` cuando exista una obligación nueva sin cobertura. Si hay más,
+deja los de mayor impacto y anota el resto en el informe del final.
 
 ```json
 {
