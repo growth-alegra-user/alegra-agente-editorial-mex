@@ -1778,6 +1778,8 @@ const perfilesObjetivo = urlObjetivo ? perfiles.filter((p) => norm(p.url) === no
 const embudoQuiereCrear = elegida.decision === 'CREAR_CON_ACTIVO' && !urlObjetivo;
 /** La corrida se convirtió en intervención porque la creación estaba bloqueada. */
 let intervencionForzada = false;
+/** Lead magnet propuesto en esta corrida: se muestra también si el artículo falla. */
+let propuestaLeadAviso: string | null = null;
 let decision: Decision = embudoQuiereCrear
   ? ({
       estado: 'CREATE_CANDIDATE',
@@ -2736,6 +2738,7 @@ const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido
     err.message,
     '',
     'Nada se escribió en WordPress.',
+    ...(propuestaLeadAviso ? ['', 'Lead magnet propuesto para este tema:', propuestaLeadAviso, '(se construye aparte; no se menciona en el artículo)'] : []),
     '',
     `Para reintentar: node scripts/ciclo.ts --market=${marketId} --repetir`,
   ].join('\n'));
@@ -2918,13 +2921,35 @@ if (sinFuente) {
 // se reutiliza en vez de volver a pagarla. Solo sirve para la MISMA consulta y
 // la MISMA URL: uno de «contalink» usado en «constancia fiscal» es peor que
 // ninguno.
+/**
+ * ¿El esqueleto responde a la consulta objetivo? (60 % de sus palabras
+ * significativas). Se usa para validar el brief recién generado y también el que
+ * viene de la caché: un brief guardado que habla de otro tema es peor que
+ * ninguno, porque gasta tres intentos de artículo.
+ */
+const cubreConsulta = (texto: string, consulta: string): boolean => {
+  const palabras = (s: string): string[] =>
+    norm(s)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 3);
+  const objetivo = palabras(consulta);
+  if (objetivo.length === 0) return true;
+  const hay = new Set(palabras(texto));
+  return objetivo.filter((w) => hay.has(w)).length / objetivo.length >= 0.6;
+};
+const esqueletoCoherente = (brief?: unknown): boolean => {
+  const outline = (brief as Brief | undefined)?.outline;
+  if (!outline || outline.length === 0) return false;
+  return outline.some((h) => cubreConsulta(h.h2, elegida.c.query));
+};
+
 const archivoBrief = rutaBriefCache(join(ROOT, 'data', 'estado', 'briefs'), job.id);
 const briefGuardado = leerBriefReutilizable(archivoBrief, { query: elegida.c.query, url: alerta.url });
 
 if (offline) {
   briefMd = fx!.briefMarkdown;
   log('brief: reproducido desde el artefacto guardado (no se llamó al modelo)');
-} else if (briefGuardado) {
+} else if (briefGuardado && esqueletoCoherente(briefGuardado.brief)) {
   briefMd = briefGuardado.briefMd;
   briefConfianza = briefGuardado.confianza;
   briefReutilizado = true;
@@ -2932,6 +2957,9 @@ if (offline) {
   if (!briefObj) log('  aviso: el brief reutilizado no trae el esqueleto guardado (versión anterior); el artículo no tendrá contrato de estructura');
   log(`brief reutilizado del intento anterior (${new Date(briefGuardado.at).toISOString().slice(0, 16).replace('T', ' ')}) · 0 tokens`);
 } else {
+  if (briefGuardado) {
+    log(`  el brief guardado no responde a «${elegida.c.query}»: se descarta y se genera uno nuevo`);
+  }
   // Secundarias que el brief debe repartir entre secciones: las consultas que la
   // URL ya recibe en Search Console, sin la dueña ni la marca. Se asignan en el
   // brief para que no acaben repartidas por todo el artículo.
@@ -2972,16 +3000,6 @@ if (brief.llm?.usage) {
    * tampoco la cubre, se sigue con el original: insistir más es gastar sin
    * cambiar nada.
    */
-  const cubreConsulta = (texto: string, consulta: string): boolean => {
-    const palabras = (s: string): string[] =>
-      norm(s)
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length > 3);
-    const objetivo = palabras(consulta);
-    if (objetivo.length === 0) return true;
-    const hay = new Set(palabras(texto));
-    return objetivo.filter((w) => hay.has(w)).length / objetivo.length >= 0.6;
-  };
   let b = brief.brief!;
   if (!b.outline.some((o) => cubreConsulta(o.h2, elegida.c.query))) {
     log(`  el esqueleto no responde a «${elegida.c.query}»: se rehace el brief una vez`);
@@ -3075,13 +3093,19 @@ if (!herramienta && briefObj?.leadMagnet) {
       : /checklist|lista/i.test(texto)
         ? 'checklist'
         : 'guia';
+  // El nombre sale de lo que va antes de los dos puntos: la descripción completa
+  // como nombre daba propuestas ilegibles («Calculadora de costo de planilla PA:
+  // recibe como parámetro la tabla oficial vige…»).
+  const nombre =
+    (texto.split(/[:.—–]/)[0] ?? texto).trim().replace(/\s+/g, ' ').slice(0, 70) || texto.slice(0, 70);
   const { guardada, repetida } = guardarPropuesta(ROOT, marketId, {
-    nombre: texto.slice(0, 80),
+    nombre,
     tipo,
     resuelve: texto,
     consulta: elegida.c.query,
   });
   propuestaLead = lineaPropuesta(guardada);
+  propuestaLeadAviso = `${guardada.tipo.toUpperCase()}: «${guardada.nombre}» — ${guardada.resuelve}`;
   log(`  lead magnet propuesto: ${guardada.nombre}${repetida ? ` (pedido ${guardada.veces} veces)` : ''}`);
 }
 

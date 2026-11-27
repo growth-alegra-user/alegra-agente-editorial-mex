@@ -182,6 +182,15 @@ const RULES: Rule[] = [
     pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/posts$/,
     reason: 'Crear borrador de artículo nuevo (status=draft, sin slug)',
   },
+  // WordPress — historial de revisiones de UNA entrada (solo lectura). Lo usa la
+  // intervención para comparar antes de editar. Al no estar en la allowlist
+  // abortaba la corrida entera en Venezuela (27-11).
+  {
+    method: 'GET',
+    host: 'blog.alegra.com',
+    pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/posts\/\d+\/revisions$/,
+    reason: 'Historial de revisiones de una entrada (lectura)',
+  },
   // WordPress — actualización del contenido de UNA entrada concreta.
   // El código que la usa nunca envía `slug`, guarda respaldo antes y verifica
   // después que la URL no cambió.

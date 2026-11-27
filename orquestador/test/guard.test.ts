@@ -83,3 +83,15 @@ test('la allowlist es explícita y auditable', () => {
   const claves = rules.map((r) => `${r.method} ${r.host} ${r.pathPattern.source}`);
   assert.equal(new Set(claves).size, claves.length, 'hay reglas repetidas');
 });
+
+test('leer el historial de revisiones de una entrada no está bloqueado', () => {
+  const r = isAllowed(
+    'GET',
+    'https://blog.alegra.com/venezuela/wp-json/wp/v2/posts/232814/revisions?per_page=10&context=edit',
+  );
+  assert.equal(r.allowed, true, 'la intervención necesita comparar el historial antes de editar');
+});
+
+test('un borrado de entrada sigue prohibido', () => {
+  assert.equal(isAllowed('DELETE', 'https://blog.alegra.com/venezuela/wp-json/wp/v2/posts/232814').allowed, false);
+});
