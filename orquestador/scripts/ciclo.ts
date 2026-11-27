@@ -61,6 +61,7 @@ import { clasificarTipoEditorial, esTemaComparativo } from '../src/jobs/completi
 import { bloqueControles, cargarControles } from '../src/editorial/controles.ts';
 import { avisosDescarte, bloquePrioridades, cargarPrioridades, prioridadParaTema, prioridadQueManda, prioridadesAlAviso } from '../src/editorial/prioridades.ts';
 import { mezclarSecciones } from '../src/drafts/anexar.ts';
+import { corregirIdentificador, explicarCorreccion } from '../src/editorial/identificadores.ts';
 import { guardarPropuesta, lineaPropuesta, type PropuestaLeadMagnet } from '../src/editorial/lead-magnets.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
@@ -326,14 +327,28 @@ const window = windowEndingAt(reportingCutoff(now, 3), 28);
 const ISO3: Record<string, string> = { MX: 'MEX', CO: 'COL', PA: 'PAN', CR: 'CRI', DO: 'DOM', VE: 'VEN' };
 const pais = ISO3[market.countryCode] ?? market.countryCode;
 
+/**
+ * Los tres mercados leen la misma propiedad (`sc-domain:alegra.com`), así que sin
+ * filtrar por país cada mercado ve la demanda de los otros: Panamá y Venezuela
+ * recibían «consultar rfc» con las mismas 755 impresiones que México y las dos
+ * intentaban escribir un artículo sobre un impuesto que no existe allí.
+ */
+const PAIS_GSC: Record<string, string> = { mx: 'mex', pa: 'pan', ve: 'ven' };
 const gsc = offline
   ? { rows: fx!.gscRows as never[] }
   : await (async () => {
       const { token } = await getGscAccessToken(now);
-      return querySearchAnalytics({
+      const crudo = await querySearchAnalytics({
         accessToken: token, siteUrl: market.gscProperty, window,
         dimensions: ['query', 'country'], rowLimit: 5000, maxRows: 5000,
       });
+      const pais = PAIS_GSC[marketId];
+      if (!pais) return crudo;
+      const filas = (crudo.rows ?? []).filter((r) => {
+        const c = String((r as { country?: string }).country ?? pais).toLowerCase();
+        return c === pais;
+      });
+      return { ...crudo, rows: filas };
     })();
 
 // position es la posición media de la consulta en el mercado: sin ella no se
@@ -2376,7 +2391,13 @@ async function planBCreacion(
     top: 6,
   });
   for (const h of huecos) {
-    const consulta = h.consulta.trim();
+    const cruda = h.consulta.trim();
+    // En Panamá se dice RUC y en Venezuela RIF: una consulta con el identificador
+    // de otro país se traduce antes de existir un slug, o se descarta.
+    const { consulta, ajeno } = corregirIdentificador(cruda, marketId);
+    if (ajeno) {
+      log(`  «${cruda}» se trabaja como «${consulta}» — ${explicarCorreccion(ajeno, marketId)}`);
+    }
     if (!consulta || temaExcluido(consulta)) continue;
     if (prioridadParaTema(prioridadesMercado, [consulta])) continue;
     const base = consulta
