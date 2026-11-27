@@ -140,11 +140,17 @@ function buildUserPrompt(
     terminologia?: { usar: string[]; nunca: string[] };
     /** Secundarias que el brief debe repartir entre sus secciones. */
     secundarias?: string[];
+    /** Corrección al vuelo cuando el esqueleto anterior no respondía a la consulta. */
+    enfasis?: string;
   } = {},
 ): string {
   const lines: string[] = [];
   lines.push(`MERCADO: ${market.countryCode} (${market.locale}) · tono: ${market.tone.person}, ${market.tone.register}`);
   lines.push(`URL: ${alert.url}`);
+  if (opciones.enfasis) {
+    lines.push('');
+    lines.push(`CORRECCIÓN OBLIGATORIA: ${opciones.enfasis}`);
+  }
   const secundarias = (opciones.secundarias ?? []).map((x) => x.trim()).filter(Boolean);
   if (secundarias.length > 0) {
     lines.push(`KEYWORDS SECUNDARIAS A ASIGNAR (cada una a una sola sección): ${secundarias.map((x) => `«${x}»`).join(' · ')}`);
@@ -522,12 +528,15 @@ export async function generateBrief(
     secundarias?: string[];
     /** Criterios de revisión del mercado (ver src/editorial/controles.ts). */
     controles?: string;
+    /** Corrección al vuelo cuando el esqueleto anterior no respondía a la consulta. */
+    enfasis?: string;
   } = {},
 ): Promise<BriefResult> {
   const evidence = buildEvidence(alert);
   // Las únicas URLs internas que el brief puede elegir: las del inventario real
   // del mercado. Un enlace inventado rompe la navegación del blog.
   const urlsInternas = (opciones.urlsInternas ?? []).slice(0, 8);
+  const enfasis = opciones.enfasis;
   const urlsPermitidas = new Set(urlsInternas.map((u) => u.url));
   const validIds = new Set(evidence.map((e) => e.id));
   const secundarias = (opciones.secundarias ?? []).map((x) => x.trim()).filter(Boolean);
@@ -542,6 +551,7 @@ export async function generateBrief(
       comparativa: opciones.comparativa === true,
       ...(opciones.terminologia ? { terminologia: opciones.terminologia } : {}),
       ...(secundarias.length > 0 ? { secundarias } : {}),
+      ...(enfasis ? { enfasis } : {}),
     })}${extra}`;
 
   const llm = await completer(cfg, {
