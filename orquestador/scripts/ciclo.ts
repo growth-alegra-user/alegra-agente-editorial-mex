@@ -3509,13 +3509,42 @@ const reparacion = await repararHastaAprobar<Borrador>({
     opcionesUltimoIntento = opcionesEval;
     const ev = evaluarArticulo(b.html, opcionesEval);
     ultima.evaluacion = ev;
+    // Una reescritura que borra tablas, listas de pasos o fuentes de la entrada
+    // viva no es una reescritura: es otro artículo sobre la misma URL. Antes esto
+    // solo se detectaba al publicar (27-11: 54 bloques eliminados, 69.000 tokens
+    // tirados y la prioridad roja de Venezuela sin tocar). Ahora entra en el bucle
+    // de reparación, que ya sabe reintentar con la lista de lo que no se toca.
+    const violaPlan = planActual
+      ? validarPlanCumplido(planActual, snapAntes?.activos ?? [], inventarioActivos(b.html))
+      : [];
+    if (violaPlan.length > 0) {
+      log(`  plan: ${violaPlan.length} bloque(s) protegidos eliminados en este intento`);
+    }
     log(`  evaluación: ${resumenEvaluacion(ev)} · ${ev.faltantes.length} requisito(s) sin cubrir`);
-    return { ok: ev.ok, faltantes: ev.faltantes, errores: ev.errores };
+    return {
+      ok: ev.ok && violaPlan.length === 0,
+      faltantes: [
+        ...ev.faltantes,
+        ...violaPlan.map((v) => ({
+          id: v.codigo,
+          nivel: 'critico',
+          descripcion: `no elimines este bloque de la entrada: ${v.detalle}`,
+        })),
+      ],
+      errores: ev.errores,
+    };
   },
   iniciales: {
     faltantes: [],
     maxIntentos: maxReparaciones,
-    ...(planActual ? { protegidos: planActual.preserveExactly.slice(0, 8) } : {}),
+    ...(planActual
+      ? {
+          protegidos: (snapAntes?.activos ?? [])
+            .filter((a) => planActual!.preserveExactly.includes(a.assetId))
+            .slice(0, 10)
+            .map((a) => a.muestra),
+        }
+      : {}),
   },
 });
 

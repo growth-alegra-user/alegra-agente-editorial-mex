@@ -182,12 +182,15 @@ function buildUserPrompt(
   "productosComparados": ["nombre comercial del producto comparado"],
   "interlinks": [{ "anchor": "texto ancla de 2-5 palabras", "url": "una URL de la lista de internas", "motivo": "por qué enlaza ahí" }],
   "faqs": ["pregunta frecuente a responder"],
-  "leadMagnet": "activo diferencial propuesto o null",
+  "leadMagnet": "herramienta concreta que convendría construir para este tema: nombre + qué calcula o resuelve (aunque no exista todavía)",
   "missingData": ["dato que falta para decidir mejor"]
 }`);
   lines.push('');
   lines.push('REGLAS DEL ESQUELETO');
   lines.push('- 4 a 6 H2, en el orden en que deben aparecer. El primero responde la consulta sin rodeos.');
+  lines.push(
+    '- leadMagnet: propone SIEMPRE una herramienta concreta para este tema (calculadora, plantilla, checklist o generador) con nombre propio y lo que resuelve. Es una propuesta para el equipo, no se menciona en el artículo. Usa null solo si el tema no admite ninguna.',
+  );
   lines.push('- Al menos 3 H2 llevan H3 (uno o dos cada uno). Sin H3 el brief no se acepta.');
   if ((opciones.secundarias ?? []).length > 0) {
     lines.push(
