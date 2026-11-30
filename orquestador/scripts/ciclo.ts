@@ -67,7 +67,7 @@ import { proponerHerramienta } from '../src/llm/herramienta.ts';
 import { leerFuente } from '../src/jobs/fuentes.ts';
 import { verificarArticulo } from '../src/drafts/afirmaciones.ts';
 import { alcanceDeIntervencion } from '../src/drafts/alcance.ts';
-import { agregarSeccion, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
+import { agregarSeccion, bloquesNoRegenerables, dividirEnBloques, elegirBloque, reemplazarSeccion, renderSeccion } from '../src/drafts/editarBloque.ts';
 import { reponerActivosPerdidos, type Recuperado } from '../src/drafts/recuperacion.ts';
 import { disparadorDe, registrarFin, registrarInicio } from '../src/jobs/latido.ts';
 import { archivoTokens, hoyIso, leerGastado, sumarGastado } from '../src/jobs/tokens.ts';
@@ -3669,6 +3669,22 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
       await fallar('contenido', new Error(editado.error ?? 'no se pudo aplicar la sección'));
     }
     htmlFinal = editado.html;
+    // Un reemplazo de sección se lleva por delante lo que la sección nueva no
+    // sabe escribir: un acordeón de preguntas frecuentes (`wp:details`), el HTML
+    // de un plugin, un shortcode. Antes eso moría en el gate de preservación con
+    // «UNKNOWN_BLOCK_CHANGE» y se perdían los tokens (MX, 30-11: el acordeón de
+    // «Preguntas frecuentes sobre el Sorteo El Buen Fin 2026»). Se devuelven esos
+    // bloques, con su HTML literal, al final de la sección nueva.
+    const removido: string | undefined =
+      'removido' in editado ? (editado as { removido?: string }).removido : undefined;
+    const conservar = removido ? bloquesNoRegenerables(removido) : [];
+    if (conservar.length > 0 && objetivo) {
+      const conBloques = reemplazarSeccion(snapAntes.html, objetivo.ancla!, `${fragmento}\n${conservar.join('\n')}`);
+      if (conBloques.ok) {
+        htmlFinal = conBloques.html;
+        log(`  sección: se conservan ${conservar.length} bloque(s) del original que la nueva no puede escribir`);
+      }
+    }
   }
   let activosDespues = inventarioActivos(htmlFinal);
   let gate = gateRegresion(snapAntes.activos, activosDespues);

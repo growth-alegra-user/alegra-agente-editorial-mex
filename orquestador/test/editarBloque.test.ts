@@ -17,7 +17,9 @@ import {
   renderSeccion,
   validarSeccion,
 } from '../src/drafts/editarBloque.ts';
-import { generateSeccion } from '../src/llm/seccion.ts';
+import { generateSeccion } from "../src/llm/seccion.ts";
+import { bloquesNoRegenerables } from "../src/drafts/editarBloque.ts";
+import { gateRegresion, inventarioActivos } from "../src/drafts/preservacion.ts";
 
 const ARTICULO = [
   '<p>Entrada con la keyword: alegra vs contalink.</p>',
@@ -120,4 +122,55 @@ test('un componente mal formado se descarta en vez de romper el bloque', async (
   );
   assert.equal(r.ok, true, r.error);
   assert.equal(r.seccion?.component, undefined);
+});
+
+/**
+ * Regresión MX del 30-11-2026.
+ *
+ * Al reemplazar la sección de preguntas frecuentes se perdía el acordeón del
+ * artículo publicado (`wp:details`, un bloque que el renderer no puede volver a
+ * escribir). El gate de preservación lo bloqueaba con `UNKNOWN_BLOCK_CHANGE` y la
+ * corrida moría después de pagar el artículo. Ahora el reemplazo devuelve esos
+ * bloques dentro de la sección nueva.
+ */
+const CON_ACORDEON = [
+  '<h2>Preguntas frecuentes sobre el Sorteo El Buen Fin 2026</h2>',
+  '<!-- wp:details --><details class="wp-block-details"><summary>¿Quién puede participar?</summary><p>Los comercios con operaciones elegibles.</p></details><!-- /wp:details -->',
+  '<p>Texto normal que sí se puede reescribir.</p>',
+  '<h2>Otra sección</h2>',
+  '<p>Cierre.</p>',
+].join('\n');
+
+test('el reemplazo informa qué trozo del artículo sale', () => {
+  const r = reemplazarSeccion(CON_ACORDEON, 'Preguntas frecuentes sobre el Sorteo El Buen Fin 2026', '<h2>Preguntas frecuentes</h2><p>Nuevo.</p>');
+  assert.equal(r.ok, true);
+  assert.ok((r.removido ?? '').includes('wp:details'), 'el trozo removido tiene el acordeón');
+  assert.equal(/wp:details/.test(r.html), false, 'el reemplazo se lo llevó');
+});
+
+test('solo se conservan los bloques que el renderer no puede escribir', () => {
+  const bloques = bloquesNoRegenerables(CON_ACORDEON);
+  assert.equal(bloques.length, 1);
+  assert.ok(bloques[0]!.includes('wp:details'));
+  assert.equal(bloques.some((b) => b.includes('wp:paragraph')), false, 'un párrafo no se duplica');
+});
+
+test('devolver el acordeón deja el gate de preservación en verde', () => {
+  const antes = inventarioActivos(CON_ACORDEON);
+  const soloReemplazo = reemplazarSeccion(
+    CON_ACORDEON,
+    'Preguntas frecuentes sobre el Sorteo El Buen Fin 2026',
+    '<h2>Preguntas frecuentes</h2><p>Nuevo texto de la sección.</p>',
+  );
+  assert.equal(gateRegresion(antes, inventarioActivos(soloReemplazo.html)).bloqueado, true, 'sin reponer, bloquea');
+
+  const conservar = bloquesNoRegenerables(soloReemplazo.removido ?? '');
+  const conBloques = reemplazarSeccion(
+    CON_ACORDEON,
+    'Preguntas frecuentes sobre el Sorteo El Buen Fin 2026',
+    `<h2>Preguntas frecuentes</h2><p>Nuevo texto de la sección.</p>\n${conservar.join('\n')}`,
+  );
+  const gate = gateRegresion(antes, inventarioActivos(conBloques.html));
+  assert.equal(gate.bloqueado, false, gate.bloqueos.map((b) => `${b.codigo}: ${b.detalle}`).join(' | '));
+  assert.ok(conBloques.html.includes('¿Quién puede participar?'), 'el acordeón sigue en el artículo');
 });

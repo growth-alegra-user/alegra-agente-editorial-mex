@@ -122,7 +122,11 @@ const unico = (html: string, ancla: string): number[] =>
  * no existe o está repetida no se toca nada: adivinar el bloque equivocado es
  * peor que no editar.
  */
-export function reemplazarSeccion(html: string, ancla: string, fragmento: string): { ok: boolean; html: string; error?: string } {
+export function reemplazarSeccion(
+  html: string,
+  ancla: string,
+  fragmento: string,
+): { ok: boolean; html: string; error?: string; removido?: string } {
   const indices = unico(html, ancla);
   if (indices.length === 0) return { ok: false, html, error: `no hay ninguna sección con el H2 «${ancla}»` };
   if (indices.length > 1) return { ok: false, html, error: `hay ${indices.length} secciones con el H2 «${ancla}»: elige una` };
@@ -133,7 +137,57 @@ export function reemplazarSeccion(html: string, ancla: string, fragmento: string
   const siguiente = bloques[i + 1];
   const inicio = bloque.inicio;
   const fin = siguiente ? siguiente.inicio : html.length;
-  return { ok: true, html: `${html.slice(0, inicio)}${fragmento}\n${html.slice(fin)}`.trimEnd() };
+  return {
+    ok: true,
+    html: `${html.slice(0, inicio)}${fragmento}\n${html.slice(fin)}`.trimEnd(),
+    // Trozo que sale del artículo: quien reemplaza decide si hay algo que no
+    // puede regenerar y hay que devolverlo (ver `bloquesNoRegenerables`).
+    removido: html.slice(inicio, fin),
+  };
+}
+
+/**
+ * Bloques del original que una sección nueva NO puede volver a escribir.
+ *
+ * El renderer sabe escribir párrafos, encabezados, tablas, listas, pasos,
+ * tarjetas y la ficha. Lo que no sabe: acordeones (`wp:details`), HTML propio de
+ * un plugin, shortcodes, incrustados. Si un reemplazo de sección se los lleva por
+ * delante, el gate de preservación lo bloquea (`UNKNOWN_BLOCK_CHANGE`) y la
+ * corrida muere con «se perdió un bloque no reconocido» (MX, 30-11: el acordeón
+ * de «Preguntas frecuentes sobre el Sorteo El Buen Fin 2026»).
+ *
+ * Devuelve el HTML literal de esos bloques, en orden, para devolverlos dentro de
+ * la sección nueva. Lo que el renderer sí sabe escribir (`paragraph`, `heading`,
+ * `list`, `quote`, `table`, `image`, `separator`) no entra: repetirlo duplicaría
+ * el texto.
+ */
+const NO_REGENERABLE = new Set([
+  'details',
+  'html',
+  'shortcode',
+  'embed',
+  'video',
+  'audio',
+  'file',
+  'cover',
+  'media-text',
+  'gallery',
+  'accordion',
+  'tabs',
+  'button',
+  'buttons',
+  'toc',
+  'table-of-contents',
+  'wpcf7',
+]);
+
+export function bloquesNoRegenerables(trozo: string): string[] {
+  const salida: string[] = [];
+  for (const m of trozo.matchAll(/<!--\s*wp:([a-z0-9/_-]+)[\s\S]*?<!--\s*\/wp:\1\s*-->/gi)) {
+    const nombre = (m[1] ?? '').toLowerCase();
+    if (NO_REGENERABLE.has(nombre)) salida.push(m[0]);
+  }
+  return salida;
 }
 
 /** Añade una sección al final del artículo. */
