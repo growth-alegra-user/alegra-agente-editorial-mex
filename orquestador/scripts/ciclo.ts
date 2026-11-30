@@ -1222,7 +1222,10 @@ const enEspera = (o: { best: string | null; c: { query: string } }): number | nu
 let pendientes = conMezcla.filter((o) => {
   if (yaHechas.has(idDe(o)) && !flag('repetir')) return false;
   if (agotadas.has(idDe(o)) && !flag('repetir')) return false;
-  if (o.decision === 'INTERVENIR' && !flag('repetir') && enEspera(o) !== null) return false;
+  // `--repetir` reintenta lo que falló o quedó agotado, pero NO salta el
+  // enfriamiento: una página editada hace tres días vuelve al radar cuando su
+  // ventana lo permita, no porque se relance la corrida a mano.
+  if (o.decision === 'INTERVENIR' && enEspera(o) !== null) return false;
   return true;
 });
 const apartadas = conMezcla.filter((o) => !pendientes.includes(o));
