@@ -1,0 +1,32 @@
+{
+  "actualizado": "2026-11-30",
+  "items": [
+    {
+      "id": "pa-validar-factura-cufe",
+      "semaforo": "amarillo",
+      "accion": "intervenir",
+      "noCrear": true,
+      "url": "https://blog.alegra.com/panama/validar-factura-electronica-en-panama/",
+      "tema": "Validar factura por CUFE o QR y deslindar el solapamiento con RUC y CUFE",
+      "consultas": [
+        "validar factura electronica panama",
+        "validar cufe",
+        "consulta factura electronica dgi"
+      ],
+      "coberturaActual": "La guía recibe 19 sesiones orgánicas (14 con interacción) pero solapa con la guía de RUC y con la definición de CUFE. Ahrefs estima 1.000 búsquedas para «CUFE» y 10 para «validar CUFE»: conviene que esta URL sea el procedimiento, la de RUC la identificación del emisor y la de CUFE la definición y ubicación del código.",
+      "incorporar": [
+        "procedimiento de validación por CUFE y por QR como tema propio de esta URL",
+        "tabla «dato disponible / qué hacer / qué confirma»",
+        "qué hacer si el comprobante no aparece en la DGI",
+        "enlace a la guía de errores de factura electrónica cuando haya diferencias"
+      ],
+      "fuentes": [
+        { "tipo": "fuente oficial", "nombre": "DGI — Consulta pública de facturas por CUFE", "url": "https://dgi-fep.mef.gob.pa/Consultas/FacturasporCUFE" }
+      ],
+      "validacion": {
+        "estado": "pendiente",
+        "motivo": "el reparto de temas entre las tres URL es una decisión editorial; la consulta pública de la DGI ya está comprobada en la pieza"
+      }
+    }
+  ]
+}
