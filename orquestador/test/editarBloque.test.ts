@@ -174,3 +174,27 @@ test('devolver el acordeón deja el gate de preservación en verde', () => {
   assert.equal(gate.bloqueado, false, gate.bloqueos.map((b) => `${b.codigo}: ${b.detalle}`).join(' | '));
   assert.ok(conBloques.html.includes('¿Quién puede participar?'), 'el acordeón sigue en el artículo');
 });
+
+/**
+ * La sección de preguntas frecuentes del artículo de MX está guardada en bloques
+ * de Gutenberg (`wp:heading` + `wp:paragraph`). Mientras la prosa contó como
+ * «bloque desconocido», reemplazar esa sección siempre se leía como pérdida.
+ */
+test('la prosa en bloques no cuenta como bloque protegido', () => {
+  const gutenberg = [
+    '<!-- wp:heading --><h2 class="wp-block-heading">Preguntas frecuentes sobre el Sorteo El Buen Fin 2026</h2><!-- /wp:heading -->',
+    '<!-- wp:paragraph --><p>Respuesta vieja.</p><!-- /wp:paragraph -->',
+    '<h2>Otra sección</h2><p>Cierre.</p>',
+  ].join('\n');
+
+  const antes = inventarioActivos(gutenberg);
+  assert.equal(antes.some((a) => a.tipo === 'BLOQUE_DESCONOCIDO'), false, 'la prosa no se protege');
+
+  const r = reemplazarSeccion(
+    gutenberg,
+    'Preguntas frecuentes sobre el Sorteo El Buen Fin 2026',
+    '<h2>Preguntas frecuentes 2026</h2><p>Respuesta nueva y más completa.</p>',
+  );
+  const gate = gateRegresion(antes, inventarioActivos(r.html));
+  assert.equal(gate.bloqueado, false, gate.bloqueos.map((b) => `${b.codigo}: ${b.detalle}`).join(' | '));
+});

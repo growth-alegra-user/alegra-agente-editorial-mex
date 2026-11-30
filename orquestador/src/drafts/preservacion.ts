@@ -165,9 +165,25 @@ export function inventarioActivos(html: string): Activo[] {
   }
 
   // Bloques que no reconocemos: se protegen siempre.
-  for (const m of html.matchAll(/<!-- wp:[a-z/-]+[\s\S]*?<!-- \/wp:[a-z/-]+ -->/gi)) {
+  //
+  // Menos dos: `wp:paragraph` y `wp:heading` son la prosa que el renderer escribe
+  // a propósito. Protegerlos convertía cualquier reescritura en una pérdida
+  // ("se perdió un bloque no reconocido: <texto del H2 viejo>") y por eso ninguna
+  // intervención podía pasar por el gate: MX 30-11 murió en «publicación» por el
+  // H2 de «Preguntas frecuentes sobre el Sorteo El Buen Fin 2026». Lo que se
+  // pierde de prosa lo vigilan `gateLongitud` (25 % menos palabras) y las puertas
+  // de contenido; lo que no se puede reescribir (acordeones, HTML de plugin,
+  // shortcodes, incrustados) sigue protegido.
+  for (const m of html.matchAll(/<!--\s*wp:([a-z0-9/_-]+)[\s\S]*?<!--\s*\/wp:\1\s*-->/gi)) {
     const trozo = m[0];
-    if (/wp:(table|image|list|embed)/i.test(trozo)) continue;
+    const nombre = (m[1] ?? '').toLowerCase();
+    // `wp:paragraph` y `wp:heading` son la prosa que el renderer escribe a
+    // propósito: protegerlos hacía que cualquier reescritura contara como pérdida
+    // y ninguna intervención podía pasar el gate. El resto (tablas, listas,
+    // imágenes, incrustados, y los bloques de plugin como `group`, `columns`,
+    // `details`, `html`, `shortcode`) sigue protegido.
+    if (/^(table|image|list|embed|paragraph|heading)$/.test(nombre)) continue;
+    if (/^wp:(table|image|list|embed)/i.test(trozo)) continue;
     activos.push({
       assetId: `desconocido-${firma(trozo)}`,
       tipo: 'BLOQUE_DESCONOCIDO',
