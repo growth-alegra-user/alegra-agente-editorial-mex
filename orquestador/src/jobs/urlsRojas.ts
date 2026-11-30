@@ -12,6 +12,7 @@
 
 import type { Restauracion } from './restauracion.ts';
 import { slugDeUrl } from './restauracion.ts';
+import { guardedFetch } from '../connectors/guard.ts';
 
 export type EstadoUrl = 'ok' | 'redirigida' | 'rota' | 'indeterminada';
 
@@ -140,7 +141,7 @@ export async function comprobarEstado(
   let http = 0;
   let destino: string | undefined;
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       method: 'GET',
       redirect: 'manual',
       headers: { 'User-Agent': opts.ua ?? 'curl/8.7.1', Accept: 'text/html' },

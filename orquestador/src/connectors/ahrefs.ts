@@ -11,6 +11,8 @@
 
 const BASE = 'https://api.ahrefs.com/v3';
 
+import { guardedFetch } from './guard.ts';
+
 export type AhrefsKeyword = {
   keyword: string;
   volume: number | null;
@@ -29,7 +31,7 @@ export const ahrefsDisponible = (): boolean => token().length > 0;
 const pedir = async (ruta: string, params: Record<string, string>): Promise<{ ok: boolean; cuerpo: unknown; units: number; error?: string }> => {
   const url = new URL(`${BASE}/${ruta}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url, {
+  const res = await guardedFetch(url.toString(), {
     headers: { Authorization: `Bearer ${token()}`, Accept: 'application/json' },
   });
   const texto = await res.text();

@@ -198,6 +198,39 @@ export type Bloqueo = {
 
 export type ResultadoGate = { bloqueado: boolean; bloqueos: Bloqueo[]; conservados: number; eliminados: number };
 
+/** Palabras del texto visible (sin etiquetas) de un HTML. */
+export function palabrasVisibles(html: string): number {
+  return texto(html).split(/\s+/).filter(Boolean).length;
+}
+
+/**
+ * Gate de longitud: un refresh NO puede recortar el artículo vivo.
+ *
+ * Conservar las tablas no basta: una intervención puede dejar intactos los
+ * activos protegidos y, a la vez, borrar media pieza de prosa. El `antes` se
+ * mide sobre lo que hay publicado (no sobre lo que declara el redactor).
+ *
+ * `umbral` es la fracción que se permite recortar (0,25 = 25 %). Una pieza de
+ * menos de 200 palabras no se juzga: no hay nada que proteger.
+ */
+export function gateLongitud(
+  antesHtml: string,
+  despuesHtml: string,
+  umbral = 0.25,
+): { bloqueado: boolean; antes: number; despues: number; motivo?: string } {
+  const antes = palabrasVisibles(antesHtml);
+  const despues = palabrasVisibles(despuesHtml);
+  if (antes < 200 || umbral <= 0) return { bloqueado: false, antes, despues };
+  const minimo = Math.floor(antes * (1 - umbral));
+  if (despues >= minimo) return { bloqueado: false, antes, despues };
+  return {
+    bloqueado: true,
+    antes,
+    despues,
+    motivo: `el texto pasaría de ${antes} a ${despues} palabras (${Math.round((despues / antes) * 100)} % del original): un refresh no puede recortar más del ${Math.round(umbral * 100)} %`,
+  };
+}
+
 /**
  * Gate de regresión: compara inventarios y bloquea la publicación cuando se
  * pierde un activo protegido, una fuente oficial o un bloque desconocido.
@@ -245,6 +278,9 @@ export function gateRegresion(
     }
   }
 
+  // `umbralCaracteres` se conserva por compatibilidad de firma. La longitud NO
+  // se puede juzgar aquí (solo llegan activos): se comprueba con `gateLongitud`,
+  // que recibe los dos HTML y corre en `escribirConGarantias`.
   void umbralCaracteres;
   return { bloqueado: bloqueos.length > 0, bloqueos, conservados, eliminados };
 }

@@ -20,6 +20,7 @@
 // propia versión y la clave de una intervención (`.../slug/`) no coincidía con
 // la de la página (`.../slug`), con lo que el enfriamiento nunca se aplicaba.
 import { ctrEsperado } from './decision.ts';
+import { ENFRIAMIENTO_DIAS } from '../editorial/estrategia.ts';
 import { normalizarUrl } from '../core/urls.ts';
 
 export type FilaGsc = {
@@ -138,7 +139,9 @@ export function marcarEstados(
   intervenciones: Map<string, string>,
   o: { cooldownDias?: number; hoy?: Date } = {},
 ): FilaParetoConEstado[] {
-  const cooldown = o.cooldownDias ?? 45;
+  // Sin valor explícito se usa el mismo enfriamiento que el ciclo: tener aquí un
+  // 45 propio hacía que el Pareto y el selector juzgaran distinto la misma URL.
+  const cooldown = o.cooldownDias ?? ENFRIAMIENTO_DIAS;
   const hoy = o.hoy ?? new Date();
   // La clave de una intervención puede venir con barra final, con mayúsculas o
   // con parámetros de campaña: se normaliza aquí para que «en frío» se aplique

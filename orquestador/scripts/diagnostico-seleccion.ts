@@ -34,7 +34,7 @@ import {
   type PerfilUrl,
 } from '../src/jobs/seleccion.ts';
 import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
-import { decidirEstrategia, MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
+import { decidirEstrategia, ENFRIAMIENTO_DIAS, MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { loadState, isCompleted } from '../src/jobs/store.ts';
 
 loadEnv();
@@ -86,7 +86,7 @@ const inventario = await (async () => {
 const pareto = marcarEstados(
   construirPareto(pagina90.rows as never, { minimoImpresiones: 500, dias: 90, host: market.host }),
   ultimaIntervencion,
-  { cooldownDias: 45, hoy: now },
+  { cooldownDias: ENFRIAMIENTO_DIAS, hoy: now },
 );
 
 const fechaPorUrl = new Map<string, string>();
@@ -103,7 +103,7 @@ const diasDeLaUrl = (url: string): number | null => {
 
 const enFrio = new Set(
   [...ultimaIntervencion.entries()]
-    .filter(([, fecha]) => (now.getTime() - new Date(fecha).getTime()) / 86_400_000 < 45)
+    .filter(([, fecha]) => (now.getTime() - new Date(fecha).getTime()) / 86_400_000 < ENFRIAMIENTO_DIAS)
     .map(([u]) => u.replace(/\/+$/, '').toLowerCase()),
 );
 const enCola = new Set(colaDeIntervencion(pareto, { enEnfriamiento: new Set(), max: 100 }).map((c) => c.url));
@@ -158,15 +158,15 @@ for (const f of pareto.slice(0, 5)) {
     console.log(`  · ${f.url} → sin perfil (fuera del corte de 25.000 filas) `);
     continue;
   }
-  const d = evaluarUrl(perfil, now, { ...CONFIG_POR_DEFECTO, cooldownDias: 45 }, ultimaIntervencion);
+  const d = evaluarUrl(perfil, now, { ...CONFIG_POR_DEFECTO, cooldownDias: ENFRIAMIENTO_DIAS }, ultimaIntervencion);
   const pag = ctrDePagina(perfil);
-  const h = construirHipotesis(perfil, { ...CONFIG_POR_DEFECTO, cooldownDias: 45 });
+  const h = construirHipotesis(perfil, { ...CONFIG_POR_DEFECTO, cooldownDias: ENFRIAMIENTO_DIAS });
   console.log(
     `  · ${f.url.replace(/^https?:\/\/[^/]+/, '')} → ${d.estado} · CTR página ${(pag.ctr * 100).toFixed(2)} % pos ${pag.posicion.toFixed(1)} · hipótesis ${h ? 'sí' : 'NO'} · ${d.motivo.slice(0, 110)}`,
   );
 }
 
-const delDia = elegirTrabajoDelDia(perfiles, now, { ...CONFIG_POR_DEFECTO, cooldownDias: 45 }, ultimaIntervencion);
+const delDia = elegirTrabajoDelDia(perfiles, now, { ...CONFIG_POR_DEFECTO, cooldownDias: ENFRIAMIENTO_DIAS }, ultimaIntervencion);
 console.log(`\nTRABAJO DEL DÍA (selector, todas las páginas): ${delDia.estado} ${delDia.url ?? ''}`);
 console.log(`  ${delDia.motivo}`);
 
@@ -200,14 +200,14 @@ const ganadora = cola[0];
 if (ganadora) {
   const perfilGanador = perfiles.find((p) => p.url === ganadora.c.url);
   const dGanador = perfilGanador
-    ? evaluarUrl(perfilGanador, now, { ...CONFIG_POR_DEFECTO, cooldownDias: 45 }, ultimaIntervencion)
+    ? evaluarUrl(perfilGanador, now, { ...CONFIG_POR_DEFECTO, cooldownDias: ENFRIAMIENTO_DIAS }, ultimaIntervencion)
     : null;
   console.log(
     `\nSIMULACIÓN DEL CICLO: consulta ganadora «${ganadora.c.query}» → selector ${dGanador?.estado ?? 'sin perfil'}`,
   );
   if (!dGanador || dGanador.estado !== 'UPDATE_CANDIDATE') {
     const elegibles = new Set(cola.map((x) => x.c.url!));
-    const alt = mejorIntervencionDelMercado(perfiles, now, { ...CONFIG_POR_DEFECTO, cooldownDias: 45 }, ultimaIntervencion, elegibles);
+    const alt = mejorIntervencionDelMercado(perfiles, now, { ...CONFIG_POR_DEFECTO, cooldownDias: ENFRIAMIENTO_DIAS }, ultimaIntervencion, elegibles);
     console.log(`  la ganadora no autoriza → alternativa del mercado: ${alt?.url ?? 'NINGUNA'}`);
     if (alt) console.log(`  ${alt.motivo}`);
   } else {
@@ -222,7 +222,7 @@ if (objetivo) {
   if (!perfil) {
     console.log('  no hay perfil (sin filas page+query para esa URL)');
   } else {
-    const d = evaluarUrl(perfil, now, { ...CONFIG_POR_DEFECTO, cooldownDias: 45 }, ultimaIntervencion);
+    const d = evaluarUrl(perfil, now, { ...CONFIG_POR_DEFECTO, cooldownDias: ENFRIAMIENTO_DIAS }, ultimaIntervencion);
     const pag = ctrDePagina(perfil);
     console.log(`  estado: ${d.estado}`);
     console.log(`  motivo: ${d.motivo}`);

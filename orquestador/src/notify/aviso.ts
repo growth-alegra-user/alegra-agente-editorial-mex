@@ -55,6 +55,12 @@ export type DatosTrabajo = {
   fuentes: string[];
   /** Lead magnet que el brief propone construir (no se promete en el artículo). */
   herramientaPropuesta?: string;
+  /**
+   * Por qué la pieza queda en borrador y no publicada (autopublicación apagada,
+   * semáforo por debajo del umbral, `--borrador`). Sin esto el operador ve
+   * «borrador» y no sabe si es una decisión o un fallo.
+   */
+  motivoBorrador?: string;
   /** Consumo de proveedores de pago en esta corrida (Ahrefs), si hubo. */
   datos?: string | null;
   rankMath: { escrito: boolean; titulo: string; descripcion: string; keyword: string };
@@ -201,6 +207,9 @@ export function avisoTrabajo(d: DatosTrabajo): string {
   lineas.push('', `Control de calidad: ${qa.join(' · ')}`);
 
   lineas.push('', lineaCambio(d));
+  if (d.resultado === 'borrador' && d.motivoBorrador) {
+    lineas.push(`Por qué queda en borrador: ${d.motivoBorrador}`);
+  }
   if (d.fuentes.length > 0) lineas.push(`Fuentes oficiales: ${d.fuentes.join(' · ')}`);
   if (d.datos) lineas.push(`Datos de pago: ${d.datos}`);
   if (d.editUrl) lineas.push('', `Editar: ${d.editUrl}`);

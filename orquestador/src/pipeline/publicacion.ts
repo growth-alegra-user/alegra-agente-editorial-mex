@@ -20,6 +20,8 @@ export type ResultadoPublicacion = {
   error?: string;
   metricas: Metricas;
   detalle: string[];
+  /** Estado real en WordPress tras el postflight: `publish` o `draft`. */
+  estadoWp?: string;
 };
 
 export type EscenarioSimulado = 'ok' | 'postflight_fail' | 'plan_violation';
@@ -46,7 +48,12 @@ function adaptadoresReales(e: {
 }): Adaptadores {
   return {
     async leer(slug) {
-      return aSnapshot(await fetchLivePost(e.wpCfg, slug, e.postTypes), slug);
+      // Se leen también borradores: el postflight tiene que poder verificar lo
+      // que se acaba de escribir cuando el destino es un borrador (modo prudente).
+      return aSnapshot(
+        await fetchLivePost(e.wpCfg, slug, e.postTypes, ['publish', 'draft', 'pending', 'future']),
+        slug,
+      );
     },
     async escribir(postId, html, meta) {
       const campos = { ...e.campos, ...(e.sinContenido ? {} : { html }), ...(meta?.title ? { metaTitulo: meta.title } : {}) };
@@ -56,10 +63,15 @@ function adaptadoresReales(e: {
         : { ok: false, ...(r.error ? { error: r.error } : {}) };
     },
     async restaurar(snap) {
-      const r = await actualizarEntrada(e.wpCfg, snap.postId, { titulo: snap.title, html: snap.html } as never);
+      // Se devuelve el contenido Y el estado original: restaurar un borrador
+      // como `publish` publicaba justo lo que el postflight había rechazado.
+      const estado = snap.status === 'publish' ? 'publish' : 'draft';
+      const r = await actualizarEntrada(e.wpCfg, snap.postId, { titulo: snap.title, html: snap.html, estado } as never);
       return r.ok ? { ok: true } : { ok: false, ...(r.error ? { error: r.error } : {}) };
     },
     async aBorrador(postId) {
+      // `estado: 'draft'` explícito: `actualizarEntrada` lo respeta desde el
+      // arreglo del 30-11 (antes forzaba `publish` y este paso publicaba).
       const r = await actualizarEntrada(e.wpCfg, postId, { estado: 'draft' } as never);
       return r.ok ? { ok: true } : { ok: false, ...(r.error ? { error: r.error } : {}) };
     },
@@ -165,6 +177,7 @@ export async function escribirPublicacion(e: {
     modo: e.modo,
     ...(postIdFinal ? { postId: postIdFinal } : {}),
     ...(ok && linkFinal ? { link: linkFinal } : {}),
+    ...(ok && r.estadoWp ? { estadoWp: r.estadoWp } : {}),
     ...(ok ? {} : { error: `${r.estado}: ${r.detalle[0] ?? 'sin detalle'}` }),
     metricas: r.metricas,
     detalle: r.detalle,
