@@ -1,0 +1,98 @@
+{
+  "actualizado": "2026-11-30",
+  "items": [
+    {
+      "id": "mx-csf-no-condiciona-facturacion",
+      "semaforo": "rojo",
+      "accion": "intervenir",
+      "noCrear": true,
+      "url": "https://blog.alegra.com/mexico/constancia-de-situacion-fiscal/",
+      "tema": "La constancia de situación fiscal no condiciona la facturación",
+      "consultas": [
+        "como sacar constancia de situacion fiscal",
+        "constancia de situacion fiscal",
+        "descargar constancia de situacion fiscal"
+      ],
+      "coberturaActual": "La guía presenta la constancia como requisito para facturar. El SAT sostiene que la expedición de una factura no puede condicionarse a exhibirla. Además la pieza cayó 66 % en sesiones orgánicas (572 frente a 1.698) con unas 6.600 búsquedas mensuales y posición 9 para «cómo sacar constancia de situación fiscal».",
+      "incorporar": [
+        "aclarar en el primer bloque que facturar no puede condicionarse a la constancia",
+        "procedimiento de descarga desde el portal del SAT, paso a paso",
+        "qué datos revisar antes de usarla (RFC, régimen, domicilio)",
+        "enlace a la guía de emisión del CFDI en Siempre Al Día"
+      ],
+      "fuentes": [
+        {
+          "tipo": "fuente oficial",
+          "nombre": "SAT — Constancia de situación fiscal",
+          "url": "https://www.sat.gob.mx/"
+        }
+      ],
+      "validacion": {
+        "estado": "pendiente",
+        "motivo": "la regla de que la facturación no se condiciona a la constancia debe leerse en la fuente del SAT antes de escribirla; la caída de sesiones viene de GA4 y ya está comprobada"
+      }
+    },
+    {
+      "id": "mx-buen-fin-2026-verificacion",
+      "semaforo": "amarillo",
+      "accion": "intervenir",
+      "noCrear": true,
+      "url": "https://blog.alegra.com/mexico/buen-fin-estimulo-pagos-electronicos/",
+      "tema": "Sorteo Buen Fin 2026: verificar la participación con el RFC",
+      "consultas": [
+        "sorteo buen fin 2026",
+        "buen fin sorteo como participar",
+        "sorteo buen fin rfc"
+      ],
+      "coberturaActual": "La guía remite a las bases para consultar las fechas. No explica que los comercios ya pueden verificar su participación con el RFC ni tiene el calendario del sorteo a la vista.",
+      "incorporar": [
+        "calendario del sorteo en el primer bloque: 4 de diciembre 12:00 h y resultados desde el 7 de diciembre",
+        "cómo verificar la participación con el RFC, paso a paso",
+        "qué hacer si el comercio no aparece como participante",
+        "enlace al minisitio oficial del sorteo"
+      ],
+      "fuentes": [
+        {
+          "tipo": "fuente oficial",
+          "nombre": "SAT — Minisitio Sorteo El Buen Fin 2026",
+          "url": "https://www.sat.gob.mx/minisitio/SorteoElBuenFin"
+        },
+        {
+          "tipo": "bases oficiales",
+          "nombre": "SAT — Bases, términos y condiciones del Sorteo El Buen Fin 2026 (PDF)",
+          "url": "https://sat.gob.mx/minisitio/SorteoElBuenFin/documentos/Bases_Terminos_Condiciones_Participacion_Requisitos_SBF2026.pdf"
+        }
+      ],
+      "validacion": {
+        "estado": "validada",
+        "motivo": "leído en el minisitio oficial del SAT el 30-11-2026",
+        "hechos": [
+          {
+            "dato": "el sorteo se celebra el 4 de diciembre de 2026 a las 12:00 horas",
+            "cita": "«El sorteo se llevará a cabo 4 de diciembre de 2026 y se transmitirá en vivo»",
+            "articulo": "Bases del sorteo — «Fecha, hora y lugar de celebración del sorteo»"
+          },
+          {
+            "dato": "los resultados se publican a partir del 7 de diciembre de 2026",
+            "cita": "«Los resultados se publicarán a partir del 7 de diciembre de 2026 en este sitio»",
+            "articulo": "Minisitio SAT — «Resultados y entrega de premios»"
+          },
+          {
+            "dato": "hay una bolsa de 100 millones de pesos para comercios, con premio mayor de 260 mil pesos",
+            "cita": "«hay una bolsa de 100 millones de pesos que se repartirá en un premio mayor de 260 mil pesos y 4 mil 987 premios de 20 mil pesos»",
+            "articulo": "Bases del sorteo — premios para comercios"
+          },
+          {
+            "dato": "los premios se depositan antes del 5 de enero de 2027",
+            "cita": "«los premios se depositarán antes del 5 de enero de 2027»",
+            "articulo": "Comunicado SAT — entrega de premios"
+          }
+        ],
+        "noDice": [
+          "no atribuye al SAT un plazo distinto para reclamar premios",
+          "no afirma que la verificación con el RFC sustituya la consulta de resultados"
+        ]
+      }
+    }
+  ]
+}
