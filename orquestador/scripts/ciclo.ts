@@ -2826,6 +2826,20 @@ const fallar = async (paso: string, err: Error, estado: Job['status'] = 'fallido
     saveState(STATE_PATH, state);
     console.error(`\n⏸️  PAUSADO en «${paso}»: presupuesto del gateway agotado.`);
     console.error(`  No es un fallo del artículo: el intento NO se consume (queda en ${intentosPrevios}).`);
+    // Un solo aviso por día: con el saldo a cero fallan los tres mercados y cada
+    // corrida repetía el mismo mensaje cada media hora. Se avisa la primera vez y
+    // el resto queda en el log.
+    const selloCuota = join(ROOT, 'data', 'entrada', `cuota-agotada-${hoyIso()}.json`);
+    if (existsSync(selloCuota)) {
+      console.error('  cuota: ya se avisó hoy, no se repite el mensaje.');
+      process.exit(1);
+    }
+    try {
+      mkdirSync(join(ROOT, 'data', 'entrada'), { recursive: true });
+      writeFileSync(selloCuota, JSON.stringify({ mercado: marketId, paso, cuando: new Date().toISOString() }), 'utf8');
+    } catch {
+      /* sin sello se avisa igual */
+    }
     await avisar(
       [
         `⏸️ ${marketId.toUpperCase()} · pausado: presupuesto del gateway agotado`,
