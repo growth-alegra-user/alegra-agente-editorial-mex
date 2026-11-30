@@ -69,7 +69,33 @@ const ultimaPieza = (mercado: string): Date | null => {
 };
 
 type Latido = { market: string; inicio: string; disparador?: string; fin?: string; resultado?: string; detalle?: string };
-type CacheNovedades = { revisadas?: number; descartadas?: string[]; activo?: boolean; motivo?: string };
+type CacheNovedades = { vistos?: Record<string, { fecha?: string; resultado?: string }> };
+
+/**
+ * Corridas del mercado, leídas del histórico append-only (`corridas.log`).
+ *
+ * El JSON `<mercado>.json` es UNO por mercado y lo reescribe cada proceso: con el
+ * carril `ambos` corren dos (creador y optimizador) y el último borra al primero,
+ * así que puede esconder un fallo. El log tiene una línea por corrida.
+ * Formato: `2026-11-30T19:39:59.865Z · mx · cron · fallido · detalle`
+ */
+const corridasDelMercado = (mercado: string): Latido[] => {
+  const ruta = join(ROOT, 'data', 'estado', 'corridas.log');
+  if (!existsSync(ruta)) return [];
+  try {
+    return readFileSync(ruta, 'utf8')
+      // Sin escapes en el fuente: se parte por salto de línea y `trim()` se come el CR.
+      .split(String.fromCharCode(10))
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => l.split(' · '))
+      .filter((p) => p.length >= 4 && p[1] === mercado)
+      .map((p) => ({ market: p[1]!, inicio: p[0]!, disparador: p[2], resultado: p[3], detalle: p.slice(4).join(' · ') }))
+      .sort((a, b) => (a.inicio < b.inicio ? -1 : 1));
+  } catch {
+    return [];
+  }
+};
 
 const problemas: string[] = [];
 const estadoOk: string[] = [];
@@ -83,24 +109,32 @@ for (const id of ids) {
   getMarket(markets, id); // valida que el mercado existe y la config carga
 
   const latido = leerJson<Latido>(join(ROOT, 'data', 'estado', 'corridas', `${id}.json`));
-  if (!latido) {
+  const historial = corridasDelMercado(id);
+  const ultimaCorrida = historial.at(-1);
+  if (!latido && historial.length === 0) {
     problemas.push(`${etiqueta}: nunca ha corrido (no hay latido en data/estado/corridas/${id}.json)`);
     continue;
   }
 
-  const desdeInicio = horas(latido.inicio);
-  if (desdeInicio === null) {
-    problemas.push(`${etiqueta}: el latido no tiene fecha de inicio legible (${latido.inicio})`);
-  } else if (!latido.fin && desdeInicio > 2) {
+  // Corrida colgada: el latido abierto del mercado (esto sí vive en el JSON).
+  const desdeInicio = latido ? horas(latido.inicio) : null;
+  if (latido && desdeInicio !== null && !latido.fin && desdeInicio > 2) {
     problemas.push(
       `${etiqueta}: corrida colgada — empezó hace ${Math.round(desdeInicio)} h y no registró final` +
         (latido.detalle ? ` (último paso: ${latido.detalle})` : ''),
     );
-  } else if (latido.resultado === 'fallido' && desdeInicio <= HORAS_FALLO) {
+  }
+
+  // Fallo reciente: se mira el histórico, que no se pisa entre carriles.
+  const falloReciente = [...historial].reverse().find((c) => c.resultado === 'fallido' && (horas(c.inicio) ?? 999) <= HORAS_FALLO);
+  const okReciente = [...historial].reverse().find((c) => c.resultado === 'ok' && (horas(c.inicio) ?? 999) <= HORAS_FALLO);
+  if (falloReciente && (!okReciente || falloReciente.inicio > okReciente.inicio)) {
     problemas.push(
-      `${etiqueta}: la última corrida falló hace ${Math.round(desdeInicio)} h` +
-        (latido.detalle ? ` en «${latido.detalle}»` : ''),
+      `${etiqueta}: la última corrida falló hace ${Math.round(horas(falloReciente.inicio) ?? 0)} h` +
+        (falloReciente.detalle ? ` — ${falloReciente.detalle.slice(0, 160)}` : ''),
     );
+  } else if (historial.length === 0 && latido?.resultado === 'fallido' && desdeInicio !== null && desdeInicio <= HORAS_FALLO) {
+    problemas.push(`${etiqueta}: la última corrida falló hace ${Math.round(desdeInicio)} h`);
   }
 
   const pieza = ultimaPieza(id);
@@ -111,32 +145,38 @@ for (const id of ids) {
     if (dias > DIAS_SIN_PIEZA) {
       problemas.push(`${etiqueta}: ${Math.floor(dias)} días sin una pieza nueva (la última fue ${pieza.toISOString().slice(0, 10)})`);
     }
-    // «Corrió y no dejó nada»: el final es reciente, con resultado ok, y la
-    // pieza más nueva es anterior al arranque de esa corrida.
-    const desdeFin = horas(latido.fin);
-    if (latido.fin && latido.resultado === 'ok' && desdeFin !== null && desdeFin > HORAS && desdeFin < HORAS_FALLO) {
-      if (pieza.getTime() < new Date(latido.inicio).getTime()) {
+    // «Corrió y no dejó nada»: la última corrida «ok» ya terminó hace más de N
+    // horas y la pieza más nueva es anterior a su arranque.
+    const referencia = okReciente ?? ultimaCorrida;
+    const desdeRef = horas(referencia?.inicio);
+    if (referencia && referencia.resultado === 'ok' && desdeRef !== null && desdeRef > HORAS && desdeRef < HORAS_FALLO) {
+      if (pieza.getTime() < new Date(referencia.inicio).getTime()) {
         problemas.push(
-          `${etiqueta}: corrió hace ${Math.round(desdeFin)} h, terminó «ok» y NO dejó pieza nueva` +
-            (latido.detalle ? ` (terminó en «${latido.detalle}»)` : ''),
+          `${etiqueta}: corrió hace ${Math.round(desdeRef)} h, terminó «ok» y NO dejó pieza nueva` +
+            (referencia.detalle ? ` (terminó en «${referencia.detalle.slice(0, 80)}»)` : ''),
         );
       }
     }
   }
 
-  // Radar: un «0 novedades» sin cobertura es una mentira involuntaria.
+  // Radar: el caché guarda cada titular evaluado (`vistos`). Si no aparece uno
+  // nuevo en tres días, el radar está leyendo fuentes vacías o está apagado.
   const cache = leerJson<CacheNovedades>(join(ROOT, 'data', 'estado', 'novedades', `${id}.json`));
-  if (cache && cache.activo === false) {
-    problemas.push(`${etiqueta}: el radar está inactivo (${cache.motivo ?? 'sin motivo declarado'})`);
-  } else if (cache && (cache.revisadas ?? 0) === 0) {
-    problemas.push(`${etiqueta}: el radar no leyó ni un titular en la última corrida`);
-  } else if (cache && (cache.descartadas?.length ?? 0) > 0 && (cache.descartadas?.length ?? 0) >= (cache.revisadas ?? 0)) {
-    problemas.push(`${etiqueta}: el radar descartó todas las fuentes (${cache.descartadas?.length ?? 0})`);
+  if (cache?.vistos) {
+    const fechas = Object.values(cache.vistos)
+      .map((v) => v.fecha)
+      .filter((f): f is string => typeof f === 'string' && f.length > 0)
+      .sort();
+    const ultima = fechas.at(-1);
+    const diasRadar = ultima ? (ahora.getTime() - new Date(ultima).getTime()) / 86_400_000 : null;
+    if (diasRadar !== null && diasRadar > 3) {
+      problemas.push(`radar: no evalúa un titular nuevo desde hace ${Math.floor(diasRadar)} días (fuentes vacías o radar apagado)`);
+    }
   }
 
   if (problemas.length === 0) {
     estadoOk.push(
-      `${etiqueta}: ok · última corrida ${latido.fin ? latido.fin.slice(0, 16).replace('T', ' ') : 'sin cerrar'} (${latido.resultado ?? 'n/d'})`,
+      `${etiqueta}: ok · última corrida ${latido?.fin ? latido.fin.slice(0, 16).replace('T', ' ') : 'sin cerrar'} (${latido?.resultado ?? 'n/d'})`,
     );
   }
 }
