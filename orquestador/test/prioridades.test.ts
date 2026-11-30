@@ -19,8 +19,14 @@ test('Venezuela carga sus tres prioridades y los demás mercados no heredan nada
   assert.ok(urls.includes('https://blog.alegra.com/venezuela/sistema-de-facturacion-homologado-por-el-seniat/'));
   assert.ok(urls.includes('https://blog.alegra.com/venezuela/calendario-seniat-para-sujetos-pasivos-especiales/'));
   assert.ok(urls.includes('https://blog.alegra.com/venezuela/como-renovar-o-actualizar-el-rif-en-seniat/'));
-  assert.equal(cargarPrioridades('config/editorial', 'mx').length, 0);
-  assert.equal(cargarPrioridades('config/editorial', 'pa').length, 0);
+  // Los otros mercados pueden tener sus propias prioridades, pero ninguna de
+  // Venezuela: eso es lo que se comprueba aquí.
+  for (const mercado of ['mx', 'pa']) {
+    const suyas = cargarPrioridades('config/editorial', mercado).map((p) => p.url);
+    for (const url of urls) {
+      assert.ok(!suyas.includes(url), `${mercado} heredó una prioridad de Venezuela: ${url}`);
+    }
+  }
 });
 
 test('la SNAT/2026/00093 queda validada con sus hechos y con lo que no dice', () => {
