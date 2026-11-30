@@ -28,7 +28,14 @@
     "institution": "Cámara de Diputados — Leyes Federales",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf",
     "tipo": "texto oficial",
-    "covers": ["iva", "impuesto al valor agregado", "diot", "acreditamiento", "tasa 16", "retenciones de iva"],
+    "covers": [
+      "iva",
+      "impuesto al valor agregado",
+      "diot",
+      "acreditamiento",
+      "tasa 16",
+      "retenciones de iva"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -38,7 +45,14 @@
     "institution": "Diario Oficial de la Federación",
     "url": "https://dof.gob.mx/nota_detalle.php?codigo=5803758&fecha=13/11/2026",
     "tipo": "texto oficial",
-    "covers": ["isr", "reforma fiscal 2026", "deducciones", "personas morales", "resico", "pérdidas fiscales"],
+    "covers": [
+      "isr",
+      "reforma fiscal 2026",
+      "deducciones",
+      "personas morales",
+      "resico",
+      "pérdidas fiscales"
+    ],
     "notes": "Es el decreto de reforma, no la ley consolidada. Para obligaciones anteriores, citar la LISR vigente.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -49,7 +63,13 @@
     "institution": "Diario Oficial de la Federación",
     "url": "https://dof.gob.mx/nota_detalle.php?codigo=5777217&fecha=28/12/2025",
     "tipo": "texto oficial",
-    "covers": ["carta porte", "reglas fiscales", "anexos rmf", "complementos cfdi", "miscelánea fiscal"],
+    "covers": [
+      "carta porte",
+      "reglas fiscales",
+      "anexos rmf",
+      "complementos cfdi",
+      "miscelánea fiscal"
+    ],
     "notes": "Puede tener modificaciones posteriores y anexos actualizados: confirmar la vigencia de la regla concreta.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -98,7 +118,13 @@
     "institution": "Cámara de Diputados — Leyes Federales",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lifnvt.htm",
     "tipo": "texto oficial",
-    "covers": ["infonavit", "aportación patronal 5%", "crédito infonavit", "subcuenta de vivienda", "vivienda"],
+    "covers": [
+      "infonavit",
+      "aportación patronal 5%",
+      "crédito infonavit",
+      "subcuenta de vivienda",
+      "vivienda"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -108,7 +134,13 @@
     "institution": "Cámara de Diputados — Leyes Federales",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lsar.htm",
     "tipo": "texto oficial",
-    "covers": ["afore", "ahorro para el retiro", "retiro parcial", "cesantía", "sar"],
+    "covers": [
+      "afore",
+      "ahorro para el retiro",
+      "retiro parcial",
+      "cesantía",
+      "sar"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -118,7 +150,13 @@
     "institution": "Cámara de Diputados — Leyes Federales",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/ccom.htm",
     "tipo": "texto oficial",
-    "covers": ["comerciante", "libros de comercio", "contabilidad mercantil", "acta constitutiva", "registro público de comercio"],
+    "covers": [
+      "comerciante",
+      "libros de comercio",
+      "contabilidad mercantil",
+      "acta constitutiva",
+      "registro público de comercio"
+    ],
     "notes": "El índice del Congreso y la ficha muestran reformas distintas: confirmar la más reciente antes de citar una fecha.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -129,7 +167,14 @@
     "institution": "Cámara de Diputados — Leyes Federales",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/lgsm.htm",
     "tipo": "texto oficial",
-    "covers": ["sociedad anónima", "sas", "sociedad de responsabilidad limitada", "socios", "asamblea", "acta constitutiva"],
+    "covers": [
+      "sociedad anónima",
+      "sas",
+      "sociedad de responsabilidad limitada",
+      "socios",
+      "asamblea",
+      "acta constitutiva"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -139,7 +184,14 @@
     "institution": "Cámara de Diputados — Leyes Federales",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/ref/ladua.htm",
     "tipo": "texto oficial",
-    "covers": ["importación", "exportación", "pedimento", "aduanas", "agente aduanal", "comercio exterior"],
+    "covers": [
+      "importación",
+      "exportación",
+      "pedimento",
+      "aduanas",
+      "agente aduanal",
+      "comercio exterior"
+    ],
     "notes": "Marcada «En actualización» en el índice: confirmar que el PDF incluye la reforma de octubre de 2026.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -151,7 +203,12 @@
     "url": "https://www.gob.mx/sat/prensa/constancia-de-situacion-fiscal-tramite-gratuito-que-se-expide-facilmente-022-2025",
     "tipo": "guía oficial",
     "publishedAt": "2025-05-08",
-    "covers": ["constancia de situación fiscal", "vías para obtenerla", "requisitos", "costo del trámite"],
+    "covers": [
+      "constancia de situación fiscal",
+      "vías para obtenerla",
+      "requisitos",
+      "costo del trámite"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -161,7 +218,10 @@
     "institution": "Servicio de Administración Tributaria",
     "url": "https://www.sat.gob.mx/aplicacion/operacion/53027/genera-tu-constancia-de-situacion-fiscal",
     "tipo": "guía oficial",
-    "covers": ["trámite en línea", "descarga de la constancia"],
+    "covers": [
+      "trámite en línea",
+      "descarga de la constancia"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -171,7 +231,11 @@
     "institution": "Servicio de Administración Tributaria",
     "url": "https://www.sat.gob.mx/consulta/09788/consulta-tu-informacion-fiscal",
     "tipo": "guía oficial",
-    "covers": ["datos fiscales", "régimen", "domicilio"],
+    "covers": [
+      "datos fiscales",
+      "régimen",
+      "domicilio"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -181,7 +245,13 @@
     "institution": "Infonavit",
     "url": "https://portalmx.infonavit.org.mx/wps/portal/infonavitmx/mx2/patrones/mis_obligaciones/sua/",
     "tipo": "guía oficial",
-    "covers": ["sua", "aportaciones patronales", "pago bimestral infonavit", "cuotas imss", "determinación de cuotas"],
+    "covers": [
+      "sua",
+      "aportaciones patronales",
+      "pago bimestral infonavit",
+      "cuotas imss",
+      "determinación de cuotas"
+    ],
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
   },
@@ -191,7 +261,14 @@
     "institution": "Consejo Mexicano de Normas de Información Financiera (CINIF)",
     "url": "https://www.cinif.org.mx/normatividad_NIF2026.php",
     "tipo": "norma profesional",
-    "covers": ["nif", "normas de información financiera", "estados financieros", "contabilidad", "arrendamiento", "ingresos"],
+    "covers": [
+      "nif",
+      "normas de información financiera",
+      "estados financieros",
+      "contabilidad",
+      "arrendamiento",
+      "ingresos"
+    ],
     "notes": "El texto completo se consulta con cuota de recuperación: la página confirma la vigencia de la edición, no el articulado.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
@@ -239,9 +316,30 @@
     "institution": "Servicio de Administración Tributaria — DOF",
     "url": "https://dof.gob.mx/nota_detalle.php?codigo=5803159&fecha=06/11/2026",
     "tipo": "texto oficial",
-    "covers": ["anexos rmf 2026", "cuarta resolucion anexos", "formatos sat"],
+    "covers": [
+      "anexos rmf 2026",
+      "cuarta resolucion anexos",
+      "formatos sat"
+    ],
     "notes": "Publica los anexos de la Cuarta Resolución. El Anexo 24 no está en esta lista: su versión vigente se consulta en el Anexo 24 de la RMF 2026 y en el texto reformado de la regla.",
     "verifiedAt": "2026-11-19",
     "verifiedHttp": 200
+  },
+  {
+    "id": "sat-csf-comunicado-04-2026",
+    "title": "SAT — Comunicado 04-2026: la constancia de situación fiscal no es requisito para emitir factura",
+    "institution": "Servicio de Administración Tributaria (SAT) — México",
+    "url": "https://www.gob.mx/sat/prensa/aclara-sat-que-constancia-de-situacion-fiscal-no-es-requisito-para-emitir-factura-04-2026",
+    "covers": [
+      "constancia de situacion fiscal",
+      "csf",
+      "constancia fiscal",
+      "requisito para facturar",
+      "condicionar factura",
+      "descargar constancia",
+      "cedula de datos fiscales",
+      "datos para facturar"
+    ],
+    "note": "Comunicado del 20-01-2026: la CSF no es requisito para emitir CFDI; condicionarla es infracción del CFF 83-IX."
   }
 ]

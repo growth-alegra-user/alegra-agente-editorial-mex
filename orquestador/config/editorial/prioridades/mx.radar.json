@@ -15,21 +15,60 @@
       ],
       "coberturaActual": "La guía presenta la constancia como requisito para facturar. El SAT sostiene que la expedición de una factura no puede condicionarse a exhibirla. Además la pieza cayó 66 % en sesiones orgánicas (572 frente a 1.698) con unas 6.600 búsquedas mensuales y posición 9 para «cómo sacar constancia de situación fiscal».",
       "incorporar": [
-        "aclarar en el primer bloque que facturar no puede condicionarse a la constancia",
-        "procedimiento de descarga desde el portal del SAT, paso a paso",
-        "qué datos revisar antes de usarla (RFC, régimen, domicilio)",
-        "enlace a la guía de emisión del CFDI en Siempre Al Día"
+        "aclarar en el primer bloque que la CSF no es requisito para facturar y que condicionarla es infracción (CFF 83-IX, multa de 21.420 a 122.440 pesos)",
+        "los cuatro datos que sí se necesitan para facturar: RFC, nombre o razón social, código postal y régimen fiscal",
+        "descarga paso a paso: portal del SAT con contraseña o e.firma, SAT Móvil, SAT ID y oficinas",
+        "que la CSF no tiene vigencia: solo cambia cuando cambia el RFC",
+        "el caso de nómina: el patrón no debe pedirla, usa la ficha 44/CFF",
+        "enlace a la Cédula de datos fiscales para obtener los datos de facturación"
       ],
       "fuentes": [
         {
           "tipo": "fuente oficial",
-          "nombre": "SAT — Constancia de situación fiscal",
-          "url": "https://www.sat.gob.mx/"
+          "nombre": "SAT — Comunicado 04-2026: la constancia de situación fiscal no es requisito para emitir factura",
+          "url": "https://www.gob.mx/sat/prensa/aclara-sat-que-constancia-de-situacion-fiscal-no-es-requisito-para-emitir-factura-04-2026"
         }
       ],
       "validacion": {
-        "estado": "pendiente",
-        "motivo": "la regla de que la facturación no se condiciona a la constancia debe leerse en la fuente del SAT antes de escribirla; la caída de sesiones viene de GA4 y ya está comprobada"
+        "estado": "validada",
+        "motivo": "leído el Comunicado SAT 04-2026 del 20 de enero de 2026",
+        "hechos": [
+          {
+            "dato": "la constancia de situación fiscal no es requisito obligatorio para emitir CFDI",
+            "articulo": "Comunicado SAT 04-2026",
+            "cita": "«la Constancia de Situación Fiscal (CSF) no es un requisito obligatorio para la emisión de factura electrónica (CFDI)»"
+          },
+          {
+            "dato": "condicionar la factura a la entrega de la CSF es infracción sancionada con multa de 21.420 a 122.440 pesos",
+            "articulo": "CFF art. 83, fracción IX (citado en el comunicado)",
+            "cita": "«se considera una infracción el condicionar la emisión de CFDI a la entrega de la Cédula de Identificación Fiscal o de la CSF, y se castiga con una multa que va de 21 mil 420 a 122 mil 440 pesos»"
+          },
+          {
+            "dato": "para facturar solo se necesitan RFC, nombre o razón social, código postal y régimen fiscal",
+            "articulo": "Comunicado SAT 04-2026",
+            "cita": "«el emisor únicamente requiere la clave de RFC, nombre o razón social, código postal y régimen fiscal»"
+          },
+          {
+            "dato": "la CSF no tiene vigencia y solo se actualiza cuando cambia la información del RFC",
+            "articulo": "Comunicado SAT 04-2026",
+            "cita": "«la CSF no tiene vigencia y se actualiza solo cuando la o el contribuyente realiza alguna modificación»"
+          },
+          {
+            "dato": "los empleadores no deben pedir la CSF para timbrar nómina",
+            "articulo": "Comunicado SAT 04-2026",
+            "cita": "«los empleadores no deben solicitar a sus personas trabajadoras la CSF para el timbrado de nómina»"
+          },
+          {
+            "dato": "se descarga en el portal del SAT con contraseña o e.firma, en SAT Móvil, por SAT ID o en oficinas con y sin cita",
+            "articulo": "Comunicado SAT 04-2026",
+            "cita": "«La CSF está disponible a través de los siguientes canales: portal del SAT con Contraseña o e.firma; SAT Móvil; SAT ID; Oficina Virtual con cita; oficinas sin cita»"
+          }
+        ],
+        "noDice": [
+          "no dice que la CSF deje de existir ni que sea opcional para otros trámites",
+          "no afirma que el receptor no deba comprobar los datos fiscales del emisor",
+          "no fija una periodicidad de descarga"
+        ]
       }
     },
     {
