@@ -7,7 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { mezclarSecciones } from '../src/drafts/anexar.ts';
+import { mezclarSecciones } from "../src/drafts/anexar.ts";
+import { validateDraft, DEFAULT_RULES } from "../src/drafts/seo.ts";
 
 const publicado = [
   '<p>Intro del artículo publicado.</p>',
@@ -66,4 +67,35 @@ test('sin secciones nuevas no se toca el original', () => {
   const r = mezclarSecciones(publicado, '<h2>¿Qué cambió con la SNAT/2026/00084?</h2><p>igual</p>');
   assert.deepEqual(r.anadidas, []);
   assert.equal(r.html, publicado);
+});
+
+/**
+ * Regresión PA del 30-11-2026.
+ *
+ * El cuerpo fusionado es un cuerpo VIVO: no lleva `<h1>` (lo imprime el tema) ni
+ * la ficha `ie-num` (armazón de una pieza nueva). Evaluarlo con las reglas del
+ * artículo nuevo lo tumba siempre en «debe haber exactamente un H1 (hay 0)» y
+ * compañía, y se pierden los tres intentos aunque el artículo del modelo esté
+ * bien. Por eso el ciclo conserva la evaluación del artículo del modelo y del
+ * anexo solo comprueba que no pierda nada.
+ */
+test('el cuerpo fusionado no es un artículo nuevo: no lleva H1 ni ficha', () => {
+  const r = mezclarSecciones(publicado, borrador);
+  assert.equal(/<h1\b/i.test(r.html), false, 'el H1 del borrador no entra al cuerpo vivo');
+  assert.equal(/ie-num/.test(r.html), false, 'la ficha es del armazón, no del cuerpo vivo');
+
+  const meta = {
+    title: 'Validar factura electrónica en Panamá: guía oficial paso a paso',
+    metaDescription:
+      'Aprende a validar una factura electrónica en Panamá con el CUFE o el QR del CAFE en la DGI y qué revisar antes de aplicar el crédito fiscal de ITBMS.',
+    slug: 'validar-factura-electronica-en-panama',
+    primaryKeyword: 'validar factura electronica panama',
+    secondaryKeywords: ['cufe', 'cafe', 'dgi'],
+  };
+  const v = validateDraft(r.html, meta, { host: 'blog.alegra.com', pathPrefix: '/panama/' }, DEFAULT_RULES);
+  assert.equal(v.ok, false);
+  assert.ok(
+    v.errors.some((e) => /exactamente un H1/.test(e)),
+    `la compuerta del armazón tiene que fallar sobre el cuerpo vivo: ${v.errors.join(' | ')}`,
+  );
 });

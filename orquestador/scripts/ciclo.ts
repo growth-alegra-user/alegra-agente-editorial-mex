@@ -53,7 +53,7 @@ import { esAprobado, bloqueantesDe } from '../src/drafts/rankmath-score.ts';
 import { crearSnapshot, gateRegresion, inventarioActivos } from '../src/drafts/preservacion.ts';
 import { evaluarArticulo, resumenEvaluacion, type Evaluacion } from '../src/drafts/evaluacion.ts';
 import { avisoSinAccion, avisoTrabajo } from '../src/notify/aviso.ts';
-import { aplicarFormatoGuia } from '../src/drafts/paseFormato.ts';
+import { aplicarFormatoGuia, textoConservado } from '../src/drafts/paseFormato.ts';
 import { actualizarCuerpo } from '../src/drafts/actualizarCuerpo.ts';
 import { h1De } from '../src/editorial/auditoria.ts';
 import { repararHastaAprobar } from '../src/drafts/autorreparacion.ts';
@@ -3866,6 +3866,13 @@ const generarIntento = async (instruccion: string, intento: number, modelo: 'pri
 // Opciones del ultimo intento: permiten reevaluar el articulo despues de
 // anadirle el formato, con las mismas reglas, antes de publicarlo.
 let opcionesUltimoIntento: Parameters<typeof evaluarArticulo>[1] | null = null;
+/**
+ * El HTML que se va a publicar es un cuerpo VIVO fusionado (artículo publicado +
+ * secciones nuevas), no un artículo nuevo. Ahí no existen las compuertas del
+ * armazón (H1, ficha `ie-num`, botón de lead magnet): las pone el tema o son de
+ * una pieza nueva. Saberlo cambia qué se puede re-evaluar después del formato.
+ */
+let cuerpoFusionado = false;
 
 const reparacion = await repararHastaAprobar<Borrador>({
   generar: generarIntento,
@@ -3920,8 +3927,15 @@ const reparacion = await repararHastaAprobar<Borrador>({
         const violaMezcla = validarPlanCumplido(planActual, snapAntes.activos, inventarioActivos(mezcla.html));
         if (violaMezcla.length === 0) {
           b.html = mezcla.html;
-          ev = evaluarArticulo(b.html, opcionesEval);
-          ultima.evaluacion = ev;
+          cuerpoFusionado = true;
+          // NO se vuelve a evaluar el HTML fusionado con las reglas del artículo
+          // nuevo. El cuerpo vivo NO tiene `<h1>` (lo imprime el tema), ni ficha
+          // `ie-num`, ni botón de lead magnet: son el armazón de una pieza nueva.
+          // Evaluarlo así lo tumbaba siempre en las cuatro compuertas del armazón
+          // y se perdían los tres intentos (PA, 30-11: «hay 0 H1» + ficha + botón,
+          // con el artículo del modelo correcto). Se conserva la evaluación del
+          // artículo que escribió el modelo —ahí esas compuertas sí son exigibles—
+          // y del anexo solo se comprueba lo que le toca: que no pierda nada.
           violaPlan = [];
           log(
             `  anexo: ${mezcla.anadidas.length} sección(es) nueva(s) sobre el artículo publicado` +
@@ -4119,8 +4133,19 @@ if ((process.env.EDITORIAL_FORMATO_GUIA ?? '1') !== '0') {
     if (pase.aplicado.length === 0) {
       if (pase.omitido.length > 0) log(`formato: sin cambios - ${pase.omitido.join(' · ')}`);
     } else {
-      const rev = opcionesUltimoIntento ? evaluarArticulo(pase.html, opcionesUltimoIntento) : null;
-      if (rev && !rev.ok) {
+      // En un cuerpo fusionado no se puede re-evaluar el armazón (H1, ficha):
+      // el formato se descartaría siempre y la intervención perdería la guía IE.
+      // Ahí se comprueba lo que sí importa: que el HTML siga íntegro y que el
+      // texto del original siga completo.
+      const integridadPase = revisarHtml(pase.html);
+      const conservaTexto = textoConservado(borrador.html, pase.html);
+      const rev =
+        opcionesUltimoIntento && !cuerpoFusionado ? evaluarArticulo(pase.html, opcionesUltimoIntento) : null;
+      if (!integridadPase.ok) {
+        log(`formato: DESCARTADO (el HTML quedaría roto: ${integridadPase.problemas.slice(0, 2).join(' · ')}) - se publica sin formato`);
+      } else if (!conservaTexto) {
+        log('formato: DESCARTADO (perdería texto del artículo) - se publica sin formato');
+      } else if (rev && !rev.ok) {
         log(`formato: DESCARTADO (${rev.faltantes.length} requisito(s) sin cubrir) - se publica sin formato`);
       } else {
         borrador.html = pase.html;
