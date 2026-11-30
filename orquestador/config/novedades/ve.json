@@ -1,0 +1,21 @@
+{
+  "activo": true,
+  "motivo": "Carril manual: los portales de Venezuela (Gaceta, SENIAT, Asamblea) no responden o devuelven 403 desde el servidor. Los hallazgos entran por data/entrada/novedades/ve.jsonl, que produce el radar de Codex.",
+  "dominios": [
+    "gacetaoficial.gob.ve",
+    "www.gacetaoficial.gob.ve",
+    "seniat.gob.ve",
+    "www.seniat.gob.ve",
+    "asambleanacional.gob.ve",
+    "www.asambleanacional.gob.ve",
+    "tugacetaoficial.com",
+    "pwc.com",
+    "kpmg.com",
+    "forvismazars.com"
+  ],
+  "maxPorDia": 8,
+  "maxDias": 30,
+  "maxLlamadas": 4,
+  "fuentes": [],
+  "excluir": "n[oó]mina|salario|prestaciones sociales|laboral|lottt"
+}

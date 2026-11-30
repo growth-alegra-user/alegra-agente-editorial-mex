@@ -1,0 +1,17 @@
+{
+  "activo": true,
+  "motivo": "Carril manual: la Gaceta Oficial de Panamá sirve una página vacía que se carga por JavaScript y MITRADEL devuelve 403. Los hallazgos entran por data/entrada/novedades/pa.jsonl, que produce el radar de Codex.",
+  "dominios": [
+    "gacetaoficial.gob.pa",
+    "www.gacetaoficial.gob.pa",
+    "dgi.mef.gob.pa",
+    "mef.gob.pa",
+    "mitradel.gob.pa",
+    "www.mitradel.gob.pa",
+    "css.gob.pa"
+  ],
+  "maxPorDia": 8,
+  "maxDias": 30,
+  "maxLlamadas": 4,
+  "fuentes": []
+}
