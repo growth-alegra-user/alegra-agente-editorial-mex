@@ -95,3 +95,8 @@ test('leer el historial de revisiones de una entrada no está bloqueado', () => 
 test('un borrado de entrada sigue prohibido', () => {
   assert.equal(isAllowed('DELETE', 'https://blog.alegra.com/venezuela/wp-json/wp/v2/posts/232814').allowed, false);
 });
+
+test('leer una entrada concreta por id (para revisar borradores) está permitido', () => {
+  const r = isAllowed('GET', 'https://blog.alegra.com/venezuela/wp-json/wp/v2/posts/233185');
+  assert.equal(r.allowed, true, 'sin esto no se puede revisar ni publicar un borrador');
+});

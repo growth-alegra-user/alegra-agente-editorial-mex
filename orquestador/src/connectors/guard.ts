@@ -182,6 +182,15 @@ const RULES: Rule[] = [
     pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/posts$/,
     reason: 'Crear borrador de artículo nuevo (status=draft, sin slug)',
   },
+  // WordPress — lectura de UNA entrada por id (incluye borradores con context=edit).
+  // La colección ya estaba permitida; el post individual no, y sin él no se puede
+  // revisar ni publicar un borrador.
+  {
+    method: 'GET',
+    host: 'blog.alegra.com',
+    pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/posts\/\d+$/,
+    reason: 'Leer una entrada concreta, incluidos borradores (context=edit)',
+  },
   // WordPress — historial de revisiones de UNA entrada (solo lectura). Lo usa la
   // intervención para comparar antes de editar. Al no estar en la allowlist
   // abortaba la corrida entera en Venezuela (27-11).
