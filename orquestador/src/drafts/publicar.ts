@@ -215,21 +215,32 @@ export async function guardarMetaSeo(
 /**
  * Actualiza una entrada existente. Nunca envía slug: cambiar el slug rompe la
  * URL y con ella las redirecciones. Devuelve el slug que quedó para verificarlo.
+ *
+ * `estado` se respeta (`draft` pasa la entrada a borrador y `publish` la deja
+ * viva). Antes se forzaba `publish` siempre, así que el paso de emergencia que
+ * debía archivar un post nuevo fallido lo PUBLICABA: el log decía «en borrador»
+ * y la pieza quedaba en vivo.
  */
 export async function actualizarEntrada(
   cfg: WpConfig,
   postId: number,
-  c: Omit<Campos, 'slug' | 'estado'>,
+  c: Omit<Campos, 'slug'>,
 ): Promise<EntradaPublicada> {
   const url = `${cfg.baseUrl}/wp-json/wp/v2/posts/${postId}`;
   try {
-    let res = await enviar(cfg, url, cuerpo({ ...c, estado: 'publish' }, true, false));
+    const cuerpoConMeta = cuerpo({ ...c, estado: c.estado ?? 'publish' }, true, false);
+    // Un update no puede llevar slug ni autor: si alguien los mete, se corta
+    // aquí y no en WordPress (la URL de una entrada publicada no se toca nunca).
+    for (const prohibido of ['slug', 'author', 'date']) {
+      if (prohibido in cuerpoConMeta) throw new Error(`actualización con «${prohibido}»: prohibido por la regla de URL fija`);
+    }
+    let res = await enviar(cfg, url, cuerpoConMeta);
     let texto = await res.text();
     let metaSinAplicar = false;
 
     if (!res.ok && (res.status === 400 || res.status === 403)) {
       metaSinAplicar = true;
-      res = await enviar(cfg, url, cuerpo({ ...c, estado: 'publish' }, false, false));
+      res = await enviar(cfg, url, cuerpo({ ...c, estado: c.estado ?? 'publish' }, false, false));
       texto = await res.text();
     }
     if (!res.ok) return { ok: false, error: `posts/${postId} ${res.status}: ${texto.slice(0, 300)}` };

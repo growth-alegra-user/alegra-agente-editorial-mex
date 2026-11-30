@@ -114,6 +114,16 @@ export const OFFICIAL_HOSTS = [
   'www.gob.mx',
   'sat.gob.mx',
   'www.sat.gob.mx',
+  // El DOF y la Gaceta Parlamentaria son la fuente primaria de México y no
+  // estaban aquí: el radar de novedades las leía con `fetch` crudo y la
+  // verificación de fuentes del ciclo las bloqueaba. Las dos listas tienen que
+  // ser la misma (hay una prueba que recorre config/official-sources/*.json).
+  'dof.gob.mx',
+  'www.dof.gob.mx',
+  'gaceta.diputados.gob.mx',
+  'www.diputados.gob.mx',
+  'portalmx.infonavit.org.mx',
+  'www.cinif.org.mx',
   'dian.gov.co',
   'www.dian.gov.co',
   'mhcp.gob.pa',
@@ -121,7 +131,11 @@ export const OFFICIAL_HOSTS = [
   'dgi.mef.gob.pa',
   'mef.gob.pa',
   'css.gob.pa',
+  'prensa.css.gob.pa',
   'mitradel.gob.pa',
+  'www.gacetaoficial.gob.pa',
+  'www.organojudicial.gob.pa',
+  'supervalores.gob.pa',
   'hacienda.go.cr',
   'www.hacienda.go.cr',
   'dgii.gov.do',
@@ -130,7 +144,42 @@ export const OFFICIAL_HOSTS = [
   'www.seniat.gob.ve',
   'bcv.org.ve',
   'www.bcv.org.ve',
+  'www.saren.gob.ve',
+  'www.incret.gob.ve',
+  'www.asambleanacional.gob.ve',
+  'fccpv.org',
 ];
+
+/**
+ * Hosts que NO son internet: loopback, rangos privados y link-local. Un GET del
+ * modelo a `http://127.0.0.1:4180/pendientes` sería una fuga del panel interno.
+ */
+const HOST_PRIVADO =
+  /^(localhost|127\.|0\.0\.0\.0$|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)/i;
+
+/**
+ * Hosts propios: solo se tocan por las reglas explícitas de arriba. La lectura
+ * pública no aplica aquí, porque `/wp-json/wp/v2/users` o el endpoint de Rank
+ * Math responden 200 a un GET con credenciales y no son «lectura de internet».
+ */
+const HOST_PROPIO = /(^|\.)(alegra\.com|siemprealdia\.co)$/i;
+
+/**
+ * ¿Es una lectura pública de internet? `GET` sobre `https` a un host ajeno que
+ * no sea interno.
+ *
+ * Existe porque había cuatro módulos (`fuentes`, `novedades`, `ahrefs`,
+ * `urlsRojas`) usando `fetch` crudo: la allowlist no cubría «toda llamada HTTP»
+ * y la regla de SAD se podía saltar leyendo `siemprealdia.co/wp-json/...`.
+ */
+export function esLecturaPublicaPermitida(url: string): boolean {
+  const d = normalizarDestino(url);
+  if (!d) return false;
+  if (d.protocolo !== 'https:') return false;
+  if (HOST_PRIVADO.test(d.host)) return false;
+  if (HOST_PROPIO.test(d.host)) return false;
+  return true;
+}
 
 const RULES: Rule[] = [
   // Google Search Console — solo lectura
@@ -295,7 +344,19 @@ export function isAllowed(method: string, url: string): { allowed: boolean; rule
   const rule = RULES.find(
     (r) => r.method === method.toUpperCase() && r.host === parsed.hostname && r.pathPattern.test(parsed.pathname),
   );
-  return rule ? { allowed: true, rule } : { allowed: false };
+  if (rule) return { allowed: true, rule };
+
+  // Lectura pública: cualquier GET https a un host de internet. Esto ya pasaba,
+  // pero por fuera del guard (cuatro módulos con `fetch` crudo), así que la
+  // promesa «nada sale sin regla» no se cumplía y la regla de SAD se podía
+  // esquivar leyendo `siemprealdia.co/wp-json/...` sin pasar por el bloqueo.
+  if (method.toUpperCase() === 'GET' && esLecturaPublicaPermitida(url)) {
+    return {
+      allowed: true,
+      rule: { method: 'GET', host: parsed.hostname, pathPattern: /.*/, reason: 'lectura pública (GET https, sin escritura)' },
+    };
+  }
+  return { allowed: false };
 }
 
 /**

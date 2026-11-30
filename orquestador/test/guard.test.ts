@@ -49,10 +49,37 @@ test('bloquea escrituras incluso contra hosts permitidos', () => {
   assert.equal(isAllowed('PUT', 'https://searchconsole.googleapis.com/webmasters/v3/sites').allowed, false);
 });
 
-test('bloquea http sin TLS y hosts desconocidos', () => {
+test('bloquea http sin TLS, la red interna y las rutas de nuestros propios sitios', () => {
+  // Desde el 30-11 un GET https a un host ajeno SÍ se permite: es lo que hace
+  // `leerFuente` al comprobar una fuente oficial, y antes lo hacía con `fetch`
+  // crudo por fuera del guard.
+  assert.equal(isAllowed('GET', 'https://example.com/v3/keywords_data/x/live').allowed, true);
+  // Lo que sigue prohibido: http, red interna y cualquier escritura.
   assert.equal(isAllowed('GET', 'http://api.dataforseo.com/v3/appendix/user_data').allowed, false);
-  assert.equal(isAllowed('GET', 'https://example.com/v3/keywords_data/x/live').allowed, false);
+  assert.equal(isAllowed('GET', 'https://127.0.0.1:4180/pendientes').allowed, false);
+  assert.equal(isAllowed('GET', 'https://192.168.1.10/wp-json/').allowed, false);
+  // Nuestros propios sitios solo por las reglas explícitas.
+  assert.equal(isAllowed('GET', 'https://blog.alegra.com/mexico/wp-json/wp/v2/users').allowed, false);
+  assert.equal(isAllowed('POST', 'https://example.com/algo').allowed, false);
   assert.equal(isAllowed('POST', 'not-a-url').allowed, false);
+});
+
+test('todo dominio del catálogo oficial está permitido (las dos listas son la misma)', async () => {
+  // Esta prueba es la que impide repetir el fallo del 30-11: 12 de 19 dominios
+  // del catálogo no estaban en la allowlist, así que el ciclo bloqueaba la fuente
+  // que él mismo había elegido.
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const dir = join(import.meta.dirname, '..', 'config', 'official-sources');
+  const sinPermiso: string[] = [];
+  for (const archivo of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    const texto = readFileSync(join(dir, archivo), 'utf8');
+    for (const m of texto.matchAll(/https?:\/\/[^"\\\s]+/g)) {
+      const url = m[0].replace(/[.,)]+$/, '');
+      if (!isAllowed('GET', url).allowed) sinPermiso.push(`${archivo}: ${url}`);
+    }
+  }
+  assert.deepEqual(sinPermiso, [], `el catálogo entrega URLs que el guard bloquea:\n${sinPermiso.join('\n')}`);
 });
 
 test('guardedFetch lanza antes de tocar la red y registra el intento', async () => {

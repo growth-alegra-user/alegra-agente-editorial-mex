@@ -84,7 +84,7 @@ import { evidenciaDesdeFilas } from '../src/editorial/evidencia.ts';
 import { aplicarNovedades, consumirCreacion, type ConfigNovedades, type CreacionNovedad, type ResultadoRadar } from '../src/jobs/novedades.ts';
 import { aplicarCalendario, cargarCalendario, type ResultadoCalendario } from '../src/jobs/calendario.ts';
 import { evaluarNovedad, proponerArticuloNuevo } from '../src/llm/novedad.ts';
-import { MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
+import { ENFRIAMIENTO_DIAS, MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
 import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
 import { verificarPostflight } from '../src/drafts/postflight.ts';
@@ -291,7 +291,7 @@ ${texto}
 const sep = (t: string): void => console.log(`\n─ ${t} ${'─'.repeat(Math.max(0, 66 - t.length))}`);
 
 log(`CICLO · ${market.countryCode} · ${new Date().toISOString()}`);
-log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: ${offline ? 'desactivadas (offline)' : flag('borrador') ? 'solo contenido nuevo, en borrador' : 'activas (publica al validar)'}`);
+log(`modelo: ${cfgLlm.alias} · escrituras en WordPress: ${offline ? 'desactivadas (offline)' : 'activas'} · autopublicación hasta ${(process.env.EDITORIAL_AUTOPUBLICAR_HASTA ?? 'NUNCA').toUpperCase()}`);
 if (offline) log(`modo OFFLINE: sin Ahrefs, sin Search Console y sin modelo · fixture del ${fx!.capturadoEn.slice(0, 10)}`);
 
 // ── 1. DETECCIÓN ────────────────────────────────────────────────────────────
@@ -762,13 +762,8 @@ const idDe = (o: { decision: string; c: { query: string } }) =>
 // Una URL intervenida no se vuelve a tocar en 15 días: hay que dejar que Google
 // reevalúe el cambio. Sin esta espera, cada corrida reescribía la misma entrada
 // y el rendimiento no se podía medir.
-// Días que se deja vivir una URL después de intervenirla. 45 por decisión
-// editorial: una página necesita reindexarse y reposicionar antes de que valga
-// la pena medirla, y volver antes solo mide el ruido de la transición.
-// 45 días de enfriamiento sobre 45 de maduración dejaban cada página fuera del
-// radar 90 días después de una sola edición. 15 mantiene el orden sin vaciar la
-// cola; se sube con EDITORIAL_COOLDOWN_DIAS.
-const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 15));
+// El valor vive en `src/editorial/estrategia.ts` (ENFRIAMIENTO_DIAS) para que el
+// selector, el Pareto y el diagnóstico usen el MISMO número. Aquí solo se lee.
 const ultimaIntervencion = new Map<string, string>();
 // La clave se normaliza UNA vez aquí: `normalizarUrl` quita barra final y
 // mayúsculas. Antes el mapa guardaba `.../slug/` y el selector preguntaba por
@@ -3213,33 +3208,72 @@ sep('6. Artículo HTML');
 // alerta para construirla en Claude.
 const herramienta = pickTool(catalogo, [elegida.c.query, ...(elegida.c.query.split(' '))]);
 
-// El brief ya propone un «activo diferencial». Hasta hoy se descartaba: aquí se
-// guarda como backlog para construirlo, y sale en el aviso. No se escribe en el
-// artículo mientras no exista en config/tools (regla del redactor).
+// El brief ya propone un «activo diferencial». Aquí se guarda como backlog para
+// construirlo y sale en el aviso. No se escribe en el artículo mientras no exista
+// en config/tools (regla del redactor).
+//
+// Dos fuentes, un mismo destino: lo que propone el brief y —si el brief no
+// propuso nada— una llamada corta y determinista (`proponerHerramienta`, 300
+// tokens, `level:'none'`). Sin ese respaldo, un brief que devuelve `null` dejaba
+// la mezcla del 20 % sin cumplir y el backlog vacío sin que nada fallara.
 let propuestaLead: string | null = null;
-if (!herramienta && briefObj?.leadMagnet) {
-  const texto = briefObj.leadMagnet.trim();
-  const tipo = /calculador|simulador/i.test(texto)
+const tipoDeHerramienta = (texto: string): string =>
+  /calculador|simulador/i.test(texto)
     ? 'calculadora'
     : /plantilla|excel|word/i.test(texto)
       ? 'plantilla'
       : /checklist|lista/i.test(texto)
         ? 'checklist'
-        : 'guia';
+        : /verificador|verifica/i.test(texto)
+          ? 'verificador'
+          : 'guia';
+/** Guarda la propuesta, la deja para el aviso y devuelve su línea. */
+const anotarPropuesta = (
+  texto: string,
+  extras: { nombre?: string; entradas?: string; salida?: string } = {},
+): string => {
+  const limpio = texto.trim();
   // El nombre sale de lo que va antes de los dos puntos: la descripción completa
   // como nombre daba propuestas ilegibles («Calculadora de costo de planilla PA:
   // recibe como parámetro la tabla oficial vige…»).
   const nombre =
-    (texto.split(/[:.—–]/)[0] ?? texto).trim().replace(/\s+/g, ' ').slice(0, 70) || texto.slice(0, 70);
+    (extras.nombre ?? (limpio.split(/[:.—–]/)[0] ?? limpio))
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 70) || limpio.slice(0, 70);
   const { guardada, repetida } = guardarPropuesta(ROOT, marketId, {
     nombre,
-    tipo,
-    resuelve: texto,
+    tipo: tipoDeHerramienta(limpio),
+    resuelve: limpio,
+    ...(extras.entradas ? { entradas: extras.entradas } : {}),
+    ...(extras.salida ? { salida: extras.salida } : {}),
     consulta: elegida.c.query,
   });
   propuestaLead = lineaPropuesta(guardada);
   propuestaLeadAviso = `${guardada.tipo.toUpperCase()}: «${guardada.nombre}» — ${guardada.resuelve}`;
   log(`  lead magnet propuesto: ${guardada.nombre}${repetida ? ` (pedido ${guardada.veces} veces)` : ''}`);
+  return propuestaLead;
+};
+
+if (!herramienta && briefObj?.leadMagnet) {
+  anotarPropuesta(briefObj.leadMagnet);
+} else if (!herramienta && !offline && briefObj) {
+  const prop = await proponerHerramienta(cfgLlm, {
+    titulo: elegida.c.query,
+    consulta: elegida.c.query,
+    mercado: marketId,
+    extracto: briefObj.outline?.[0]?.h2 ?? '',
+  });
+  if (prop.usage) acumularTokens((prop.usage.promptTokens ?? 0) + (prop.usage.completionTokens ?? 0));
+  if (prop.ok) {
+    anotarPropuesta(prop.resuelve || prop.nombre, {
+      nombre: prop.nombre,
+      ...(prop.entradas ? { entradas: prop.entradas } : {}),
+      ...(prop.salida ? { salida: prop.salida } : {}),
+    });
+  } else {
+    log('  lead magnet: el brief no propuso ninguno y la llamada de respaldo no devolvió una herramienta útil');
+  }
 }
 
 // ── Comparativas: fichas de producto con URL real ───────────────────────────
@@ -3750,6 +3784,11 @@ if (alcance === 'SECTION' && !offline && wpCfg && snapAntes) {
       '',
       `${snapAntes.url}`,
       `Alcance: SECTION · ${(gen.llm?.usage?.promptTokens ?? 0) + (gen.llm?.usage?.completionTokens ?? 0)} tokens`,
+      // La propuesta viaja también por este camino: si solo saliera en el de
+      // artículo completo, una intervención de sección la dejaría enterrada.
+      ...(propuestaLead
+        ? ['', 'Lead magnet para esta pieza:', propuestaLead, '(no se menciona en el artículo hasta que exista en config/tools)']
+        : []),
     ].join('\n'),
   );
   process.exit(r.ok ? 0 : 1);
@@ -3933,13 +3972,20 @@ const borrador = reparacion.valor;
  * Un enlace que abre no aprueba una afirmación. Aquí se lee la fuente enlazada y
  * se comprueba que el texto respalde la cifra y los términos de la frase.
  *
- * Apagado por defecto: encendido bloquea cualquier artículo cuyas fuentes sean
- * PDF (el CFF, la LIVA, la RMF lo son), así que se enciende cuando el mercado
- * tenga fuentes legibles o cuando se acepte que esos artículos no se publiquen.
- *   EDITORIAL_AFIRMACIONES=1   comprueba y avisa
- *   EDITORIAL_AFIRMACIONES=bloquea   además impide publicar si algo queda pendiente
+ * Reparto de `citas.py` (pipeline de Colombia), que es lo que hace útil la
+ * compuerta: **bloquea solo lo demostrable** y avisa lo que no se pudo comprobar.
+ *
+ *   EDITORIAL_AFIRMACIONES=1        comprueba y avisa (defecto)
+ *   EDITORIAL_AFIRMACIONES=bloquea  además impide publicar cuando la fuente
+ *                                   EXISTE y no contiene la cifra o los términos
+ *
+ * Antes era `bloquea` contra cualquier `pendiente`: con las fuentes fiscales en
+ * PDF, eso apagaba el mercado entero (un PDF no se puede leer, y eso no es una
+ * afirmación falsa). Y estaba apagada por defecto, así que la única compuerta de
+ * verdad del pipeline no corría nunca.
  */
-const modoAfirmaciones = process.env.EDITORIAL_AFIRMACIONES ?? '0';
+let afirmacionesAviso: string | null = null;
+const modoAfirmaciones = process.env.EDITORIAL_AFIRMACIONES ?? '1';
 if (modoAfirmaciones !== '0') {
   const enlaces = [
     ...new Set(
@@ -3949,19 +3995,41 @@ if (modoAfirmaciones !== '0') {
     ),
   ];
   const leidas = new Map();
-  for (const url of enlaces.slice(0, 12)) leidas.set(url, await leerFuente(url));
+  // En paralelo: doce fuentes en serie pueden sumar seis minutos de espera y la
+  // corrida ya es larga. El límite de tiempo está dentro de `leerFuente`.
+  const pares = await Promise.all(enlaces.slice(0, 12).map(async (url) => [url, await leerFuente(url)] as const));
+  for (const [url, fuente] of pares) leidas.set(url, fuente);
   const v = verificarArticulo(borrador.html, leidas);
+  // «Demostrable» = la fuente se leyó y no respalda la frase, o el enlace no
+  // existe. Un 403, un PDF o un timeout NO son demostrables: quedan como aviso.
+  const demostrables = v.resultados.filter(
+    (r) =>
+      r.veredicto !== 'respaldada' &&
+      (/la fuente no existe/i.test(r.motivo) ||
+        /la fuente no contiene la cifra/i.test(r.motivo) ||
+        /la fuente no trata los términos centrales/i.test(r.motivo)),
+  );
   log('');
-  log(`afirmaciones: ${v.afirmaciones.length} comprobable(s) · ${v.resumen.respaldada} respaldada(s) · ${v.resumen.pendiente} pendiente(s)`);
+  log(
+    `afirmaciones: ${v.afirmaciones.length} comprobable(s) · ${v.resumen.respaldada} respaldada(s) · ` +
+      `${v.resumen.pendiente} pendiente(s) · ${demostrables.length} sin respaldo demostrable`,
+  );
   for (const r of v.resultados.filter((x) => x.veredicto !== 'respaldada').slice(0, 8)) {
     log(`  ⚑ ${r.veredicto}: ${r.motivo}`);
     log(`     «${r.afirmacion.frase.slice(0, 120)}${r.afirmacion.frase.length > 120 ? '…' : ''}»`);
   }
-  if (modoAfirmaciones === 'bloquea' && v.resumen.pendiente > 0) {
+  afirmacionesAviso =
+    v.afirmaciones.length === 0
+      ? null
+      : `afirmaciones: ${v.resumen.respaldada}/${v.afirmaciones.length} respaldadas${demostrables.length > 0 ? ` · ${demostrables.length} SIN RESPALDO` : ''}`;
+  if (modoAfirmaciones === 'bloquea' && demostrables.length > 0) {
     await fallar(
       'afirmaciones',
       new Error(
-        `${v.resumen.pendiente} afirmación(es) sin respaldo comprobable. No se publica: se revisa o se retira la afirmación.`,
+        `${demostrables.length} afirmación(es) con la fuente leída y sin respaldo: ${demostrables
+          .slice(0, 3)
+          .map((r) => r.motivo)
+          .join('; ')}. No se publica: se corrige la frase o se cambia la fuente.`,
       ),
     );
   }
@@ -4224,7 +4292,7 @@ const bloqueos: string[] = [];
 if (!evaluacion.ok) bloqueos.push(`validación técnica: ${evaluacion.errores.length} error(es)`);
 if (!render.ok) bloqueos.push(`infografía: ${render.error}`);
 bloqueos.push('infografía no integrada en el artículo: requiere subida a medios de WordPress (paso no habilitado)');
-bloqueos.push('artículo no creado en WordPress: creación de borrador pendiente de tu aprobación');
+bloqueos.push('el artículo no se creó en WordPress en este paso: el estado final lo decide el semáforo y EDITORIAL_AUTOPUBLICAR_HASTA');
 
 const propuesta = [
   `# Propuesta — ${contenido.title}`,
@@ -4271,6 +4339,43 @@ let pub: Pub | null = null;
 let etiquetasAsignadas: number[] = [];
 let metaSeoOk: boolean | null = null;
 
+// ── Semáforo y autopublicación ──────────────────────────────────────────────
+// El estado final lo decide el SEMÁFORO del artículo, no una bandera de línea de
+// comandos. `NUNCA` (defecto) deja todo en borrador; `VERDE` publica solo lo
+// impecable; `AMARILLO` publica también lo que tiene fallos menores.
+//
+// Por qué el defecto es borrador: una compuerta nueva (o un arreglo del
+// postflight) no puede publicar de golpe en tres blogs. El artículo queda
+// escrito, validado y a un clic; y el aviso dice por qué no salió.
+const semaforoArticulo: 'VERDE' | 'AMARILLO' | 'ROJO' = (() => {
+  const criticos =
+    evaluacion.integridad.ok &&
+    evaluacion.errores.length === 0 &&
+    evaluacion.completitud.aprobado &&
+    research.verified.length > 0 &&
+    evaluacion.seo !== null;
+  if (!criticos) return 'ROJO';
+  const importantes = evaluacion.avisos.length === 0 && (evaluacion.seo?.chequeos ?? []).every((c) => c.ok);
+  return importantes ? 'VERDE' : 'AMARILLO';
+})();
+const AUTOPUBLICAR_HASTA = (process.env.EDITORIAL_AUTOPUBLICAR_HASTA ?? 'NUNCA').toUpperCase();
+const NIVEL_AUTOPUBLICACION: Record<string, number> = { NUNCA: 0, VERDE: 1, AMARILLO: 2, ROJO: 3 };
+const nivelSemaforo = ({ VERDE: 1, AMARILLO: 2, ROJO: 3 } as const)[semaforoArticulo];
+const limiteAutopublicacion = NIVEL_AUTOPUBLICACION[AUTOPUBLICAR_HASTA] ?? 0;
+const forzarBorrador =
+  offline ||
+  flag('borrador') ||
+  process.env.EDITORIAL_NUEVOS_BORRADOR === '1' ||
+  nivelSemaforo > limiteAutopublicacion;
+// Una intervención NO puede pasar a borrador: la pieza ya está viva y lo que
+// cambia es su contenido. Solo la creación (y la restauración de una URL rota)
+// eligen estado.
+const estadoDestino: 'publish' | 'draft' = kind === 'nuevo' && forzarBorrador ? 'draft' : 'publish';
+log(
+  `estado final: ${estadoDestino === 'publish' ? 'publicado' : 'borrador'} · semáforo ${semaforoArticulo}` +
+    ` · autopublicación hasta ${AUTOPUBLICAR_HASTA}${forzarBorrador && kind !== 'nuevo' ? ' (una intervención no se archiva)' : ''}`,
+);
+
 if (offline) {
   log('modo offline: no se publica');
 } else if (!evaluacion.ok) {
@@ -4304,8 +4409,9 @@ if (offline) {
       log(`publicación omitida: ${pub.error}`);
       await avisar(`⚠️ ${marketId.toUpperCase()} · no se creó nada\n\nYa existe una entrada publicada con el slug «${slug}»:\n${existente.link ?? slug}\n\nPara mejorarla, corre con --forzar="${elegida.c.query}".`);
     } else if (existente) {
-      // La entrada existe pero NO está publicada: es la página que da 404 y que
-      // Google sigue mostrando. Se publica ESA, con su mismo id y su mismo slug.
+      // Es una reparación de URL rota, no contenido nuevo: se publica la misma
+      // entrada (mismo id, mismo slug) para devolverle el 200 que Google ya
+      // indexa. El modo prudente (`draft`) aplica a piezas nuevas.
       log(`la entrada existe como «${existente.status}» (id ${existente.id}): se publica la misma, no se crea otra`);
       const r = await actualizarEntrada(wpCfg, existente.id, {
         titulo: contenido.title,
@@ -4314,6 +4420,7 @@ if (offline) {
         ...(media.ok && media.id ? { mediaId: media.id } : {}),
         metaTitulo: contenido.title,
         metaDescripcion: contenido.metaDescription,
+        estado: 'publish',
         categorias: categoriaPara(marketId, elegida.c.query),
         etiquetas,
       });
@@ -4322,7 +4429,7 @@ if (offline) {
         modo: 'nuevo',
         postId: r.postId ?? existente.id,
         ...(r.link ?? existente.link ? { link: r.link ?? existente.link } : {}),
-        ...(r.estado === 'publish' ? { estado: 'publish' as const } : {}),
+        ...(r.estado ? { estado: r.estado } : {}),
         ...(r.error ? { error: r.error } : {}),
       };
       log(pub.ok ? `restaurada la URL que estaba en «${existente.status}»` : `publicación FALLÓ: ${pub.error}`);
@@ -4342,9 +4449,9 @@ if (offline) {
         ...(media.ok && media.id ? { mediaId: media.id } : {}),
         metaTitulo: contenido.title,
         metaDescripcion: contenido.metaDescription,
-        // Los primeros artículos nuevos de un mercado conviene revisarlos antes de
-        // publicarlos: `EDITORIAL_NUEVOS_BORRADOR=1` los deja como borrador.
-        estado: flag('borrador') || process.env.EDITORIAL_NUEVOS_BORRADOR === '1' ? 'draft' : 'publish',
+        // El estado lo decide el semáforo (`estadoDestino`), no una bandera:
+        // `EDITORIAL_AUTOPUBLICAR_HASTA=NUNCA` (defecto) deja borrador.
+        estado: estadoDestino,
         categorias: categoriaPara(marketId, elegida.c.query),
         etiquetas,
       },
@@ -4355,6 +4462,7 @@ if (offline) {
       ok: r.ok, modo: 'nuevo',
       ...(r.postId ? { postId: r.postId } : {}),
       ...(r.link ? { link: r.link } : {}),
+      ...(r.estadoWp ? { estado: r.estadoWp } : {}),
       ...(r.error ? { error: r.error } : {}),
     };
     }
@@ -4448,7 +4556,8 @@ if (offline) {
         ok: r.ok, modo: 'intervencion',
         ...(r.postId ? { postId: r.postId } : {}),
         ...(r.link ? { link: r.link } : {}),
-        ...(r.estado === 'POSTFLIGHT_PASS' ? { estado: 'publish' as const } : {}),
+        // Estado leído de WordPress tras el postflight, no supuesto.
+        ...(r.estadoWp ? { estado: r.estadoWp } : {}),
         ...(r.error ? { error: r.error } : {}),
       };
     }
@@ -4550,6 +4659,14 @@ await avisar(
     mercado: marketId,
     resultado: resultadoPublicacion,
     esNuevo: kind === 'nuevo',
+    ...(resultadoPublicacion === 'borrador'
+      ? {
+          motivoBorrador:
+            AUTOPUBLICAR_HASTA === 'NUNCA'
+              ? `autopublicación apagada (EDITORIAL_AUTOPUBLICAR_HASTA=NUNCA) · semáforo ${semaforoArticulo} · ${compuertasCriticas.filter(Boolean).length}/${compuertasCriticas.length} compuertas críticas`
+              : `semáforo ${semaforoArticulo} por debajo del umbral ${AUTOPUBLICAR_HASTA}`,
+        }
+      : {}),
     titulo: contenido.title,
     slug,
     url: pub?.ok ? (pub.link ?? `${baseUrl}${slug}/`) : (decision.url ?? null),
@@ -4588,9 +4705,14 @@ await avisar(
     },
     fuentes: [...new Set(research.verified.map((f) => f.institution).filter(Boolean))],
     datos:
-      ahrefsCorrida.llamadas > 0
-        ? `Ahrefs: ${ahrefsCorrida.llamadas} llamada(s) · ${ahrefsCorrida.filas} fila(s) · ≈${ahrefsCorrida.unidades.toLocaleString('es-MX')} unidades · hoy ${(ahrefsEstado.porDia[now.toISOString().slice(0, 10)]?.unidades ?? 0).toLocaleString('es-MX')}/${topeAhrefs.dia.toLocaleString('es-MX')}`
-        : null,
+      [
+        ahrefsCorrida.llamadas > 0
+          ? `Ahrefs: ${ahrefsCorrida.llamadas} llamada(s) · ${ahrefsCorrida.filas} fila(s) · ≈${ahrefsCorrida.unidades.toLocaleString('es-MX')} unidades · hoy ${(ahrefsEstado.porDia[now.toISOString().slice(0, 10)]?.unidades ?? 0).toLocaleString('es-MX')}/${topeAhrefs.dia.toLocaleString('es-MX')}`
+          : null,
+        afirmacionesAviso,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null,
     rankMath: {
       escrito: metaSeoOk === true,
       titulo: contenido.title,

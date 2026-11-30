@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path';
 
 import { normalizarUrl } from '../core/urls.ts';
+import { guardedFetch } from '../connectors/guard.ts';
 import { tokens } from './coverage.ts';
 import type { OverrideExactitud, PerfilUrl } from './seleccion.ts';
 
@@ -693,8 +694,13 @@ export async function aplicarNovedades(o: OpcionesRadar): Promise<ResultadoRadar
 
   if (o.offline) return { ...vacio, aplicadas, creaciones, motivo: 'modo offline: no se consultan fuentes' };
 
-  // 2. Leer las fuentes del día (una petición por fuente).
-  const buscar = o.fetchImpl ?? fetch;
+  // 2. Leer las fuentes del día (una petición por fuente). Pasa por el guard:
+  // con `fetch` crudo, el radar era la única puerta que no respetaba la
+  // allowlist (y por eso el DOF «funcionaba» aquí y se bloqueaba en la
+  // verificación de fuentes).
+  const buscar: typeof fetch =
+    o.fetchImpl ??
+    (((entrada: string, init?: RequestInit) => guardedFetch(String(entrada), init ?? {})) as unknown as typeof fetch);
   const leidas: Novedad[] = [];
   let revisadas = 0;
 

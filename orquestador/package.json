@@ -18,7 +18,9 @@
     "notificar": "node src/cli.ts notificar",
     "aprobaciones": "node src/cli.ts aprobaciones",
     "borrador": "node src/cli.ts borrador",
-    "diseno": "node src/cli.ts diseno"
+    "diseno": "node src/cli.ts diseno",
+    "vigia": "node scripts/vigia.ts",
+    "diagnostico": "node scripts/diagnostico-seleccion.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -6,7 +6,7 @@
  * Los adaptadores se inyectan para poder probar sin tocar WordPress.
  */
 
-import { gateRegresion, inventarioActivos, type Activo, type Bloqueo } from '../drafts/preservacion.ts';
+import { gateLongitud, gateRegresion, inventarioActivos, type Activo, type Bloqueo } from '../drafts/preservacion.ts';
 import { validarPlanCumplido, type PlanEdicion } from '../drafts/planEdicion.ts';
 
 export type Snapshot = {
@@ -71,6 +71,12 @@ export type Resultado = {
   postId?: number;
   /** Enlace publicado, si el adaptador lo devolvió. */
   link?: string;
+  /**
+   * Estado REAL que quedó en WordPress (`publish` / `draft`), leído con el
+   * postflight. Sin esto el aviso anunciaba «publicado» cuando el paso de
+   * reacción había dejado la pieza en borrador (o al revés).
+   */
+  estadoWp?: string;
 };
 
 /**
@@ -131,7 +137,15 @@ function postflight(e: {
   if (e.nuevos && !e.publicado.postId) errores.push('la entrada nueva no tiene postId');
   if (!e.nuevos && e.publicado.status !== 'publish' && e.publicado.status !== 'draft') errores.push(`estado inesperado: ${e.publicado.status}`);
   if (texto(e.publicado.html).length < 200) errores.push('contenido publicado demasiado corto');
-  if (/lorem|placeholder|TODO:|\[\s*\]/i.test(e.publicado.html)) errores.push('quedó un placeholder');
+  // Los marcadores se buscan en el TEXTO VISIBLE, no en el HTML: un
+  // `<input placeholder="…">` legítimo (calculadora incrustada) no es un
+  // marcador pendiente. Y `TODO:` va SIN la opción `i`: con ella, la palabra
+  // española «todo:» coincidía y se restauró una intervención entera por
+  // escribir «todo: revisa el plazo» (el contenido no tenía nada).
+  const visible = e.publicado.html.replace(/<[^>]+>/g, ' ');
+  if (/\blorem\b/i.test(visible) || /placeholder/i.test(visible) || /TODO:/.test(visible) || /\[\s*\]/.test(visible)) {
+    errores.push('quedó un placeholder');
+  }
   if (e.publicado.title.trim().length < 15) errores.push('título vacío o demasiado corto');
   const vivos = new Set(inventarioActivos(e.publicado.html).map((a) => a.assetId));
   for (const a of e.antes) {
@@ -213,6 +227,16 @@ export async function escribirConGarantias(args: {
     return { estado: 'PRESERVATION_BLOCKED', metricas, detalle, activosGuardados: antes.length };
   }
 
+  // 4.b Longitud: conservar las tablas no basta. Una intervención no puede
+  // dejar intactos los activos protegidos y borrar media pieza de prosa.
+  if (!nuevo) {
+    const largo = gateLongitud(base.liveSnapshot.html, propuesta.html);
+    if (largo.bloqueado) {
+      detalle.push(`preservación: ${largo.motivo ?? 'el texto se recortó demasiado'}`);
+      return { estado: 'PRESERVATION_BLOCKED', metricas, detalle, activosGuardados: antes.length };
+    }
+  }
+
   // 5. Escritura (una sola).
   let w: { ok: boolean; error?: string; postId?: number; link?: string };
   try {
@@ -253,6 +277,7 @@ export async function escribirConGarantias(args: {
       activosGuardados: antes.length,
       ...(creado ? { postId: creado } : {}),
       ...(w.link ?? publicado.url ? { link: w.link ?? publicado.url } : {}),
+      ...(publicado.status ? { estadoWp: publicado.status } : {}),
     };
   }
 

@@ -10,7 +10,13 @@
  *  - `pdf`: hay fuente y abre, pero este lector no extrae texto de un PDF. No es
  *    un fallo del enlace ni una ausencia de fuente: es una limitación nuestra, y
  *    la afirmación queda pendiente de revisión humana.
+ *
+ * La descarga pasa por `guardedFetch`: antes usaba `fetch` crudo y con eso se
+ * podía leer cualquier URL (incluido `wp-json` de Siempre al Día) saltándose el
+ * bloqueo de lectura del programa REFERENCE_ONLY.
  */
+
+import { guardedFetch } from '../connectors/guard.ts';
 
 export type EstadoFuente = 'texto' | 'pdf' | 'sin_acceso' | 'no_existe';
 
@@ -50,7 +56,11 @@ const aTexto = (html: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export async function leerFuente(url: string, fetchImpl: typeof fetch = fetch): Promise<FuenteLeida> {
+export async function leerFuente(
+  url: string,
+  fetchImpl: typeof fetch = ((entrada: string, init?: RequestInit) =>
+    guardedFetch(String(entrada), init ?? {})) as unknown as typeof fetch,
+): Promise<FuenteLeida> {
   try {
     const res = await fetchImpl(url, {
       headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/pdf,*/*' },

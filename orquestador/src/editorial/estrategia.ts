@@ -68,6 +68,16 @@ export type Prioridad = 'P1' | 'P2' | 'P3';
  */
 export const MINIMO_MADURACION_DIAS = Math.max(7, Number(process.env.EDITORIAL_MADURACION_DIAS ?? 21));
 
+/**
+ * Días que hay que dejar pasar antes de volver a intervenir la MISMA URL.
+ *
+ * Vive aquí y en un solo sitio: antes había tres copias del número (el ciclo con
+ * 15, el defecto de `marcarEstados` con 45 y el diagnóstico con 45 fijo), así que
+ * el motor y el comando que lo explica juzgaban distinto la misma página.
+ *   EDITORIAL_COOLDOWN_DIAS=30  para ser más conservador
+ */
+export const ENFRIAMIENTO_DIAS = Math.max(1, Number(process.env.EDITORIAL_COOLDOWN_DIAS ?? 15));
+
 export type Veredicto = {
   url: string;
   decision: DecisionEstrategia;

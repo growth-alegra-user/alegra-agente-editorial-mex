@@ -14,7 +14,7 @@
  *     --fit="itbms,impuestos,declaracion"
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ROOT } from '../src/auth.ts';
@@ -73,4 +73,29 @@ actual.push({
 });
 writeFileSync(archivo, JSON.stringify(actual, null, 2), 'utf8');
 console.log(`alta: ${id} → ${archivo.replace(ROOT, '')} (${actual.length} herramienta(s) en ${mercado.toUpperCase()})`);
+
+// Cerrar el otro extremo del backlog: si el agente había propuesto esta misma
+// herramienta, se marca como publicada. Si no, el aviso seguiría pidiéndola
+// todas las mañanas después de que ya exista.
+try {
+  const rutaBacklog = join(ROOT, 'data', 'lead-magnets', `${mercado}.json`);
+  if (existsSync(rutaBacklog)) {
+    const propuestas = JSON.parse(readFileSync(rutaBacklog, 'utf8')) as Array<Record<string, unknown>>;
+    const clave = (s: string): string =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const buscada = clave(nombre);
+    const nueva = propuestas.map((p) =>
+      typeof p.nombre === 'string' && clave(p.nombre) === buscada
+        ? { ...p, publicada: new Date().toISOString().slice(0, 10), urlPublicada: url }
+        : p,
+    );
+    if (JSON.stringify(nueva) !== JSON.stringify(propuestas)) {
+      writeFileSync(rutaBacklog, JSON.stringify(nueva, null, 1), 'utf8');
+      console.log(`backlog: la propuesta «${nombre}» queda marcada como publicada.`);
+    }
+  }
+} catch (err) {
+  console.log(`backlog: no se pudo actualizar (${(err as Error).message}). No afecta al alta.`);
+}
+
 console.log('Recuerda: commit y push para que el agente lo use en la próxima corrida.');

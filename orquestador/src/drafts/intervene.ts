@@ -45,9 +45,18 @@ const H = { 'User-Agent': 'curl/8.7.1', Accept: 'application/json' };
  * una sola pieza de HTML imposible de editar (visto en cuatro entradas de
  * México, 18-nov). Si el sitio no permite `raw`, se usa el render como respaldo.
  */
-export async function fetchLivePost(cfg: WpConfig, slug: string, types: string[] = ['posts']): Promise<LivePost | null> {
+export async function fetchLivePost(
+  cfg: WpConfig,
+  slug: string,
+  types: string[] = ['posts'],
+  estados: string[] = ['publish'],
+): Promise<LivePost | null> {
   for (const type of types) {
-    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=publish&per_page=1&context=edit`;
+    // `estados` existe para poder leer un BORRADOR que acabamos de escribir: el
+    // postflight y la restauración necesitan verlo, y con `status=publish` fijo
+    // el pipeline no podía verificar lo que él mismo acababa de guardar.
+    const filtro = estados.join(',');
+    const url = `${cfg.baseUrl}/wp-json/wp/v2/${type}?slug=${encodeURIComponent(slug)}&status=${encodeURIComponent(filtro)}&per_page=1&context=edit`;
     const res = await guardedFetch(url, { method: 'GET', headers: { ...H, ...{ Authorization: authHeader(cfg) } } });
     if (res.status === 404) continue;
     if (!res.ok) throw new Error(`no se pudo leer la entrada: HTTP ${res.status}`);
