@@ -72,6 +72,7 @@ export async function generarFicha(cfg: LlmConfig, titulo: string, texto: string
     temperature: 0.1,
     // 4.000 y no 1.200: el modelo se gastó 1.200 en razonar y no llegó a escribir
     // el JSON, así que la propuesta salía vacía sin motivo aparente.
+    etiqueta: 'ficha',
     maxTokens: 4000,
   });
   if (!llm.ok) return { ok: false, items: [], descartados: [], error: llm.error };

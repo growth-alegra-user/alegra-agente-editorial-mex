@@ -74,6 +74,24 @@ Para mirar una URL a mano:
 node scripts/sonda-postflight.ts --url=https://blog.alegra.com/mexico/<slug>/
 ```
 
+## ¿En qué se gasta el modelo?
+
+Cada llamada queda apuntada en `data/estado/gasto.log` con su fase (brief, artículo, reparación,
+radar, títulos, herramienta, sección, ficha, respuesta, formato):
+
+```
+npm run gasto              # últimos 7 días
+npm run gasto -- --dias=30
+npm run gasto -- --json
+```
+
+Sin este registro cualquier recorte es una suposición: la auditoría del 30-11 tuvo que estimar el
+gasto leyendo el código.
+
+Search Console se descarga una vez al día y se reutiliza (`data/cache/gsc`, 12 h), porque el carril
+`ambos` corre la detección en dos procesos y el informe no cambia entre ellos.
+`EDITORIAL_GSC_SIN_CACHE=1` fuerza una descarga nueva.
+
 ## Vigía (el que avisa cuando algo NO corrió)
 
 ```

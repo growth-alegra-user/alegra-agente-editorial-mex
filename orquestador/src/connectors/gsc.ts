@@ -9,8 +9,9 @@
  * función que escriba, publique o modifique nada.
  */
 
-import { createSign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHash, createSign } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { GscRow } from '../core/types.ts';
 import type { Window } from '../core/periods.ts';
 import { guardedFetch } from './guard.ts';
@@ -117,6 +118,44 @@ export async function querySearchAnalytics(opts: QueryOptions): Promise<GscFetch
   const rowLimit = opts.rowLimit ?? 25_000;
   const maxRows = opts.maxRows ?? 50_000;
 
+  // Caché por día. El carril `ambos` corre la detección dos veces (un proceso
+  // para creación y otro para optimización) y en cada uno se descargan las
+  // mismas 25.000 filas tres veces. Google no cobra por esto, pero son minutos
+  // de reloj en la ventana del cron y la segunda pasada no aporta nada: el
+  // informe de Search Console se cierra una vez al día.
+  //
+  // Se guarda con la consulta exacta en la clave (ventana, dimensiones, filtros
+  // y límites): reutilizar el informe de otra consulta mezclaría mercados.
+  // `EDITORIAL_GSC_CACHE` vacío desactiva la caché; `EDITORIAL_GSC_SIN_CACHE=1`
+  // fuerza una descarga nueva sin borrar nada.
+  const carpeta = (process.env.EDITORIAL_GSC_CACHE ?? '').trim();
+  const clave = createHash('sha1')
+    .update(
+      JSON.stringify({
+        siteUrl,
+        desde: window.start,
+        hasta: window.end,
+        dimensions,
+        pageContains: opts.pageContains ?? null,
+        queryEquals: opts.queryEquals ?? null,
+        rowLimit,
+        maxRows,
+      }),
+    )
+    .digest('hex')
+    .slice(0, 16);
+  const archivo = carpeta ? join(carpeta, `${clave}.json`) : '';
+  if (archivo && process.env.EDITORIAL_GSC_SIN_CACHE !== '1' && existsSync(archivo)) {
+    try {
+      const guardado = JSON.parse(readFileSync(archivo, 'utf8')) as { at: number; resultado: GscFetchResult };
+      // 12 h: cubre la mañana (dos carriles, reintentos) y no reutiliza el
+      // informe de ayer.
+      if (Date.now() - guardado.at < 12 * 60 * 60 * 1000) return guardado.resultado;
+    } catch {
+      /* caché corrupta: se ignora y se descarga */
+    }
+  }
+
   const rows: GscRow[] = [];
   let startRow = 0;
   let httpStatus: number | undefined;
@@ -176,7 +215,16 @@ export async function querySearchAnalytics(opts: QueryOptions): Promise<GscFetch
     startRow += batch.length;
   }
 
-  return { ok: true, rows, ...(httpStatus ? { httpStatus } : {}) };
+  const resultado: GscFetchResult = { ok: true, rows, ...(httpStatus ? { httpStatus } : {}) };
+  if (archivo) {
+    try {
+      mkdirSync(carpeta, { recursive: true });
+      writeFileSync(archivo, JSON.stringify({ at: Date.now(), resultado }), 'utf8');
+    } catch {
+      /* la caché nunca tumba una consulta */
+    }
+  }
+  return resultado;
 }
 
 /** Lista de propiedades visibles para la cuenta. Útil para diagnosticar accesos. */

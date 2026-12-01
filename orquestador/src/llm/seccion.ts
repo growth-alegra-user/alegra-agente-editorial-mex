@@ -134,7 +134,7 @@ export async function generateSeccion(
   let errores: string[] = [];
 
   for (let intento = 1; intento <= 2; intento += 1) {
-    const res = await completer(cfg, { system: SYSTEM, user, level: 'low', json: true, temperature: 0.5, maxTokens: 8000 });
+    const res = await completer(cfg, { system: SYSTEM, user, level: 'low', json: true, temperature: 0.5, etiqueta: 'seccion', maxTokens: 8000 });
     ultimo = res;
     if (!res.ok) return { ok: false, error: res.error, llm: res, intentos: intento };
 

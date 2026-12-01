@@ -373,6 +373,7 @@ ${req.planTexto}`;
         temperature: 0.4,
         // El techo cubre razonamiento + artículo. Con 14.000 el modelo agotó el
         // presupuesto pensando y no escribió nada: se paga y no queda artículo.
+        etiqueta: 'articulo',
         maxTokens: 24000,
       });
     } finally {
@@ -693,6 +694,7 @@ export async function repararSecciones(
     // Reparar no exige razonar como redactar: con el techo del artículo se paga
     // razonamiento que no cambia el texto.
     level: (process.env.EDITORIAL_RAZONAMIENTO_REPARACION as 'none' | 'low' | 'high' | undefined) ?? 'low',
+    etiqueta: 'reparacion',
     maxTokens: e.maxTokens ?? 8000,
   });
   if (!res.ok) return { ok: false, secciones: [], error: res.error, llm: [res] };

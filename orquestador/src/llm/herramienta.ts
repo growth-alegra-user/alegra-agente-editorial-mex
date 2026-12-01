@@ -54,6 +54,7 @@ export async function proponerHerramienta(
     level: 'none',
     json: true,
     temperature: 0,
+    etiqueta: 'herramienta',
     maxTokens: 300,
   });
   if (!r.ok) return { ok: false, nombre: '', tipo: '', resuelve: '', error: r.error } as HerramientaPropuesta & { error?: string };

@@ -74,6 +74,7 @@ export async function evaluarNovedad(
     level: 'none',
     json: true,
     temperature: 0,
+    etiqueta: 'radar',
     maxTokens: 700,
   });
   if (!r.ok) {
@@ -151,6 +152,7 @@ export async function proponerArticuloNuevo(llm: LlmConfig, novedad: Novedad): P
     level: 'none',
     json: true,
     temperature: 0,
+    etiqueta: 'radar-ley',
     maxTokens: 500,
   });
   if (!r.ok) {

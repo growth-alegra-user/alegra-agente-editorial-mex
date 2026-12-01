@@ -105,7 +105,7 @@ export async function generateTitleMeta(
     // El alias razona antes de escribir: con 1.500 el razonamiento se comió el
     // techo y la respuesta llegó vacía (finish=length). 6.000 cubre pensar y
     // escribir un JSON de dos campos, y el que llama puede usar el alias rápido.
-    const res = await completer(cfg, { system: SYSTEM, user, level: 'low', json: true, temperature: 0.4, maxTokens: 6000 });
+    const res = await completer(cfg, { system: SYSTEM, user, level: 'low', json: true, temperature: 0.4, etiqueta: 'titulos', maxTokens: 6000 });
     ultimo = res;
     if (!res.ok) return { ok: false, error: res.error, llm: res, intentos: intento };
 

@@ -10,6 +10,8 @@
  *    Nunca hay fallback silencioso a otro modelo.
  */
 
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { guardedFetch } from '../connectors/guard.ts';
 
 export const DEFAULT_BASE_URL = 'https://alegra-litellm.alegra.com/v1';
@@ -32,6 +34,13 @@ export type LlmRequest = {
   json?: boolean;
   temperature?: number;
   maxTokens?: number;
+  /**
+   * Para qué se gastó. Solo se usa en el registro de gasto
+   * (`data/estado/gasto.log`): sin esto no se puede decir si el dinero se fue
+   * en el brief, en el artículo o en las reparaciones, y toda decisión de
+   * recorte se vuelve una suposición.
+   */
+  etiqueta?: string;
 };
 
 export type LlmResponse = {
@@ -207,7 +216,7 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
     };
   }
 
-  return {
+  const respuesta: LlmResponse = {
     ok: true,
     text: content,
     model: json.model,
@@ -221,6 +230,41 @@ export async function complete(cfg: LlmConfig, req: LlmRequest): Promise<LlmResp
     },
     latencyMs,
   };
+  anotarGasto(cfg, req, respuesta);
+  return respuesta;
+}
+
+/**
+ * Registro de gasto por llamada, en una línea JSON.
+ *
+ * `EDITORIAL_GASTO_LOG` lo activa (el ciclo lo apunta a `data/estado/gasto.log`).
+ * Con la etiqueta de cada llamada se puede responder «¿en qué se fue el dinero?»
+ * sin abrir la factura del gateway: brief, artículo, reparaciones, radar,
+ * títulos, herramienta. Sin esto, cualquier recorte es una suposición.
+ */
+export function anotarGasto(cfg: LlmConfig, req: LlmRequest, res: LlmResponse): void {
+  const ruta = (process.env.EDITORIAL_GASTO_LOG ?? '').trim();
+  if (!ruta) return;
+  try {
+    mkdirSync(dirname(ruta), { recursive: true });
+    appendFileSync(
+      ruta,
+      `${JSON.stringify({
+        cuando: new Date().toISOString(),
+        alias: cfg.alias,
+        etiqueta: req.etiqueta ?? 'sin-etiqueta',
+        razonamiento_pedido: req.level,
+        entrada: res.usage?.promptTokens ?? 0,
+        salida: res.usage?.completionTokens ?? 0,
+        razonamiento: res.usage?.reasoningTokens ?? 0,
+        ok: res.ok,
+        finish: res.finishReason ?? null,
+      })}\n`,
+      'utf8',
+    );
+  } catch {
+    /* el registro nunca tumba una llamada */
+  }
 }
 
 /** Alias disponibles en el gateway. Útil para fallar con un mensaje útil. */

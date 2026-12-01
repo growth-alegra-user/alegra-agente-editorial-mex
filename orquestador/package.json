@@ -20,7 +20,9 @@
     "borrador": "node src/cli.ts borrador",
     "diseno": "node src/cli.ts diseno",
     "vigia": "node scripts/vigia.ts",
-    "diagnostico": "node scripts/diagnostico-seleccion.ts"
+    "diagnostico": "node scripts/diagnostico-seleccion.ts",
+    "gasto": "node scripts/gasto.ts",
+    "postflight": "node scripts/sonda-postflight.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

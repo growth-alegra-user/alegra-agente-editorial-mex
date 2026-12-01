@@ -78,6 +78,7 @@ export async function generarRespuestaRapida(
     level: 'none',
     json: true,
     temperature: 0.2,
+    etiqueta: 'respuesta',
     maxTokens: 3000,
   });
   if (!llm.ok) return { ok: false, respuesta: '', aclaracion: '', motivos: [llm.error ?? 'sin respuesta del modelo'] };

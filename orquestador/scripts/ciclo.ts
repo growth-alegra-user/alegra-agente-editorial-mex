@@ -184,6 +184,12 @@ if (offline) {
 }
 
 const STATE_PATH = join(ROOT, get('estado') ?? 'data/estado/ciclo.json');
+// Search Console se descarga una vez al día y se reutiliza: el carril `ambos`
+// corre la detección en dos procesos y el informe no cambia entre ellos.
+process.env.EDITORIAL_GSC_CACHE ??= join(ROOT, 'data', 'cache', 'gsc');
+// Registro de gasto: una línea por llamada al modelo, con su fase. Responde
+// «¿en qué se fue el dinero?» sin abrir la factura del gateway.
+process.env.EDITORIAL_GASTO_LOG ??= join(ROOT, 'data', 'estado', 'gasto.log');
 
 if (flag('limpiar') && existsSync(STATE_PATH)) rmSync(STATE_PATH);
 

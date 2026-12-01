@@ -563,6 +563,7 @@ export async function generateBrief(
     level: 'low',
     json: true,
     temperature: 0.2,
+    etiqueta: 'brief',
     maxTokens: 9000,
   });
 
@@ -580,6 +581,7 @@ export async function generateBrief(
       level: 'low',
       json: true,
       temperature: 0.2,
+      etiqueta: 'brief-reintento',
       maxTokens: 12000,
     });
     if (reintento.ok) parsed = extractJson(reintento.text);
@@ -614,6 +616,7 @@ export async function generateBrief(
       level: 'low',
       json: true,
       temperature: 0,
+      etiqueta: 'brief-correccion',
       maxTokens: 9000,
     });
     if (correccion.ok) {
