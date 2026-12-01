@@ -3876,9 +3876,15 @@ const generarIntento = async (
   // reescribir 3.000 palabras (~20.000). Con tres intentos eso era pagar el
   // artículo cuatro veces. Si no consigue añadir nada, sigue el camino de
   // siempre (artículo completo) más abajo.
-  if (instruccion && contexto && contexto.faltantes.length > 0 && ultimoBorrador && !offline) {
+  //
+  // Solo cuenta lo que se arregla escribiendo: los bloqueos del plan («no
+  // elimines esta tabla») no se resuelven añadiendo secciones, así que con ellos
+  // se va directo al artículo completo.
+  const CODIGOS_PLAN = /^(ASSET_REMOVAL_BLOCKED|PLAN_VIOLATION|SOURCE_REMOVAL_BLOCKED|UNKNOWN_BLOCK_CHANGE)$/;
+  const faltantesDeContenido = (contexto?.faltantes ?? []).filter((f) => !CODIGOS_PLAN.test(f.id));
+  if (instruccion && faltantesDeContenido.length > 0 && ultimoBorrador && !offline) {
     const previo = ultimoBorrador;
-    const faltantes = contexto.faltantes.map((f) => (f.descripcion ? `${f.id}: ${f.descripcion}` : f.id));
+    const faltantes = faltantesDeContenido.map((f) => (f.descripcion ? `${f.id}: ${f.descripcion}` : f.id));
     const r = await repararSecciones(cfg, {
       mercado: marketId,
       consulta: elegida.c.query,
