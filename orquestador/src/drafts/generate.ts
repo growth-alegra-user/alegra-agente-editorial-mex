@@ -622,3 +622,97 @@ Devuelve el JSON completo, corregido.`;
     llm: llmCalls,
   };
 }
+
+/**
+ * Reparación quirúrgica: pide SOLO las secciones que faltan.
+ *
+ * El bucle de reparación pedía «el artículo completo con la corrección
+ * integrada»: cada intento volvía a escribir 3.000 palabras (~20.000 tokens de
+ * salida, más el brief y los controles de entrada) y tres intentos costaban el
+ * artículo entero otra vez. Lo que suele faltar son una o dos secciones del
+ * plan; devolver solo eso baja la factura a la tercera parte y el artículo
+ * anterior no se toca.
+ *
+ * No sustituye al generador completo: el ciclo lo intenta primero y, si no
+ * consigue añadir nada, pide el artículo entero como antes.
+ */
+export type SeccionReparada = { titulo: string; html: string };
+export type ResultadoSecciones = { ok: boolean; secciones: SeccionReparada[]; error?: string; llm: LlmResponse[] };
+
+const SYSTEM_SECCIONES = `Eres redactor SEO/AEO senior del blog de Inteligencia Empresarial de Alegra.
+Escribes SOLO las secciones nuevas que se te piden, para añadirlas a un artículo que ya existe.
+
+REGLAS
+1. Español neutro del mercado indicado, con tildes correctas siempre.
+2. Cada sección empieza por <h2> y trae 2 a 4 párrafos, o una tabla <table> cuando el tema lo pida.
+3. No repitas los títulos que ya existen: te doy la lista.
+4. No inventes cifras, plazos ni tasas. Si no tienes el dato, explica el procedimiento y di dónde se consulta.
+5. Nada de markdown, comentarios ni bloques de código: SOLO el objeto JSON.`;
+
+/** Quita vallas de código y espacios de una sección devuelta por el modelo. */
+const limpiarSeccion = (html: string): string =>
+  html
+    .replace(/^\s*```[a-z]*\s*/i, '')
+    .replace(/\s*```\s*$/, '')
+    .trim();
+
+export async function repararSecciones(
+  cfg: LlmConfig,
+  e: {
+    mercado: string;
+    consulta: string;
+    controles?: string;
+    /** H2 que ya tiene el artículo: no se repiten. */
+    existentes: string[];
+    /** Lo que falta, en texto legible. */
+    faltantes: string[];
+    maxTokens?: number;
+    completer?: typeof complete;
+  },
+): Promise<ResultadoSecciones> {
+  const system = e.controles ? `${SYSTEM_SECCIONES}\n\n${e.controles}` : SYSTEM_SECCIONES;
+  const user = [
+    `Mercado: ${e.mercado}`,
+    `Consulta objetivo: «${e.consulta}»`,
+    '',
+    'Secciones que YA existen (no las repitas):',
+    ...(e.existentes.length > 0 ? e.existentes.map((h) => `- ${h}`) : ['- (ninguna)']),
+    '',
+    'Falta cubrir:',
+    ...e.faltantes.map((f) => `- ${f}`),
+    '',
+    'Devuelve {"secciones":[{"titulo":"…","html":"<h2>…</h2>…"}]} con una sección por cada punto que falte.',
+    'Si un punto ya está cubierto por el artículo, no lo devuelvas.',
+  ].join('\n');
+
+  const res = await (e.completer ?? complete)(cfg, {
+    system,
+    user,
+    json: true,
+    temperature: 0.4,
+    // Reparar no exige razonar como redactar: con el techo del artículo se paga
+    // razonamiento que no cambia el texto.
+    level: (process.env.EDITORIAL_RAZONAMIENTO_REPARACION as 'none' | 'low' | 'high' | undefined) ?? 'low',
+    maxTokens: e.maxTokens ?? 8000,
+  });
+  if (!res.ok) return { ok: false, secciones: [], error: res.error, llm: [res] };
+
+  const crudo = extractJson(res.text ?? '');
+  const lista = Array.isArray((crudo as { secciones?: unknown } | null)?.secciones)
+    ? ((crudo as { secciones: unknown[] }).secciones)
+    : [];
+  const secciones: SeccionReparada[] = [];
+  for (const s of lista) {
+    const o = s as { titulo?: unknown; html?: unknown };
+    if (typeof o?.html !== 'string' || !/<h2/i.test(o.html)) continue;
+    const html = limpiarSeccion(o.html);
+    if (html.length < 200) continue;
+    secciones.push({ titulo: typeof o.titulo === 'string' ? o.titulo : '', html });
+  }
+  return {
+    ok: secciones.length > 0,
+    secciones,
+    ...(secciones.length === 0 ? { error: 'el modelo no devolvió secciones utilizables' } : {}),
+    llm: [res],
+  };
+}

@@ -87,10 +87,10 @@ import { evaluarNovedad, proponerArticuloNuevo } from '../src/llm/novedad.ts';
 import { ENFRIAMIENTO_DIAS, MINIMO_MADURACION_DIAS } from '../src/editorial/estrategia.ts';
 import { decidirEstrategia } from '../src/editorial/estrategia.ts';
 import { elegirDueno, explicarDueno } from '../src/editorial/dueno.ts';
-import { verificarPostflight } from '../src/drafts/postflight.ts';
+import { verificarPaginaPublicada, verificarPostflight, type VerificacionPagina } from '../src/drafts/postflight.ts';
 import { llmConfigFromEnv, type LlmConfig, type LlmResponse } from '../src/llm/client.ts';
 import { generateBrief, type Brief } from '../src/llm/brief.ts';
-import { buildUserPrompt, generateDraft, type DraftResult } from '../src/drafts/generate.ts';
+import { buildUserPrompt, generateDraft, repararSecciones, type DraftResult } from '../src/drafts/generate.ts';
 import { renderDraft, type DraftContent } from '../src/drafts/render.ts';
 import { DEFAULT_RULES } from '../src/drafts/seo.ts';
 import { loadTools, pickTool, writeToolAlert } from '../src/drafts/tools.ts';
@@ -3853,9 +3853,54 @@ const llamadas: LlmResponse[] = [];
 const ultima: { evaluacion: Evaluacion | null } = { evaluacion: null };
 type Borrador = { html: string; content: DraftContent; resultado: DraftResult };
 
-const generarIntento = async (instruccion: string, intento: number, modelo: 'principal' | 'barato'): Promise<Borrador> => {
+/** Los H2 que ya tiene el artículo: la reparación por secciones no los repite. */
+const titulosH2 = (html: string): string[] =>
+  [...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)]
+    .map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '').trim())
+    .filter((t) => t.length > 0);
+
+/** Último borrador generado: es la base de la reparación por secciones. */
+let ultimoBorrador: Borrador | null = null;
+
+const generarIntento = async (
+  instruccion: string,
+  intento: number,
+  modelo: 'principal' | 'barato',
+  contexto?: { faltantes: Array<{ id: string; nivel: string; descripcion?: string }>; errores: string[] },
+): Promise<Borrador> => {
   const cfg = modelo === 'barato' ? cfgReparacion : cfgArticulo;
   if (instruccion) log(`reparación ${intento}/${maxReparaciones} · alias ${cfg.alias} · corrige solo lo que falta`);
+
+  // Reparación quirúrgica: si lo que falta es CONTENIDO y ya hay un artículo,
+  // se piden solo las secciones nuevas (~3.000 tokens) y se anexan, en vez de
+  // reescribir 3.000 palabras (~20.000). Con tres intentos eso era pagar el
+  // artículo cuatro veces. Si no consigue añadir nada, sigue el camino de
+  // siempre (artículo completo) más abajo.
+  if (instruccion && contexto && contexto.faltantes.length > 0 && ultimoBorrador && !offline) {
+    const previo = ultimoBorrador;
+    const faltantes = contexto.faltantes.map((f) => (f.descripcion ? `${f.id}: ${f.descripcion}` : f.id));
+    const r = await repararSecciones(cfg, {
+      mercado: marketId,
+      consulta: elegida.c.query,
+      ...(draftReq.controles ? { controles: draftReq.controles } : {}),
+      existentes: titulosH2(previo.html),
+      faltantes,
+    });
+    llamadas.push(...r.llm);
+    if (r.ok) {
+      const mezcla = mezclarSecciones(previo.html, r.secciones.map((s) => s.html).join('\n'));
+      if (mezcla.anadidas.length > 0) {
+        log(`  reparación por secciones: ${mezcla.anadidas.length} nueva(s) · ${r.secciones.map((s) => s.titulo || 'sin título').join(' · ')}`);
+        const b: Borrador = { html: mezcla.html, content: previo.content, resultado: previo.resultado };
+        ultimoBorrador = b;
+        return b;
+      }
+      log('  reparación por secciones: el modelo devolvió secciones que ya existían');
+    } else {
+      log(`  reparación por secciones: ${r.error ?? 'sin secciones'} · se pide el artículo completo`);
+    }
+  }
+
   const r = offline
     ? await generateDraft(cfgLlm, draftReq, async () => ({
         ok: true,
@@ -3876,7 +3921,9 @@ const generarIntento = async (instruccion: string, intento: number, modelo: 'pri
   if (!r.html || !r.content) {
     await fallar('contenido', new Error(r.error ?? 'no se pudo generar el artículo'));
   }
-  return { html: r.html!, content: r.content!, resultado: r };
+  const b: Borrador = { html: r.html!, content: r.content!, resultado: r };
+  ultimoBorrador = b;
+  return b;
 };
 
 // Opciones del ultimo intento: permiten reevaluar el articulo despues de
@@ -4379,6 +4426,12 @@ let pub: Pub | null = null;
 // Lo que el aviso final necesita y se calcula dentro del bloque de publicación.
 let etiquetasAsignadas: number[] = [];
 let metaSeoOk: boolean | null = null;
+/**
+ * Lo que devuelve la URL pública al leerla como un visitante, después de
+ * publicar. El postflight de la API dice «quedó guardado»; esto dice «esto es lo
+ * que ve el lector» (título, meta, canonical, noindex, H1). Ver `postflight.ts`.
+ */
+let revisionPublicada: VerificacionPagina | null = null;
 
 // ── Semáforo y autopublicación ──────────────────────────────────────────────
 // El estado final lo decide el SEMÁFORO del artículo, no una bandera de línea de
@@ -4634,6 +4687,27 @@ log(pub.ok ? `${pub.estado === 'draft' ? 'BORRADOR creado' : 'publicado'}: ${pub
       ].join(String.fromCharCode(10)),
     );
   }
+
+  // Postflight de verdad: se abre la URL pública como un visitante y se compara
+  // con lo que el agente cree haber publicado. Va después de Rank Math porque es
+  // Rank Math quien escribe el título SEO y la meta descripción: comprobarlo
+  // antes sería comprobar el estado anterior.
+  if (pub.ok && (pub.estado ?? 'publish') === 'publish' && pub.link && !offline) {
+    revisionPublicada = await verificarPaginaPublicada({
+      url: pub.link,
+      esperado: {
+        titulo: contenido.title,
+        metaDescription: contenido.metaDescription,
+        ...(contenido.h1 ? { h1: contenido.h1 } : {}),
+      },
+    });
+    if (revisionPublicada.ok) {
+      log(`postflight de la URL: ok · ${revisionPublicada.visto.palabras.toLocaleString('es-MX')} palabras visibles`);
+    } else {
+      log(`postflight de la URL: ${revisionPublicada.errores.join(' · ')}`);
+    }
+    if (revisionPublicada.avisos.length > 0) log(`  avisos: ${revisionPublicada.avisos.join(' · ')}`);
+  }
 }
 
 job = touch(job, evaluacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
@@ -4649,6 +4723,17 @@ job = touch(job, evaluacion.ok && render.ok ? 'validado' : 'con_bloqueos', {
     palabras: evaluacion.tecnica.metrics.words,
     tokens: uso,
     publicacion: pub,
+    ...(revisionPublicada
+      ? {
+          postflightUrl: {
+            ok: revisionPublicada.ok,
+            estadoHttp: revisionPublicada.estadoHttp,
+            errores: revisionPublicada.errores,
+            avisos: revisionPublicada.avisos,
+            palabrasVisibles: revisionPublicada.visto.palabras,
+          },
+        }
+      : {}),
     validacion: evaluacion.ok,
     errores: evaluacion.errores,
     infografia: render.ok ? 'ok' : render.error,
@@ -4697,6 +4782,16 @@ const categorias = categoriaPara(marketId, elegida.c.query);
 await avisar(
   avisoTrabajo({
     ...(propuestaLead ? { herramientaPropuesta: propuestaLead } : {}),
+    ...(revisionPublicada
+      ? {
+          postflight: {
+            ok: revisionPublicada.ok,
+            estadoHttp: revisionPublicada.estadoHttp,
+            errores: revisionPublicada.errores,
+            avisos: revisionPublicada.avisos,
+          },
+        }
+      : {}),
     mercado: marketId,
     resultado: resultadoPublicacion,
     esNuevo: kind === 'nuevo',

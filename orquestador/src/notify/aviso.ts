@@ -63,6 +63,11 @@ export type DatosTrabajo = {
   motivoBorrador?: string;
   /** Consumo de proveedores de pago en esta corrida (Ahrefs), si hubo. */
   datos?: string | null;
+  /**
+   * Lo que devuelve la URL pública leída como un visitante (título, meta,
+   * canonical, noindex, H1). Solo viaja cuando se publicó de verdad.
+   */
+  postflight?: { ok: boolean; estadoHttp: number; errores: string[]; avisos: string[] } | null;
   rankMath: { escrito: boolean; titulo: string; descripcion: string; keyword: string };
   etiquetas: number[];
   categoria: string | null;
@@ -212,6 +217,20 @@ export function avisoTrabajo(d: DatosTrabajo): string {
   }
   if (d.fuentes.length > 0) lineas.push(`Fuentes oficiales: ${d.fuentes.join(' · ')}`);
   if (d.datos) lineas.push(`Datos de pago: ${d.datos}`);
+  if (d.postflight) {
+    const pf = d.postflight;
+    if (pf.ok) {
+      lineas.push('', `Revisado en la URL: lo publicado coincide con el aviso (HTTP ${pf.estadoHttp}).`);
+      if (pf.avisos.length > 0) lineas.push('Diferencias menores:', ...pf.avisos.map((a) => `- ${a}`));
+    } else {
+      lineas.push(
+        '',
+        '⚠️ La URL no muestra lo que se publicó:',
+        ...pf.errores.map((e) => `- ${e}`),
+        ...(pf.avisos.length > 0 ? ['Diferencias menores:', ...pf.avisos.map((a) => `- ${a}`)] : []),
+      );
+    }
+  }
   if (d.editUrl) lineas.push('', `Editar: ${d.editUrl}`);
   if (d.url && d.resultado === 'publicado') lineas.push(`URL pública: ${d.url}`);
 

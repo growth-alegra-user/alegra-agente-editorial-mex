@@ -103,8 +103,10 @@ test('la allowlist es explícita y auditable', () => {
   assert.ok(oficiales.every((r) => r.method === 'GET'), 'las fuentes oficiales nunca se escriben');
 
   // El núcleo (Google, DataForSEO, WordPress, LiteLLM) sigue siendo corto y revisable a ojo.
+  // 18 desde el 30-11: la regla 17 es la lectura de la página pública, que necesita
+  // el postflight de la URL (título, meta, canonical, noindex, H1 sobre el HTML servido).
   const nucleo = rules.filter((r) => !OFFICIAL_HOSTS.includes(r.host));
-  assert.ok(nucleo.length <= 17, `núcleo demasiado largo: ${nucleo.length}`);
+  assert.ok(nucleo.length <= 18, `núcleo demasiado largo: ${nucleo.length}`);
 
   // Sin reglas duplicadas.
   const claves = rules.map((r) => `${r.method} ${r.host} ${r.pathPattern.source}`);
@@ -126,4 +128,14 @@ test('un borrado de entrada sigue prohibido', () => {
 test('leer una entrada concreta por id (para revisar borradores) está permitido', () => {
   const r = isAllowed('GET', 'https://blog.alegra.com/venezuela/wp-json/wp/v2/posts/233185');
   assert.equal(r.allowed, true, 'sin esto no se puede revisar ni publicar un borrador');
+});
+
+test('leer la página publicada está permitido; el panel y el POST no', () => {
+  // La lectura del HTML servido es lo que permite el postflight de la URL.
+  assert.equal(isAllowed('GET', 'https://blog.alegra.com/mexico/buen-fin-estimulo-pagos-electronicos/').allowed, true);
+  assert.equal(isAllowed('GET', 'https://blog.alegra.com/panama/validar-factura-electronica-en-panama/').allowed, true);
+  // Nada del panel ni escrituras por esa regla.
+  assert.equal(isAllowed('GET', 'https://blog.alegra.com/mexico/wp-admin/post.php').allowed, false);
+  assert.equal(isAllowed('GET', 'https://blog.alegra.com/mexico/wp-login.php').allowed, false);
+  assert.equal(isAllowed('POST', 'https://blog.alegra.com/mexico/buen-fin-estimulo-pagos-electronicos/').allowed, false);
 });

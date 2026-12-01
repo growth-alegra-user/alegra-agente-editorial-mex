@@ -145,3 +145,27 @@ test('con potencial calculado el aviso lo anuncia en clics recuperables', () => 
   const t = avisoTrabajo({ ...base, porque: { ...base.porque, potencial: 439 } });
   assert.match(t, /potencial ≈ 439 clics\/mes/);
 });
+
+test('el aviso dice cuando la URL no muestra lo publicado', () => {
+  const t = avisoTrabajo({
+    ...base,
+    postflight: { ok: false, estadoHttp: 200, errores: ['la página está en noindex (robots: noindex, nofollow)'], avisos: [] },
+  });
+  assert.match(t, /La URL no muestra lo que se publicó/);
+  assert.match(t, /noindex/);
+});
+
+test('el aviso confirma cuando la URL coincide, y dice las diferencias menores', () => {
+  const t = avisoTrabajo({
+    ...base,
+    postflight: { ok: true, estadoHttp: 200, errores: [], avisos: ['la página no declara canonical'] },
+  });
+  assert.match(t, /Revisado en la URL/);
+  assert.match(t, /no declara canonical/);
+});
+
+test('sin postflight el aviso no inventa una verificación', () => {
+  const t = avisoTrabajo(base);
+  assert.doesNotMatch(t, /Revisado en la URL/);
+  assert.doesNotMatch(t, /La URL no muestra/);
+});

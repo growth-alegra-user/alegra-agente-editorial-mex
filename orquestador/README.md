@@ -49,6 +49,30 @@ la frase sea falsa). Solo bloquea lo demostrable.
 | `EDITORIAL_TOKENS_DIA` | 120000 | techo de gasto por mercado y día |
 | `EDITORIAL_LANE` | `ambos` | `creador`, `optimizador` o `ambos` (dos procesos) |
 | `EDITORIAL_RAZONAMIENTO` | `low` | `none` abarata la redacción (medir antes de dejarlo) |
+| `EDITORIAL_RAZONAMIENTO_REPARACION` | `low` | razonamiento de la reparación por secciones; `none` la abarata más |
+| `EDITORIAL_REPARACION_INTENTOS` | 3 | intentos de reparación antes de darse por vencido |
+
+## Reparación: solo lo que falta, no el artículo otra vez
+
+Cuando el artículo no pasa una compuerta, el segundo y tercer intento **no reescriben el artículo**:
+piden únicamente las secciones que faltan (`repararSecciones`, techo 8.000 tokens) y las anexan con
+`mezclarSecciones`. Si eso no añade nada —o si lo que falla es la forma y no el contenido— se cae al
+camino anterior (artículo completo). Con tres intentos de artículo completo se pagaba la pieza cuatro
+veces (≈60.000 tokens); por secciones baja a la tercera parte.
+
+## Postflight de la URL: lo que ve el lector
+
+Después de publicar, el ciclo **abre la URL pública** como un visitante (`verificarPaginaPublicada`) y
+compara con lo que cree haber publicado: HTTP, `<title>`, meta descripción, canonical, `noindex` y
+`<h1>`. El postflight de la API dice «quedó guardado»; esto dice «esto es lo que ve el lector». Si algo
+no cuadra, el aviso lo dice con la lista de diferencias. No se ejecuta cuando la pieza queda en
+borrador (una URL de borrador no es pública).
+
+Para mirar una URL a mano:
+
+```
+node scripts/sonda-postflight.ts --url=https://blog.alegra.com/mexico/<slug>/
+```
 
 ## Vigía (el que avisa cuando algo NO corrió)
 

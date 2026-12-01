@@ -216,6 +216,16 @@ const RULES: Rule[] = [
     pathPattern: /^\/[a-z-]+\/wp-json\/wp\/v2\/(posts|pages|glosario|descargables|types|categories|tags)$/,
     reason: 'Inventario de WordPress (lectura)',
   },
+  // WordPress — la página pública tal como la ve el lector. La usa el postflight
+  // de la URL: leer el HTML servido para comprobar título, meta, canonical,
+  // noindex y H1. Solo GET y solo rutas de contenido: cualquier cosa que empiece
+  // por `wp-` (REST, admin, login) tiene su propia regla y no cae aquí.
+  {
+    method: 'GET',
+    host: 'blog.alegra.com',
+    pathPattern: /^\/[a-z-]+\/(?!wp[-_])[a-z0-9][a-z0-9\-/]*$/,
+    reason: 'Postflight: leer la página publicada como un visitante',
+  },
   // WordPress — etiquetas: buscar antes de crear, para no llenar el sitio de
   // términos repetidos.
   {

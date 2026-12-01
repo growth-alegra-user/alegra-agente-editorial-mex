@@ -99,7 +99,16 @@ export type ResultadoReparacion<T> = {
  * Nunca lanza: devuelve el mejor resultado y si se agotaron los intentos.
  */
 export async function repararHastaAprobar<T>(e: {
-  generar: (instruccion: string, intento: number, modelo: 'principal' | 'barato') => Promise<T>;
+  /**
+   * `contexto` lleva lo que falta en ese momento: el ciclo lo usa para reparar
+   * solo las secciones que faltan en vez de reescribir el artículo entero.
+   */
+  generar: (
+    instruccion: string,
+    intento: number,
+    modelo: 'principal' | 'barato',
+    contexto: { faltantes: Falta[]; errores: string[] },
+  ) => Promise<T>;
   validar: (valor: T) => Promise<{ ok: boolean; faltantes?: Falta[]; errores?: string[] }>;
   iniciales: OpcionesReparacion;
 }): Promise<ResultadoReparacion<T>> {
@@ -112,7 +121,7 @@ export async function repararHastaAprobar<T>(e: {
 
   for (let n = 1; n <= (o.maxIntentos ?? 3); n += 1) {
     const modelo = generadorPara(o, n - 1);
-    ultimo = await e.generar(instruccion, n, modelo);
+    ultimo = await e.generar(instruccion, n, modelo, { faltantes, errores });
     const v = await e.validar(ultimo);
     intentos.push({
       n,
